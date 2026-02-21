@@ -1,0 +1,63 @@
+export const BOT_TEMPLATE = `// Bot Template — Vibe Coding: Bot Battle Royale
+// Your bot MUST export a Bot class with constructor(botId) and takeTurn(gameState).
+
+class Bot {
+  constructor(botId) {
+    this.botId = botId;
+    this.turnCount = 0;
+  }
+
+  /**
+   * Called every turn by the game engine.
+   *
+   * gameState = {
+   *   turn: number,                    // Current turn number
+   *   arenaSize: [59, 39],             // Grid dimensions
+   *   arenaBounds: { minX, maxX, minY, maxY },  // Safe zone (shrinks!)
+   *   walls: [[x,y], ...],            // Wall positions
+   *   obstacles: {                     // "x,y" -> obstacle
+   *     "10,5": { type: "rock"|"pit"|"ramp"|"mud"|"ice", hp: number, direction: string }
+   *   },
+   *   items: {                         // "x,y" -> item
+   *     "15,20": { type: "speed"|"damage"|"health"|"shield"|"magnet", inDangerZone: bool }
+   *   },
+   *   pulse: { active: bool, radius: number, speed: number, damage: number },
+   *   myBot: {
+   *     id, position: [x, y], health, buffs: { speed, damage, ... },
+   *     shieldHp, stunned, itemsCollected
+   *   },
+   *   otherBots: [{ id, position: [x,y], health, buffs, shieldHp }, ...]
+   * }
+   *
+   * OBSTACLES: rock (blocks), pit (death!), ramp (launches), mud (stuns), ice (slides)
+   * ITEMS: speed (2x move), damage (+dmg), health (+30hp), shield (+30), magnet (pulls nearby)
+   * PUSH: pushes adjacent bot. Bonus dmg into walls/rocks. Instant kill into pits!
+   * PULSE: periodic energy wave from center — hide behind walls!
+   * ZONE: safe area shrinks. Outside = 10 dmg/turn.
+   *
+   * Return: "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT"
+   *       | "PUSH_UP" | "PUSH_DOWN" | "PUSH_LEFT" | "PUSH_RIGHT"
+   *       | "STAY"
+   */
+  takeTurn(gameState) {
+    this.turnCount++;
+
+    // Your strategy goes here!
+    // Example: move toward center
+    const me = gameState.myBot;
+    const bounds = gameState.arenaBounds;
+    const cx = Math.floor((bounds.minX + bounds.maxX) / 2);
+    const cy = Math.floor((bounds.minY + bounds.maxY) / 2);
+    const dx = cx - me.position[0];
+    const dy = cy - me.position[1];
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      return dx > 0 ? "MOVE_RIGHT" : "MOVE_LEFT";
+    } else if (dy !== 0) {
+      return dy > 0 ? "MOVE_DOWN" : "MOVE_UP";
+    }
+
+    return "STAY";
+  }
+}
+`;
