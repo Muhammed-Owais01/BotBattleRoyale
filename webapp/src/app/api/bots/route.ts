@@ -1,0 +1,56 @@
+import { NextResponse } from 'next/server';
+import { findUserById, getUserSubmissions, createSubmission, deactivateUserBots, submissionToDict } from '@/lib/models';
+import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
+import { loadBotFromCode } from '@/lib/game-engine';
+
+async function getUser(req: Request) {
+  const token = getTokenFromHeaders(req.headers);
+  if (!token) return null;
+  const payload = await verifyToken(token);
+  if (!payload) return null;
+  return findUserById(payload.user_id);
+}
+
+export async function GET(req: Request) {
+  const user = await getUser(req);
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const bots = await getUserSubmissions(user.id);
+  const dicts = await Promise.all(bots.map(submissionToDict));
+  return NextResponse.json({ bots: dicts });
+}
+
+export async function POST(req: Request) {
+  const user = await getUser(req);
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const { code, bot_name } = await req.json();
+  if (!code || !bot_name) {
+    return NextResponse.json({ error: 'Missing bot_name or code' }, { status: 400 });
+  }
+
+  // Validate
+  try {
+    const brain = loadBotFromCode(code, 'test_validation');
+    const mockState = {
+      turn: 1, arenaSize: [59, 39], walls: [],
+      obstacles: {}, items: {},
+      arenaBounds: { minX: 0, maxX: 59, minY: 0, maxY: 39 },
+      pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
+      myBot: { id: 'test', position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0 },
+      otherBots: [],
+    };
+    const action = brain.takeTurn(mockState);
+    const valid = ['MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT', 'STAY'];
+    if (!valid.includes(action)) {
+      return NextResponse.json({ error: `Bot returned invalid action: ${action}` }, { status: 400 });
+    }
+  } catch (e: any) {
+    return NextResponse.json({ error: `Bot validation failed: ${e.message}` }, { status: 400 });
+  }
+
+  await deactivateUserBots(user.id);
+  const submission = await createSubmission(user.id, bot_name, code);
+  const dict = await submissionToDict(submission);
+  return NextResponse.json({ bot: dict, message: 'Bot submitted successfully!' }, { status: 201 });
+}
