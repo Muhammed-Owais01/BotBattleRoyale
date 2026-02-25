@@ -340,150 +340,269 @@ export default function GameRenderer({ frames, results }: Props) {
           dangerLayer.addChild(dg);
         }
 
-        /* ── obstacles (cluster-aware themed areas) ── */
+        /* ── obstacles (organic blob rendering) ── */
         obstacleLayer.removeChildren();
         if (frame.obstacles) {
-          // Build adjacency lookup for cluster rendering
           const obsMap = frame.obstacles as Record<string, any>;
-          const hasNeighbor = (x: number, y: number, type: string, dir: string) => {
-            const nk = dir === 'R' ? `${x+1},${y}` : dir === 'L' ? `${x-1},${y}` :
-                       dir === 'D' ? `${x},${y+1}` : `${x},${y-1}`;
-            return obsMap[nk]?.type === type;
+
+          // Deterministic pseudo-random per coordinate
+          const srand = (x: number, y: number, i: number) => {
+            const v = Math.sin(x * 127.1 + y * 311.7 + i * 73.13) * 43758.5453;
+            return v - Math.floor(v);
           };
 
+          // ── Flood-fill to discover clusters of same type ──
+          const visited = new Set<string>();
+          const clusters: { type: string; cells: [number, number][]; obs: any }[] = [];
           for (const [key, obs] of Object.entries(obsMap)) {
-            const [xStr, yStr] = key.split(',');
-            const cx = parseInt(xStr), cy = parseInt(yStr);
-            const ox = cx * CELL, oy = cy * CELL;
+            if (visited.has(key)) continue;
+            const [sx, sy] = key.split(',').map(Number);
+            const cells: [number, number][] = [];
+            const stack = [[sx, sy]];
+            while (stack.length) {
+              const [x, y] = stack.pop()!;
+              const k = `${x},${y}`;
+              if (visited.has(k)) continue;
+              if (!obsMap[k] || obsMap[k].type !== obs.type) continue;
+              visited.add(k);
+              cells.push([x, y]);
+              stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+            }
+            clusters.push({ type: obs.type, cells, obs });
+          }
+
+          for (const cluster of clusters) {
             const g = new Graphics();
             const half = CELL / 2;
-            const q = CELL / 4;
 
-            // Check which neighbors are same type (for seamless edges)
-            const nR = hasNeighbor(cx, cy, obs.type, 'R');
-            const nL = hasNeighbor(cx, cy, obs.type, 'L');
-            const nD = hasNeighbor(cx, cy, obs.type, 'D');
-            const nU = hasNeighbor(cx, cy, obs.type, 'U');
-
-            if (obs.type === 'mud') {
-              // Muddy area — brown terrain with puddles and ripples
-              g.rect(ox, oy, CELL, CELL);
-              g.fill(0x4a3a1a);
-              // Soften edges where no neighbor
-              if (!nR) { g.rect(ox + CELL - 2, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.3 }); }
-              if (!nL) { g.rect(ox, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.3 }); }
-              if (!nD) { g.rect(ox, oy + CELL - 2, CELL, 2); g.fill({ color: 0x080818, alpha: 0.3 }); }
-              if (!nU) { g.rect(ox, oy, CELL, 2); g.fill({ color: 0x080818, alpha: 0.3 }); }
-              // Mud puddles
-              const seed = (cx * 31 + cy * 17) & 0xff;
-              g.ellipse(ox + half + (seed % 5 - 2), oy + half, CELL * 0.35, CELL * 0.25);
-              g.fill({ color: 0x3a2a10, alpha: 0.7 });
-              // Ripple rings
-              g.circle(ox + q + (seed % 3), oy + q + (seed % 4), 2);
-              g.stroke({ color: 0x6a5a2a, width: 0.7, alpha: 0.5 });
-              g.circle(ox + CELL - q - (seed % 3), oy + CELL - q, 1.5);
-              g.stroke({ color: 0x6a5a2a, width: 0.5, alpha: 0.4 });
-              // Small debris dots
-              g.circle(ox + half - 2, oy + q, 1);
-              g.fill({ color: 0x6a5a2a, alpha: 0.6 });
-              g.circle(ox + half + 3, oy + CELL - q - 1, 1.2);
-              g.fill({ color: 0x5a4a1a, alpha: 0.5 });
-            } else if (obs.type === 'ice') {
-              // Frozen area — light blue with crystalline cracks and shine
-              g.rect(ox, oy, CELL, CELL);
-              g.fill(0x5ab8d8);
-              // Seamless edges
-              if (!nR) { g.rect(ox + CELL - 2, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.25 }); }
-              if (!nL) { g.rect(ox, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.25 }); }
-              if (!nD) { g.rect(ox, oy + CELL - 2, CELL, 2); g.fill({ color: 0x080818, alpha: 0.25 }); }
-              if (!nU) { g.rect(ox, oy, CELL, 2); g.fill({ color: 0x080818, alpha: 0.25 }); }
-              // Ice shine highlight
-              g.rect(ox + 2, oy + 2, CELL * 0.4, 2);
-              g.fill({ color: 0xffffff, alpha: 0.35 });
-              // Crystalline cracks
-              const s2 = (cx * 47 + cy * 23) & 0xff;
-              g.moveTo(ox + q + (s2 % 4), oy + q);
-              g.lineTo(ox + half, oy + half);
-              g.lineTo(ox + CELL - q - (s2 % 3), oy + CELL - q);
-              g.stroke({ color: 0xffffff, width: 0.6, alpha: 0.3 });
-              g.moveTo(ox + half, oy + half);
-              g.lineTo(ox + CELL - q, oy + q + (s2 % 4));
-              g.stroke({ color: 0xffffff, width: 0.5, alpha: 0.25 });
-              // Sparkle dots
-              g.circle(ox + q + 1, oy + CELL - q, 1);
-              g.fill({ color: 0xffffff, alpha: 0.5 });
-            } else if (obs.type === 'pit') {
-              // Abyss pit — dark circular void with glow edge
-              g.rect(ox, oy, CELL, CELL);
-              g.fill(0x0a0020);
-              // Dark center
-              g.circle(ox + half, oy + half, half - 2);
-              g.fill({ color: 0x050010, alpha: 0.95 });
-              g.circle(ox + half, oy + half, CELL / 3);
-              g.fill(0x020008);
-              // Purple glow rim
-              g.circle(ox + half, oy + half, half - 1);
-              g.stroke({ color: 0x6a2aaa, width: 1.2, alpha: 0.4 });
-              // Inner glow dot
-              g.circle(ox + half, oy + half, 1.5);
-              g.fill({ color: 0x8844cc, alpha: 0.3 });
-            } else if (obs.type === 'ramp') {
-              // Ramp — green platform with directional chevrons
-              g.rect(ox, oy, CELL, CELL);
-              g.fill(0x1a5a3a);
-              // Raised edge effect
-              g.rect(ox, oy, CELL, 1);
-              g.fill({ color: 0x3a8a5a, alpha: 0.6 });
-              g.rect(ox, oy, 1, CELL);
-              g.fill({ color: 0x3a8a5a, alpha: 0.4 });
-              // Direction chevrons
-              const dir = obs.direction || 'UP';
-              const a = q * 1.0;
-              const mx = ox + half, my = oy + half;
-              for (let ch = -1; ch <= 1; ch++) {
-                const off = ch * (CELL * 0.25);
-                if (dir === 'UP') {
-                  g.moveTo(mx - a + off, my + a * 0.4); g.lineTo(mx + off, my - a * 0.5); g.lineTo(mx + a + off, my + a * 0.4);
-                } else if (dir === 'DOWN') {
-                  g.moveTo(mx - a + off, my - a * 0.4); g.lineTo(mx + off, my + a * 0.5); g.lineTo(mx + a + off, my - a * 0.4);
-                } else if (dir === 'LEFT') {
-                  g.moveTo(mx + a * 0.4, my - a + off); g.lineTo(mx - a * 0.5, my + off); g.lineTo(mx + a * 0.4, my + a + off);
-                } else {
-                  g.moveTo(mx - a * 0.4, my - a + off); g.lineTo(mx + a * 0.5, my + off); g.lineTo(mx - a * 0.4, my + a + off);
+            if (cluster.type === 'mud') {
+              // ── MUD: Organic brown blobs with puddles ──
+              // Base layer: opaque overlapping circles → merged blob shape
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.2;
+                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.2;
+                // Main blob circle (opaque so overlaps merge seamlessly)
+                g.circle(px + jx, py + jy, CELL * 0.62);
+                g.fill(0x4a3a1a);
+                // Outer splatter blobs for irregular edges
+                for (let s = 0; s < 4; s++) {
+                  const a = srand(cx, cy, s + 10) * Math.PI * 2;
+                  const d = CELL * (0.3 + srand(cx, cy, s + 20) * 0.35);
+                  const r = CELL * (0.12 + srand(cx, cy, s + 30) * 0.18);
+                  g.circle(px + Math.cos(a) * d, py + Math.sin(a) * d, r);
+                  g.fill(0x4a3a1a);
                 }
-                g.stroke({ color: 0xffffff, width: 1, alpha: 0.35 + Math.abs(ch) * 0.1 });
               }
+              // Darker interior variation
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 3) - 0.5) * CELL * 0.35;
+                const jy = (srand(cx, cy, 4) - 0.5) * CELL * 0.35;
+                g.ellipse(px + jx, py + jy, CELL * 0.32, CELL * 0.24);
+                g.fill({ color: 0x3a2510, alpha: 0.6 });
+              }
+              // Wet puddle highlights
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 5) - 0.5) * CELL * 0.3;
+                const jy = (srand(cx, cy, 6) - 0.5) * CELL * 0.3;
+                // Dark puddle
+                g.ellipse(px + jx, py + jy, CELL * 0.2, CELL * 0.14);
+                g.fill({ color: 0x1a1005, alpha: 0.45 });
+                // Ripple ring
+                g.circle(px + jx, py + jy, CELL * 0.13);
+                g.stroke({ color: 0x7a6a3a, width: 0.6, alpha: 0.35 });
+                // Small specks around puddle
+                for (let s = 0; s < 2; s++) {
+                  const sa = srand(cx, cy, s + 40) * Math.PI * 2;
+                  const sd = CELL * 0.22;
+                  g.circle(px + jx + Math.cos(sa) * sd, py + jy + Math.sin(sa) * sd, 1);
+                  g.fill({ color: 0x6a5a2a, alpha: 0.5 });
+                }
+              }
+
+            } else if (cluster.type === 'ice') {
+              // ── ICE: Frozen patches with soft glow edges ──
+              // Base icy blobs (opaque, merge seamlessly)
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.15;
+                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.15;
+                // Outer glow
+                g.circle(px + jx, py + jy, CELL * 0.72);
+                g.fill({ color: 0x3a8aaa, alpha: 0.25 });
+                // Main ice body
+                g.circle(px + jx, py + jy, CELL * 0.58);
+                g.fill(0x5ab8d8);
+                // Edge splatters for irregular shape
+                for (let s = 0; s < 3; s++) {
+                  const a = srand(cx, cy, s + 10) * Math.PI * 2;
+                  const d = CELL * (0.28 + srand(cx, cy, s + 20) * 0.3);
+                  const r = CELL * (0.1 + srand(cx, cy, s + 30) * 0.15);
+                  g.circle(px + Math.cos(a) * d, py + Math.sin(a) * d, r);
+                  g.fill(0x5ab8d8);
+                }
+              }
+              // Highlights — bright patches on surface
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const hx = (srand(cx, cy, 3) - 0.5) * CELL * 0.25;
+                const hy = (srand(cx, cy, 4) - 0.5) * CELL * 0.25;
+                g.ellipse(px + hx - CELL * 0.1, py + hy - CELL * 0.12, CELL * 0.18, CELL * 0.1);
+                g.fill({ color: 0xffffff, alpha: 0.3 });
+              }
+              // Crystalline crack lines across cluster
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const a1 = srand(cx, cy, 5) * Math.PI * 2;
+                const a2 = a1 + 1.2 + srand(cx, cy, 6) * 1.5;
+                const r1 = CELL * 0.3;
+                g.moveTo(px + Math.cos(a1) * r1, py + Math.sin(a1) * r1);
+                g.lineTo(px, py);
+                g.lineTo(px + Math.cos(a2) * r1, py + Math.sin(a2) * r1);
+                g.stroke({ color: 0xffffff, width: 0.5, alpha: 0.2 });
+                // Sparkle dot
+                g.circle(px + (srand(cx, cy, 7) - 0.5) * CELL * 0.3, py + (srand(cx, cy, 8) - 0.5) * CELL * 0.3, 1.2);
+                g.fill({ color: 0xffffff, alpha: 0.45 });
+              }
+
+            } else if (cluster.type === 'pit') {
+              // ── PIT: Dark abyssal voids with glow rim ──
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.1;
+                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.1;
+                // Outer purple glow haze
+                g.circle(px + jx, py + jy, CELL * 0.7);
+                g.fill({ color: 0x1a0a30, alpha: 0.5 });
+              }
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.1;
+                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.1;
+                // Dark void circle
+                g.circle(px + jx, py + jy, CELL * 0.52);
+                g.fill(0x050010);
+                // Deepest center
+                g.circle(px + jx, py + jy, CELL * 0.3);
+                g.fill(0x020008);
+              }
+              // Glow rim on each cell
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.1;
+                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.1;
+                g.circle(px + jx, py + jy, CELL * 0.48);
+                g.stroke({ color: 0x7a3acc, width: 1.3, alpha: 0.35 });
+                // Central glow spec
+                g.circle(px + jx, py + jy, 1.5);
+                g.fill({ color: 0xaa66ff, alpha: 0.25 });
+              }
+
+            } else if (cluster.type === 'ramp') {
+              // ── RAMP: Organic raised green mound with direction indicator ──
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.12;
+                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.12;
+                // Green mound blob
+                g.circle(px + jx, py + jy, CELL * 0.58);
+                g.fill(0x1a5a3a);
+                for (let s = 0; s < 2; s++) {
+                  const a = srand(cx, cy, s + 10) * Math.PI * 2;
+                  const d = CELL * 0.25;
+                  g.circle(px + Math.cos(a) * d, py + Math.sin(a) * d, CELL * 0.18);
+                  g.fill(0x1a5a3a);
+                }
+              }
+              // Lighter raised center
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                g.circle(px, py, CELL * 0.35);
+                g.fill({ color: 0x2a7a4a, alpha: 0.5 });
+              }
+              // Direction arrows per cell
+              const dir = cluster.obs.direction || 'UP';
+              for (const [cx, cy] of cluster.cells) {
+                const mx = cx * CELL + half, my = cy * CELL + half;
+                const a = CELL * 0.22;
+                if (dir === 'UP') {
+                  g.moveTo(mx - a, my + a * 0.5); g.lineTo(mx, my - a * 0.6); g.lineTo(mx + a, my + a * 0.5);
+                } else if (dir === 'DOWN') {
+                  g.moveTo(mx - a, my - a * 0.5); g.lineTo(mx, my + a * 0.6); g.lineTo(mx + a, my - a * 0.5);
+                } else if (dir === 'LEFT') {
+                  g.moveTo(mx + a * 0.5, my - a); g.lineTo(mx - a * 0.6, my); g.lineTo(mx + a * 0.5, my + a);
+                } else {
+                  g.moveTo(mx - a * 0.5, my - a); g.lineTo(mx + a * 0.6, my); g.lineTo(mx - a * 0.5, my + a);
+                }
+                g.stroke({ color: 0xffffff, width: 1.2, alpha: 0.45 });
+              }
+
             } else {
-              // Rock — stone texture with cracks when damaged
-              g.rect(ox, oy, CELL, CELL);
-              g.fill(0x5a5a7a);
-              // Stone texture noise
-              const s3 = (cx * 13 + cy * 29) & 0xff;
-              g.rect(ox + 2, oy + 2, CELL - 4, CELL - 4);
-              g.fill({ color: 0x6a6a8a, alpha: 0.4 });
-              // Rough edge where no neighbor
-              if (!nR) { g.rect(ox + CELL - 2, oy + 1, 2, CELL - 2); g.fill({ color: 0x3a3a5a, alpha: 0.5 }); }
-              if (!nD) { g.rect(ox + 1, oy + CELL - 2, CELL - 2, 2); g.fill({ color: 0x3a3a5a, alpha: 0.5 }); }
-              // Top/left highlight
-              g.rect(ox, oy, CELL, 1);
-              g.fill({ color: 0x7a7a9a, alpha: 0.5 });
-              g.rect(ox, oy, 1, CELL);
-              g.fill({ color: 0x7a7a9a, alpha: 0.3 });
-              // Cracks when damaged
-              if (obs.hp !== undefined && obs.hp < 30) {
-                g.moveTo(ox + q, oy + q);
-                g.lineTo(ox + half, oy + half);
-                g.lineTo(ox + q, oy + CELL - q);
-                g.stroke({ color: 0x2a2a4a, width: 1.2, alpha: 0.8 });
+              // ── ROCK: Irregular stone shapes with cracks ──
+              // First pass: big irregular blobs per cell
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.15;
+                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.15;
+                // Draw rock as irregular polygon (6-8 vertices)
+                const verts = 6 + Math.floor(srand(cx, cy, 2) * 3);
+                const baseR = CELL * 0.52;
+                g.moveTo(
+                  px + jx + Math.cos(0) * (baseR + (srand(cx, cy, 100) - 0.5) * CELL * 0.2),
+                  py + jy + Math.sin(0) * (baseR + (srand(cx, cy, 101) - 0.5) * CELL * 0.2),
+                );
+                for (let v = 1; v <= verts; v++) {
+                  const angle = (v / verts) * Math.PI * 2;
+                  const rr = baseR + (srand(cx, cy, v + 50) - 0.5) * CELL * 0.25;
+                  g.lineTo(px + jx + Math.cos(angle) * rr, py + jy + Math.sin(angle) * rr);
+                }
+                g.closePath();
+                g.fill(0x5a5a7a);
               }
-              if (obs.hp !== undefined && obs.hp < 15) {
-                g.moveTo(ox + CELL - q, oy + q * 0.5);
-                g.lineTo(ox + half + 2, oy + half - 2);
-                g.lineTo(ox + CELL - q, oy + CELL - q * 0.5);
-                g.stroke({ color: 0x1a1a3a, width: 1.5, alpha: 0.9 });
-                // Debris particles
-                g.circle(ox + half + 1, oy + q + 2, 1);
-                g.fill({ color: 0x4a4a6a, alpha: 0.6 });
+              // Highlight edges on top-left
+              for (const [cx, cy] of cluster.cells) {
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                g.ellipse(px - CELL * 0.1, py - CELL * 0.12, CELL * 0.22, CELL * 0.16);
+                g.fill({ color: 0x7a7a9a, alpha: 0.35 });
+              }
+              // Cracks based on HP
+              for (const [cx, cy] of cluster.cells) {
+                const cellObs = obsMap[`${cx},${cy}`];
+                if (!cellObs || cellObs.hp === undefined) continue;
+                const px = cx * CELL + half;
+                const py = cy * CELL + half;
+                if (cellObs.hp < 30) {
+                  const a1 = srand(cx, cy, 80) * Math.PI * 2;
+                  const a2 = a1 + 1.5 + srand(cx, cy, 81);
+                  g.moveTo(px + Math.cos(a1) * CELL * 0.35, py + Math.sin(a1) * CELL * 0.35);
+                  g.lineTo(px, py);
+                  g.lineTo(px + Math.cos(a2) * CELL * 0.35, py + Math.sin(a2) * CELL * 0.35);
+                  g.stroke({ color: 0x2a2a4a, width: 1.3, alpha: 0.8 });
+                }
+                if (cellObs.hp < 15) {
+                  const a3 = srand(cx, cy, 82) * Math.PI * 2;
+                  g.moveTo(px, py);
+                  g.lineTo(px + Math.cos(a3) * CELL * 0.4, py + Math.sin(a3) * CELL * 0.4);
+                  g.stroke({ color: 0x1a1a3a, width: 1.6, alpha: 0.9 });
+                  // Debris chips
+                  g.circle(px + (srand(cx, cy, 83) - 0.5) * CELL * 0.3, py + (srand(cx, cy, 84) - 0.5) * CELL * 0.3, 1.3);
+                  g.fill({ color: 0x4a4a6a, alpha: 0.6 });
+                }
               }
             }
             obstacleLayer.addChild(g);
