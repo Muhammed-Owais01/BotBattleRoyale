@@ -4,7 +4,7 @@ import { useRef, useEffect, useState } from 'react';
 import {
   Application, Container, Graphics, Text, TextStyle,
 } from 'pixi.js';
-import { Play, Pause, SkipForward, SkipBack, RotateCcw } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X } from 'lucide-react';
 
 /* ───────── types ───────── */
 interface BotFrame {
@@ -25,6 +25,7 @@ interface GameFrame {
   bots: BotFrame[];
   obstacles?: Record<string, any>;
   items?: Record<string, any>;
+  walls?: [number, number][];
   bounds?: { minX: number; maxX: number; minY: number; maxY: number };
   events?: any[];
   pulse?: { active: boolean; radius: number; cx?: number; cy?: number };
@@ -36,7 +37,7 @@ interface Props {
 }
 
 /* ───────── constants ───────── */
-const CELL = 12;
+const CELL = 18;
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x050510;
@@ -203,6 +204,7 @@ export default function GameRenderer({ frames, results }: Props) {
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   /* ── initialize PixiJS ── */
   useEffect(() => {
@@ -220,8 +222,8 @@ export default function GameRenderer({ frames, results }: Props) {
         width: canvasW,
         height: canvasH,
         backgroundColor: BG,
-        antialias: false,
-        resolution: window.devicePixelRatio || 1,
+        antialias: true,
+        resolution: window.devicePixelRatio || 2,
         autoDensity: true,
       });
 
@@ -235,7 +237,6 @@ export default function GameRenderer({ frames, results }: Props) {
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       canvas.style.objectFit = 'contain';
-      canvas.style.imageRendering = 'pixelated';
 
       const state = stateRef.current;
 
@@ -262,19 +263,47 @@ export default function GameRenderer({ frames, results }: Props) {
         }
       bgLayer.addChild(bgGfx);
 
-      /* ── walls ── */
+      /* ── walls (border + inner from frame data) ── */
       const wallGfx = new Graphics();
-      for (let x = 0; x < GRID_W; x++) {
-        wallGfx.rect(x * CELL, 0, CELL, CELL);
-        wallGfx.fill(WALL_COLOR);
-        wallGfx.rect(x * CELL, (GRID_H - 1) * CELL, CELL, CELL);
-        wallGfx.fill(WALL_COLOR);
+      const wallSet = new Set<string>();
+      // Read walls from the first frame
+      const firstFrame = frames[0];
+      if (firstFrame?.walls) {
+        for (const [wx, wy] of firstFrame.walls) {
+          wallSet.add(`${wx},${wy}`);
+        }
       }
-      for (let y = 0; y < GRID_H; y++) {
-        wallGfx.rect(0, y * CELL, CELL, CELL);
-        wallGfx.fill(WALL_COLOR);
-        wallGfx.rect((GRID_W - 1) * CELL, y * CELL, CELL, CELL);
-        wallGfx.fill(WALL_COLOR);
+      // Fallback: always draw border walls
+      for (let x = 0; x < GRID_W; x++) { wallSet.add(`${x},0`); wallSet.add(`${x},${GRID_H - 1}`); }
+      for (let y = 0; y < GRID_H; y++) { wallSet.add(`0,${y}`); wallSet.add(`${GRID_W - 1},${y}`); }
+
+      for (const key of wallSet) {
+        const [wx, wy] = key.split(',').map(Number);
+        const isBorder = wx === 0 || wx === GRID_W - 1 || wy === 0 || wy === GRID_H - 1;
+        const px = wx * CELL, py = wy * CELL;
+
+        if (isBorder) {
+          wallGfx.rect(px, py, CELL, CELL);
+          wallGfx.fill(WALL_COLOR);
+        } else {
+          // Inner wall — textured brick look
+          wallGfx.rect(px, py, CELL, CELL);
+          wallGfx.fill(0x4a4a7e);
+          // Brick lines
+          wallGfx.rect(px, py + Math.floor(CELL / 3), CELL, 1);
+          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.6 });
+          wallGfx.rect(px, py + Math.floor(CELL * 2 / 3), CELL, 1);
+          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.6 });
+          wallGfx.rect(px + Math.floor(CELL / 2), py, 1, Math.floor(CELL / 3));
+          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.5 });
+          wallGfx.rect(px + Math.floor(CELL / 4), py + Math.floor(CELL / 3), 1, Math.floor(CELL / 3));
+          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.5 });
+          wallGfx.rect(px + Math.floor(CELL * 3 / 4), py + Math.floor(CELL * 2 / 3), 1, Math.floor(CELL / 3));
+          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.5 });
+          // Top highlight
+          wallGfx.rect(px, py, CELL, 1);
+          wallGfx.fill({ color: 0x6a6a9e, alpha: 0.4 });
+        }
       }
       bgLayer.addChild(wallGfx);
 
@@ -311,79 +340,150 @@ export default function GameRenderer({ frames, results }: Props) {
           dangerLayer.addChild(dg);
         }
 
-        /* ── obstacles (improved art) ── */
+        /* ── obstacles (cluster-aware themed areas) ── */
         obstacleLayer.removeChildren();
         if (frame.obstacles) {
-          for (const [key, obs] of Object.entries(frame.obstacles)) {
-            const [xStr, yStr] = key.split(',');
-            const ox = parseInt(xStr) * CELL;
-            const oy = parseInt(yStr) * CELL;
-            const g = new Graphics();
+          // Build adjacency lookup for cluster rendering
+          const obsMap = frame.obstacles as Record<string, any>;
+          const hasNeighbor = (x: number, y: number, type: string, dir: string) => {
+            const nk = dir === 'R' ? `${x+1},${y}` : dir === 'L' ? `${x-1},${y}` :
+                       dir === 'D' ? `${x},${y+1}` : `${x},${y-1}`;
+            return obsMap[nk]?.type === type;
+          };
 
-            if (obs.type === 'pit') {
-              // Concentric dark rings
-              g.circle(ox + CELL / 2, oy + CELL / 2, CELL / 2 - 1);
-              g.fill({ color: 0x0a0020, alpha: 0.9 });
-              g.circle(ox + CELL / 2, oy + CELL / 2, CELL / 3);
-              g.fill({ color: 0x050010, alpha: 0.95 });
-              g.circle(ox + CELL / 2, oy + CELL / 2, CELL / 6);
-              g.fill(0x000000);
-            } else if (obs.type === 'ramp') {
-              // Green base with direction chevron
-              g.roundRect(ox + 1, oy + 1, CELL - 2, CELL - 2, 2);
-              g.fill(0x2a6a4a);
-              const cx = ox + CELL / 2;
-              const cy = oy + CELL / 2;
-              const dir = obs.direction || 'UP';
-              if (dir === 'UP') {
-                g.moveTo(cx - 3, cy + 2); g.lineTo(cx, cy - 3); g.lineTo(cx + 3, cy + 2);
-              } else if (dir === 'DOWN') {
-                g.moveTo(cx - 3, cy - 2); g.lineTo(cx, cy + 3); g.lineTo(cx + 3, cy - 2);
-              } else if (dir === 'LEFT') {
-                g.moveTo(cx + 2, cy - 3); g.lineTo(cx - 3, cy); g.lineTo(cx + 2, cy + 3);
-              } else {
-                g.moveTo(cx - 2, cy - 3); g.lineTo(cx + 3, cy); g.lineTo(cx - 2, cy + 3);
-              }
-              g.stroke({ color: 0xffffff, width: 1, alpha: 0.7 });
-            } else if (obs.type === 'mud') {
-              // Brown with bubble dots
-              g.roundRect(ox + 1, oy + 1, CELL - 2, CELL - 2, 2);
-              g.fill(0x5a4a2a);
-              g.circle(ox + 3, oy + 4, 1);
-              g.fill({ color: 0x7a6a3a, alpha: 0.7 });
-              g.circle(ox + 8, oy + 7, 1.5);
-              g.fill({ color: 0x7a6a3a, alpha: 0.5 });
-              g.circle(ox + 5, oy + 9, 1);
-              g.fill({ color: 0x7a6a3a, alpha: 0.6 });
+          for (const [key, obs] of Object.entries(obsMap)) {
+            const [xStr, yStr] = key.split(',');
+            const cx = parseInt(xStr), cy = parseInt(yStr);
+            const ox = cx * CELL, oy = cy * CELL;
+            const g = new Graphics();
+            const half = CELL / 2;
+            const q = CELL / 4;
+
+            // Check which neighbors are same type (for seamless edges)
+            const nR = hasNeighbor(cx, cy, obs.type, 'R');
+            const nL = hasNeighbor(cx, cy, obs.type, 'L');
+            const nD = hasNeighbor(cx, cy, obs.type, 'D');
+            const nU = hasNeighbor(cx, cy, obs.type, 'U');
+
+            if (obs.type === 'mud') {
+              // Muddy area — brown terrain with puddles and ripples
+              g.rect(ox, oy, CELL, CELL);
+              g.fill(0x4a3a1a);
+              // Soften edges where no neighbor
+              if (!nR) { g.rect(ox + CELL - 2, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.3 }); }
+              if (!nL) { g.rect(ox, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.3 }); }
+              if (!nD) { g.rect(ox, oy + CELL - 2, CELL, 2); g.fill({ color: 0x080818, alpha: 0.3 }); }
+              if (!nU) { g.rect(ox, oy, CELL, 2); g.fill({ color: 0x080818, alpha: 0.3 }); }
+              // Mud puddles
+              const seed = (cx * 31 + cy * 17) & 0xff;
+              g.ellipse(ox + half + (seed % 5 - 2), oy + half, CELL * 0.35, CELL * 0.25);
+              g.fill({ color: 0x3a2a10, alpha: 0.7 });
+              // Ripple rings
+              g.circle(ox + q + (seed % 3), oy + q + (seed % 4), 2);
+              g.stroke({ color: 0x6a5a2a, width: 0.7, alpha: 0.5 });
+              g.circle(ox + CELL - q - (seed % 3), oy + CELL - q, 1.5);
+              g.stroke({ color: 0x6a5a2a, width: 0.5, alpha: 0.4 });
+              // Small debris dots
+              g.circle(ox + half - 2, oy + q, 1);
+              g.fill({ color: 0x6a5a2a, alpha: 0.6 });
+              g.circle(ox + half + 3, oy + CELL - q - 1, 1.2);
+              g.fill({ color: 0x5a4a1a, alpha: 0.5 });
             } else if (obs.type === 'ice') {
-              // Light blue with sparkle lines
-              g.roundRect(ox + 1, oy + 1, CELL - 2, CELL - 2, 2);
-              g.fill(0x6ac8e8);
-              g.moveTo(ox + 3, oy + 3);
-              g.lineTo(ox + 9, oy + 9);
-              g.stroke({ color: 0xffffff, width: 0.5, alpha: 0.4 });
-              g.moveTo(ox + 9, oy + 3);
-              g.lineTo(ox + 3, oy + 9);
-              g.stroke({ color: 0xffffff, width: 0.5, alpha: 0.3 });
-              // Center sparkle dot
-              g.circle(ox + CELL / 2, oy + CELL / 2, 1);
-              g.fill({ color: 0xffffff, alpha: 0.6 });
+              // Frozen area — light blue with crystalline cracks and shine
+              g.rect(ox, oy, CELL, CELL);
+              g.fill(0x5ab8d8);
+              // Seamless edges
+              if (!nR) { g.rect(ox + CELL - 2, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.25 }); }
+              if (!nL) { g.rect(ox, oy, 2, CELL); g.fill({ color: 0x080818, alpha: 0.25 }); }
+              if (!nD) { g.rect(ox, oy + CELL - 2, CELL, 2); g.fill({ color: 0x080818, alpha: 0.25 }); }
+              if (!nU) { g.rect(ox, oy, CELL, 2); g.fill({ color: 0x080818, alpha: 0.25 }); }
+              // Ice shine highlight
+              g.rect(ox + 2, oy + 2, CELL * 0.4, 2);
+              g.fill({ color: 0xffffff, alpha: 0.35 });
+              // Crystalline cracks
+              const s2 = (cx * 47 + cy * 23) & 0xff;
+              g.moveTo(ox + q + (s2 % 4), oy + q);
+              g.lineTo(ox + half, oy + half);
+              g.lineTo(ox + CELL - q - (s2 % 3), oy + CELL - q);
+              g.stroke({ color: 0xffffff, width: 0.6, alpha: 0.3 });
+              g.moveTo(ox + half, oy + half);
+              g.lineTo(ox + CELL - q, oy + q + (s2 % 4));
+              g.stroke({ color: 0xffffff, width: 0.5, alpha: 0.25 });
+              // Sparkle dots
+              g.circle(ox + q + 1, oy + CELL - q, 1);
+              g.fill({ color: 0xffffff, alpha: 0.5 });
+            } else if (obs.type === 'pit') {
+              // Abyss pit — dark circular void with glow edge
+              g.rect(ox, oy, CELL, CELL);
+              g.fill(0x0a0020);
+              // Dark center
+              g.circle(ox + half, oy + half, half - 2);
+              g.fill({ color: 0x050010, alpha: 0.95 });
+              g.circle(ox + half, oy + half, CELL / 3);
+              g.fill(0x020008);
+              // Purple glow rim
+              g.circle(ox + half, oy + half, half - 1);
+              g.stroke({ color: 0x6a2aaa, width: 1.2, alpha: 0.4 });
+              // Inner glow dot
+              g.circle(ox + half, oy + half, 1.5);
+              g.fill({ color: 0x8844cc, alpha: 0.3 });
+            } else if (obs.type === 'ramp') {
+              // Ramp — green platform with directional chevrons
+              g.rect(ox, oy, CELL, CELL);
+              g.fill(0x1a5a3a);
+              // Raised edge effect
+              g.rect(ox, oy, CELL, 1);
+              g.fill({ color: 0x3a8a5a, alpha: 0.6 });
+              g.rect(ox, oy, 1, CELL);
+              g.fill({ color: 0x3a8a5a, alpha: 0.4 });
+              // Direction chevrons
+              const dir = obs.direction || 'UP';
+              const a = q * 1.0;
+              const mx = ox + half, my = oy + half;
+              for (let ch = -1; ch <= 1; ch++) {
+                const off = ch * (CELL * 0.25);
+                if (dir === 'UP') {
+                  g.moveTo(mx - a + off, my + a * 0.4); g.lineTo(mx + off, my - a * 0.5); g.lineTo(mx + a + off, my + a * 0.4);
+                } else if (dir === 'DOWN') {
+                  g.moveTo(mx - a + off, my - a * 0.4); g.lineTo(mx + off, my + a * 0.5); g.lineTo(mx + a + off, my - a * 0.4);
+                } else if (dir === 'LEFT') {
+                  g.moveTo(mx + a * 0.4, my - a + off); g.lineTo(mx - a * 0.5, my + off); g.lineTo(mx + a * 0.4, my + a + off);
+                } else {
+                  g.moveTo(mx - a * 0.4, my - a + off); g.lineTo(mx + a * 0.5, my + off); g.lineTo(mx - a * 0.4, my + a + off);
+                }
+                g.stroke({ color: 0xffffff, width: 1, alpha: 0.35 + Math.abs(ch) * 0.1 });
+              }
             } else {
-              // Rock with crack lines based on HP
-              g.roundRect(ox + 1, oy + 1, CELL - 2, CELL - 2, 2);
+              // Rock — stone texture with cracks when damaged
+              g.rect(ox, oy, CELL, CELL);
               g.fill(0x5a5a7a);
-              // Add cracks when damaged
+              // Stone texture noise
+              const s3 = (cx * 13 + cy * 29) & 0xff;
+              g.rect(ox + 2, oy + 2, CELL - 4, CELL - 4);
+              g.fill({ color: 0x6a6a8a, alpha: 0.4 });
+              // Rough edge where no neighbor
+              if (!nR) { g.rect(ox + CELL - 2, oy + 1, 2, CELL - 2); g.fill({ color: 0x3a3a5a, alpha: 0.5 }); }
+              if (!nD) { g.rect(ox + 1, oy + CELL - 2, CELL - 2, 2); g.fill({ color: 0x3a3a5a, alpha: 0.5 }); }
+              // Top/left highlight
+              g.rect(ox, oy, CELL, 1);
+              g.fill({ color: 0x7a7a9a, alpha: 0.5 });
+              g.rect(ox, oy, 1, CELL);
+              g.fill({ color: 0x7a7a9a, alpha: 0.3 });
+              // Cracks when damaged
               if (obs.hp !== undefined && obs.hp < 30) {
-                g.moveTo(ox + 3, oy + 3);
-                g.lineTo(ox + 6, oy + 6);
-                g.lineTo(ox + 4, oy + 9);
-                g.stroke({ color: 0x2a2a4a, width: 1, alpha: 0.7 });
+                g.moveTo(ox + q, oy + q);
+                g.lineTo(ox + half, oy + half);
+                g.lineTo(ox + q, oy + CELL - q);
+                g.stroke({ color: 0x2a2a4a, width: 1.2, alpha: 0.8 });
               }
               if (obs.hp !== undefined && obs.hp < 15) {
-                g.moveTo(ox + 8, oy + 2);
-                g.lineTo(ox + 6, oy + 6);
-                g.lineTo(ox + 9, oy + 10);
-                g.stroke({ color: 0x2a2a4a, width: 1, alpha: 0.7 });
+                g.moveTo(ox + CELL - q, oy + q * 0.5);
+                g.lineTo(ox + half + 2, oy + half - 2);
+                g.lineTo(ox + CELL - q, oy + CELL - q * 0.5);
+                g.stroke({ color: 0x1a1a3a, width: 1.5, alpha: 0.9 });
+                // Debris particles
+                g.circle(ox + half + 1, oy + q + 2, 1);
+                g.fill({ color: 0x4a4a6a, alpha: 0.6 });
               }
             }
             obstacleLayer.addChild(g);
@@ -399,49 +499,45 @@ export default function GameRenderer({ frames, results }: Props) {
             const iy = parseInt(yStr) * CELL + CELL / 2;
             const color = ITEM_COLORS[item.type] ?? 0xffffff;
             const g = new Graphics();
+            const s = CELL / 3; // scale factor for icons
 
             // Glow circle
             g.circle(ix, iy, CELL / 2 + 2);
-            g.fill({ color, alpha: 0.12 });
+            g.fill({ color, alpha: 0.15 });
 
             if (item.type === 'speed') {
-              // Lightning bolt zigzag
-              g.moveTo(ix + 1, iy - 4);
-              g.lineTo(ix - 1, iy - 1);
-              g.lineTo(ix + 1, iy);
-              g.lineTo(ix - 1, iy + 4);
-              g.stroke({ color, width: 1.5 });
+              g.moveTo(ix + s * 0.3, iy - s);
+              g.lineTo(ix - s * 0.3, iy - s * 0.15);
+              g.lineTo(ix + s * 0.3, iy);
+              g.lineTo(ix - s * 0.3, iy + s);
+              g.stroke({ color, width: 2 });
             } else if (item.type === 'damage') {
-              // X / crossed swords
-              g.moveTo(ix - 3, iy - 3);
-              g.lineTo(ix + 3, iy + 3);
-              g.stroke({ color, width: 1.5 });
-              g.moveTo(ix + 3, iy - 3);
-              g.lineTo(ix - 3, iy + 3);
-              g.stroke({ color, width: 1.5 });
+              g.moveTo(ix - s, iy - s);
+              g.lineTo(ix + s, iy + s);
+              g.stroke({ color, width: 2 });
+              g.moveTo(ix + s, iy - s);
+              g.lineTo(ix - s, iy + s);
+              g.stroke({ color, width: 2 });
             } else if (item.type === 'health') {
-              // Plus / cross
-              g.rect(ix - 1, iy - 3, 2, 6);
+              const t = s * 0.35;
+              g.rect(ix - t, iy - s, t * 2, s * 2);
               g.fill(color);
-              g.rect(ix - 3, iy - 1, 6, 2);
+              g.rect(ix - s, iy - t, s * 2, t * 2);
               g.fill(color);
             } else if (item.type === 'shield') {
-              // Circle with inner dot
-              g.circle(ix, iy, 3);
-              g.stroke({ color, width: 1.5 });
-              g.circle(ix, iy, 1);
+              g.circle(ix, iy, s);
+              g.stroke({ color, width: 2 });
+              g.circle(ix, iy, s * 0.35);
               g.fill(color);
             } else if (item.type === 'magnet') {
-              // U-shape / horseshoe
-              g.moveTo(ix - 3, iy + 3);
-              g.lineTo(ix - 3, iy - 1);
-              g.lineTo(ix - 1, iy - 3);
-              g.lineTo(ix + 1, iy - 3);
-              g.lineTo(ix + 3, iy - 1);
-              g.lineTo(ix + 3, iy + 3);
-              g.stroke({ color, width: 1.5 });
+              g.moveTo(ix - s, iy + s);
+              g.lineTo(ix - s, iy - s * 0.3);
+              g.lineTo(ix - s * 0.3, iy - s);
+              g.lineTo(ix + s * 0.3, iy - s);
+              g.lineTo(ix + s, iy - s * 0.3);
+              g.lineTo(ix + s, iy + s);
+              g.stroke({ color, width: 2 });
             } else {
-              // Fallback: star
               g.star(ix, iy, 4, CELL / 4, CELL / 6);
               g.fill(color);
             }
@@ -477,7 +573,7 @@ export default function GameRenderer({ frames, results }: Props) {
             const c = new Container();
 
             const shadow = new Graphics();
-            shadow.ellipse(CELL / 2, CELL - 1, CELL / 3, 2);
+            shadow.ellipse(CELL / 2, CELL - 1, CELL / 3, 3);
             shadow.fill({ color: 0x000000, alpha: 0.3 });
             c.addChild(shadow);
 
@@ -486,7 +582,7 @@ export default function GameRenderer({ frames, results }: Props) {
             c.addChild(sprite);
 
             const hpBg = new Graphics();
-            hpBg.roundRect(0, -4, CELL, 3, 1);
+            hpBg.roundRect(0, -5, CELL, 4, 1);
             hpBg.fill({ color: 0x1a1a1a, alpha: 0.8 });
             c.addChild(hpBg);
 
@@ -494,14 +590,14 @@ export default function GameRenderer({ frames, results }: Props) {
             c.addChild(hpBar);
 
             const style = new TextStyle({
-              fontSize: 7,
+              fontSize: 9,
               fill: 0xaaaacc,
               fontFamily: 'monospace',
             });
-            const label = new Text({ text: bot.id.slice(0, 8), style });
+            const label = new Text({ text: bot.id.slice(0, 10), style });
             label.anchor.set(0.5, 1);
             label.x = CELL / 2;
-            label.y = -6;
+            label.y = -7;
             c.addChild(label);
 
             botLayer.addChild(c);
@@ -529,13 +625,13 @@ export default function GameRenderer({ frames, results }: Props) {
           const hpRatio = Math.max(0, Math.min(1, totalHp / 100));
           const hpColor = hpRatio > 0.6 ? 0x10b981 : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
           entry.hpBar.clear();
-          entry.hpBar.roundRect(0, -4, CELL * hpRatio, 3, 1);
+          entry.hpBar.roundRect(0, -5, CELL * hpRatio, 4, 1);
           entry.hpBar.fill(hpColor);
 
           // Shield indicator on HP bar
           if (bot.shieldHp && bot.shieldHp > 0) {
             const shieldRatio = Math.min(1, bot.shieldHp / 30);
-            entry.hpBar.roundRect(0, -4, CELL * shieldRatio, 3, 1);
+            entry.hpBar.roundRect(0, -5, CELL * shieldRatio, 4, 1);
             entry.hpBar.fill({ color: 0x8b5cf6, alpha: 0.5 });
           }
 
@@ -546,8 +642,8 @@ export default function GameRenderer({ frames, results }: Props) {
             else if (bot.buffs.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
             else if (bot.buffs.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
             if (auraColor >= 0) {
-              entry.hpBar.circle(CELL / 2, CELL / 2 + 4, CELL / 2 + 2);
-              entry.hpBar.stroke({ color: auraColor, width: 1, alpha: 0.5 });
+              entry.hpBar.circle(CELL / 2, CELL / 2 + 4, CELL / 2 + 3);
+              entry.hpBar.stroke({ color: auraColor, width: 1.5, alpha: 0.5 });
             }
           }
 
@@ -556,9 +652,9 @@ export default function GameRenderer({ frames, results }: Props) {
             const time = Date.now() / 300;
             for (let s = 0; s < 3; s++) {
               const angle = time + (s * Math.PI * 2 / 3);
-              const sx = CELL / 2 + Math.cos(angle) * 4;
-              const sy = -9 + Math.sin(angle) * 2;
-              entry.hpBar.circle(sx, sy, 1);
+              const sx = CELL / 2 + Math.cos(angle) * 5;
+              const sy = -11 + Math.sin(angle) * 2.5;
+              entry.hpBar.circle(sx, sy, 1.5);
               entry.hpBar.fill(0xffd700);
             }
           }
@@ -712,6 +808,26 @@ export default function GameRenderer({ frames, results }: Props) {
     setSpeed(speeds[(idx + 1) % speeds.length]);
   };
 
+  // Handle Escape key to exit fullscreen
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen) setIsFullscreen(false);
+      if (e.key === 'f' && !isFullscreen) setIsFullscreen(true);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isFullscreen]);
+
+  // Lock body scroll when fullscreen
+  useEffect(() => {
+    if (isFullscreen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => { document.body.style.overflow = ''; };
+  }, [isFullscreen]);
+
   if (frames.length === 0) return null;
 
   /* ── derived data for scoreboard ── */
@@ -734,21 +850,38 @@ export default function GameRenderer({ frames, results }: Props) {
   const displayEvents = recentEvents.slice(-8);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className={isFullscreen
+      ? 'fixed inset-0 z-[9999] bg-[#050510] flex flex-col'
+      : 'flex flex-col h-full'
+    }>
       <div className="flex flex-1 min-h-0">
 
         {/* ── Game Canvas + Event Overlay ── */}
         <div className="flex-1 relative bg-[#050510] flex items-center justify-center overflow-hidden">
           <div ref={containerRef} className="w-full h-full flex items-center justify-center" />
 
+          {/* Fullscreen Toggle */}
+          <button
+            onClick={() => setIsFullscreen(!isFullscreen)}
+            className="absolute top-2 right-2 z-10 p-1.5 rounded-lg bg-black/60 hover:bg-black/80 backdrop-blur-sm border border-white/10 text-slate-400 hover:text-white transition-all group"
+            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
+          >
+            {isFullscreen
+              ? <Minimize2 className="w-4 h-4" />
+              : <Maximize2 className="w-4 h-4" />
+            }
+          </button>
+
           {/* Event Log Overlay */}
           {displayEvents.length > 0 && (
-            <div className="absolute bottom-1 left-1 bg-black/75 backdrop-blur-sm rounded p-1.5 pointer-events-none max-w-[50%]">
-              <div className="text-[8px] font-mono text-amber-400/60 mb-0.5">═ EVENTS ═</div>
+            <div className={`absolute bottom-1 left-1 bg-black/75 backdrop-blur-sm rounded pointer-events-none ${
+              isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
+            }`}>
+              <div className={`font-mono text-amber-400/60 mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
               {displayEvents.map((evt: any, i: number) => {
                 const { text, cls } = formatEvent(evt);
                 return (
-                  <div key={i} className={`text-[9px] font-mono ${cls} truncate leading-tight`}>
+                  <div key={i} className={`font-mono ${cls} truncate leading-tight ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
                     {text}
                   </div>
                 );
@@ -758,15 +891,19 @@ export default function GameRenderer({ frames, results }: Props) {
         </div>
 
         {/* ── Scoreboard Panel ── */}
-        <div className="w-52 bg-[#08081a] border-l border-slate-800/50 overflow-y-auto flex-shrink-0">
-          <div className="p-2.5">
+        <div className={`bg-[#08081a] border-l border-slate-800/50 overflow-y-auto flex-shrink-0 ${
+          isFullscreen ? 'w-72' : 'w-52'
+        }`}>
+          <div className={isFullscreen ? 'p-4' : 'p-2.5'}>
             {/* Title */}
-            <div className="text-[10px] font-bold text-amber-400 tracking-widest text-center mb-2">
+            <div className={`font-bold text-amber-400 tracking-widest text-center mb-2 ${
+              isFullscreen ? 'text-sm' : 'text-[10px]'
+            }`}>
               ═══ SCOREBOARD ═══
             </div>
 
             {/* Game Info */}
-            <div className="text-[10px] font-mono space-y-0.5 mb-2">
+            <div className={`font-mono space-y-0.5 mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'}`}>
               <div className="flex justify-between">
                 <span className="text-slate-500">Turn:</span>
                 <span className="text-white">{currentFrame?.turn ?? 0}</span>
@@ -781,9 +918,11 @@ export default function GameRenderer({ frames, results }: Props) {
 
             {/* Pulse Status */}
             {currentFrame?.pulse?.active && (
-              <div className="text-[10px] font-mono text-red-400 text-center py-1 mb-2 bg-red-500/10 rounded border border-red-500/20 animate-pulse">
+              <div className={`font-mono text-red-400 text-center py-1 mb-2 bg-red-500/10 rounded border border-red-500/20 animate-pulse ${
+                isFullscreen ? 'text-sm' : 'text-[10px]'
+              }`}>
                 ⚠ PULSE ACTIVE ⚠
-                <div className="text-[9px] text-red-300/70">
+                <div className={isFullscreen ? 'text-xs text-red-300/70' : 'text-[9px] text-red-300/70'}>
                   radius: {Math.round(currentFrame.pulse.radius ?? 0)}
                 </div>
               </div>
@@ -793,9 +932,9 @@ export default function GameRenderer({ frames, results }: Props) {
             <div className="border-t border-slate-800/50 my-2" />
 
             {/* Rankings */}
-            <div className="text-[9px] font-mono text-slate-500 mb-1.5">Rankings:</div>
-            <div className="space-y-1">
-              {sortedBots.slice(0, 12).map((bot, i) => {
+            <div className={`font-mono text-slate-500 mb-1.5 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>Rankings:</div>
+            <div className={isFullscreen ? 'space-y-2' : 'space-y-1'}>
+              {sortedBots.slice(0, 16).map((bot, i) => {
                 const hpPct = Math.max(0, Math.min(100, bot.health));
                 const hpColor = hpPct > 60
                   ? 'bg-emerald-500'
@@ -804,34 +943,34 @@ export default function GameRenderer({ frames, results }: Props) {
                     : 'bg-red-500';
                 return (
                   <div key={bot.id} className={bot.alive ? '' : 'opacity-30'}>
-                    <div className="flex items-center gap-1">
-                      <span className={`text-[9px] font-mono w-3 text-right ${
+                    <div className="flex items-center gap-1.5">
+                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${
                         i === 0 ? 'text-yellow-400' :
                         i === 1 ? 'text-slate-300' :
                         i === 2 ? 'text-amber-600' :
                         'text-slate-600'
                       }`}>{i + 1}</span>
                       <span
-                        className="w-2 h-2 rounded-sm flex-shrink-0"
+                        className={`rounded-sm flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                         style={{ backgroundColor: rgbStr(bot.color) }}
                       />
-                      <span className="text-[9px] font-mono text-slate-300 truncate flex-1">
-                        {bot.id.length > 10 ? bot.id.slice(0, 9) + '\u2026' : bot.id}
+                      <span className={`font-mono text-slate-300 truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
+                        {bot.id.length > 12 ? bot.id.slice(0, 11) + '\u2026' : bot.id}
                       </span>
-                      <span className="text-[9px] font-mono text-slate-500 tabular-nums">
+                      <span className={`font-mono text-slate-500 tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
                         {Math.round(bot.health)}
                       </span>
                     </div>
                     {/* HP Bar */}
                     <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className="flex-1 h-[3px] bg-slate-800 rounded-full overflow-hidden">
+                      <div className={`flex-1 bg-slate-800 rounded-full overflow-hidden ${isFullscreen ? 'h-[5px]' : 'h-[3px]'}`}>
                         <div
                           className={`h-full rounded-full transition-all duration-200 ${hpColor}`}
                           style={{ width: `${hpPct}%` }}
                         />
                       </div>
                       {(bot.kills ?? 0) > 0 && (
-                        <span className="text-[8px] text-red-400 font-mono">{bot.kills}K</span>
+                        <span className={`text-red-400 font-mono ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{bot.kills}K</span>
                       )}
                     </div>
                     {/* Shield Bar */}
@@ -852,7 +991,7 @@ export default function GameRenderer({ frames, results }: Props) {
                           return (
                             <span
                               key={key}
-                              className={`text-[7px] leading-none px-0.5 rounded border ${info.cls}`}
+                              className={`leading-none px-0.5 rounded border ${info.cls} ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}
                             >
                               {info.label}
                             </span>
@@ -862,7 +1001,7 @@ export default function GameRenderer({ frames, results }: Props) {
                     )}
                     {/* Stunned */}
                     {bot.stunned && bot.alive && (
-                      <div className="ml-4 text-[8px] text-yellow-400 font-mono animate-pulse">
+                      <div className={`ml-4 text-yellow-400 font-mono animate-pulse ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
                         ⭐ STUNNED
                       </div>
                     )}
@@ -873,7 +1012,7 @@ export default function GameRenderer({ frames, results }: Props) {
 
             {/* Legend */}
             <div className="border-t border-slate-800/50 my-2" />
-            <div className="text-[9px] font-mono text-amber-400/70 mb-1">── Legend ──</div>
+            <div className={`font-mono text-amber-400/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
             <div className="space-y-0.5 mb-1">
               {[
                 ['#5a5a7a', 'Rock (breakable)'],
@@ -884,10 +1023,10 @@ export default function GameRenderer({ frames, results }: Props) {
               ].map(([c, t]) => (
                 <div key={t as string} className="flex items-center gap-1">
                   <span
-                    className="w-2 h-2 rounded-[2px] border border-white/10 flex-shrink-0"
+                    className={`rounded-[2px] border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                     style={{ backgroundColor: c }}
                   />
-                  <span className="text-[8px] text-slate-500">{t}</span>
+                  <span className={`text-slate-500 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
             </div>
@@ -901,10 +1040,10 @@ export default function GameRenderer({ frames, results }: Props) {
               ].map(([c, t]) => (
                 <div key={t as string} className="flex items-center gap-1">
                   <span
-                    className="w-2 h-2 rounded-full border border-white/10 flex-shrink-0"
+                    className={`rounded-full border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                     style={{ backgroundColor: c }}
                   />
-                  <span className="text-[8px] text-slate-500">{t}</span>
+                  <span className={`text-slate-500 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
             </div>

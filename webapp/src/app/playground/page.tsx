@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Play, Upload, Trash2, ChevronDown, ChevronUp, FileCode,
-  Loader2, Bot, RefreshCw,
+  Loader2, Bot, RefreshCw, Code2, Eye,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -37,6 +37,7 @@ export default function PlaygroundPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showBots, setShowBots] = useState(false);
   const [editorLoaded, setEditorLoaded] = useState(false);
+  const [showEditor, setShowEditor] = useState(true);
 
   // Load bot template
   useEffect(() => {
@@ -53,7 +54,7 @@ export default function PlaygroundPage() {
       const res = await fetch('/api/bots', { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) {
         const data = await res.json();
-        setBots(data.submissions ?? []);
+        setBots(data.bots ?? []);
       }
     } catch {}
   }, [token]);
@@ -127,119 +128,133 @@ export default function PlaygroundPage() {
     );
   }
 
+
   return (
-    <div className="max-w-[1600px] mx-auto px-4 py-6">
-      <div className="flex flex-col lg:flex-row gap-6 min-h-[calc(100vh-120px)]">
-        {/* Left: Code Editor */}
-        <div className="lg:w-1/2 flex flex-col gap-4">
-          {/* Header Bar */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-              <Bot className="w-5 h-5 text-purple-400" />
-              <input
-                value={botName}
-                onChange={e => setBotName(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
-                className="input-field !py-2 !px-3 text-sm max-w-[200px] font-mono"
-                placeholder="bot_name"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button onClick={runGame} disabled={running}
-                className="btn-primary !px-4 !py-2 text-sm flex items-center gap-2 disabled:opacity-50">
-                {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                {running ? 'Running...' : 'Run'}
-              </button>
-              <button onClick={submitBot} disabled={submitting}
-                className="btn-secondary !px-4 !py-2 text-sm flex items-center gap-2 disabled:opacity-50">
-                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                Submit
-              </button>
-            </div>
-          </div>
+    <div className="max-w-[1800px] mx-auto px-4 py-4">
+      {/* Top Toolbar */}
+      <div className="flex items-center gap-3 flex-wrap mb-4">
+        <div className="flex items-center gap-2">
+          <Bot className="w-5 h-5 text-purple-400" />
+          <input
+            value={botName}
+            onChange={e => setBotName(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
+            className="input-field !py-2 !px-3 text-sm max-w-[200px] font-mono"
+            placeholder="bot_name"
+          />
+        </div>
+        <div className="flex gap-2 items-center">
+          <button onClick={() => setShowEditor(!showEditor)}
+            className={`!px-3 !py-2 text-sm flex items-center gap-2 rounded-lg border transition-all ${
+              showEditor
+                ? 'bg-purple-500/10 border-purple-500/30 text-purple-300'
+                : 'bg-white/5 border-[var(--border-color)] text-slate-400 hover:text-white hover:bg-white/10'
+            }`}>
+            {showEditor ? <Eye className="w-4 h-4" /> : <Code2 className="w-4 h-4" />}
+            {showEditor ? 'Hide Editor' : 'Show Editor'}
+          </button>
+          <button onClick={runGame} disabled={running}
+            className="btn-primary !px-4 !py-2 text-sm flex items-center gap-2 disabled:opacity-50">
+            {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            {running ? 'Running...' : 'Run'}
+          </button>
+          <button onClick={submitBot} disabled={submitting}
+            className="btn-secondary !px-4 !py-2 text-sm flex items-center gap-2 disabled:opacity-50">
+            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+            Submit
+          </button>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <button onClick={() => setShowBots(!showBots)}
+            className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors">
+            <FileCode className="w-4 h-4 text-cyan-400" />
+            <span>My Bots ({bots.length})</span>
+            {showBots ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
+      </div>
 
-          {/* Editor */}
-          <div className="flex-1 min-h-[400px] rounded-xl overflow-hidden border border-[var(--border-color)]">
-            <MonacoEditor
-              height="100%"
-              defaultLanguage="javascript"
-              value={code}
-              onChange={v => setCode(v || '')}
-              theme="vs-dark"
-              onMount={() => setEditorLoaded(true)}
-              options={{
-                fontSize: 14,
-                fontFamily: 'var(--font-jetbrains), JetBrains Mono, monospace',
-                minimap: { enabled: false },
-                padding: { top: 16 },
-                scrollBeyondLastLine: false,
-                automaticLayout: true,
-                tabSize: 2,
-                wordWrap: 'on',
-                lineNumbers: 'on',
-                glyphMargin: false,
-                folding: true,
-                bracketPairColorization: { enabled: true },
-                suggest: { showKeywords: true, showSnippets: true },
-              }}
-            />
-          </div>
-
-          {/* My Bots */}
-          <div className="card !p-0 overflow-hidden">
-            <button onClick={() => setShowBots(!showBots)}
-              className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/5 transition-colors">
-              <span className="flex items-center gap-2 text-sm font-medium text-slate-300">
-                <FileCode className="w-4 h-4 text-cyan-400" />
-                My Submissions ({bots.length})
-              </span>
-              {showBots ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
-            </button>
-            {showBots && (
-              <div className="px-4 pb-3 space-y-2 border-t border-[var(--border-color)]">
-                {bots.length === 0 ? (
-                  <p className="text-slate-500 text-sm py-3">No submissions yet</p>
-                ) : bots.map(bot => (
-                  <div key={bot.id} className="flex items-center justify-between py-2 px-3 rounded-lg bg-[var(--bg-primary)]">
-                    <div>
-                      <span className="text-sm font-mono text-slate-300">{bot.bot_name}</span>
-                      {bot.is_active && (
-                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400">ACTIVE</span>
-                      )}
-                      <span className="text-xs text-slate-600 ml-2">
-                        {new Date(bot.submitted_at).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <button onClick={() => deleteBot(bot.id)}
-                      className="text-slate-600 hover:text-red-400 transition-colors">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+      {/* Submissions Dropdown */}
+      {showBots && (
+        <div className="card !p-0 overflow-hidden mb-4">
+          <div className="px-4 py-3 space-y-2">
+            {bots.length === 0 ? (
+              <p className="text-slate-500 text-sm py-2">No submissions yet</p>
+            ) : bots.map(bot => (
+              <div key={bot.id} className="flex items-center justify-between py-2 px-3 rounded-lg bg-[var(--bg-primary)]">
+                <div>
+                  <span className="text-sm font-mono text-slate-300">{bot.bot_name}</span>
+                  {bot.is_active && (
+                    <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400">ACTIVE</span>
+                  )}
+                  <span className="text-xs text-slate-600 ml-2">
+                    {new Date(bot.submitted_at).toLocaleDateString()}
+                  </span>
+                </div>
+                <button onClick={() => deleteBot(bot.id)}
+                  className="text-slate-600 hover:text-red-400 transition-colors">
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
-            )}
+            ))}
           </div>
         </div>
+      )}
 
-        {/* Right: Game Viewer */}
-        <div className="lg:w-1/2 flex flex-col gap-4">
+      <div className="flex flex-col lg:flex-row gap-4">
+        {/* Code Editor (collapsible side panel) */}
+        {showEditor && (
+          <div className="lg:w-[480px] xl:w-[540px] flex-shrink-0 flex flex-col gap-3">
+            <div className="flex-1 min-h-[300px] rounded-xl overflow-hidden border border-[var(--border-color)]"
+              style={{ height: 'calc(100vh - 180px)', maxHeight: '750px' }}>
+              <MonacoEditor
+                height="100%"
+                defaultLanguage="javascript"
+                value={code}
+                onChange={v => setCode(v || '')}
+                theme="vs-dark"
+                onMount={() => setEditorLoaded(true)}
+                options={{
+                  fontSize: 14,
+                  fontFamily: 'var(--font-jetbrains), JetBrains Mono, monospace',
+                  minimap: { enabled: false },
+                  padding: { top: 16 },
+                  scrollBeyondLastLine: false,
+                  automaticLayout: true,
+                  tabSize: 2,
+                  wordWrap: 'on',
+                  lineNumbers: 'on',
+                  glyphMargin: false,
+                  folding: true,
+                  bracketPairColorization: { enabled: true },
+                  suggest: { showKeywords: true, showSnippets: true },
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Game Viewer */}
+        <div className="flex-1 flex flex-col gap-3 min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="font-[var(--font-orbitron)] text-lg font-semibold gradient-text flex items-center gap-2">
+            <h2 className="text-lg font-semibold gradient-text flex items-center gap-2" style={{ fontFamily: 'var(--font-orbitron)' }}>
               <RefreshCw className="w-5 h-5" /> Battle Arena
             </h2>
             {gameResult && (
               <span className="text-xs text-slate-500 ml-auto">
-                {gameResult.total_turns} turns • {gameResult.results.length} bots
+                {gameResult.total_turns} turns &bull; {gameResult.results.length} bots
               </span>
             )}
           </div>
 
-          <div className="flex-1 min-h-[400px] rounded-xl overflow-hidden border border-[var(--border-color)] bg-[#050510]">
+          <div className="rounded-xl overflow-hidden border border-[var(--border-color)] bg-[#050510]"
+            style={{ height: 'calc(100vh - 200px)', minHeight: '500px', maxHeight: '800px' }}>
             {gameResult ? (
               <GameRenderer frames={gameResult.frames} results={gameResult.results} />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-slate-600 gap-4">
                 <Play className="w-16 h-16 opacity-30" />
                 <p className="text-sm">Click <strong className="text-purple-400">Run</strong> to start a battle</p>
+                <p className="text-xs text-slate-700">Press <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-500 text-[10px]">F</kbd> during playback to go fullscreen</p>
               </div>
             )}
           </div>

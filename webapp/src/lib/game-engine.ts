@@ -289,9 +289,49 @@ export class HeadlessGame {
 
   private generateObstacles() {
     const types: ObstacleType[] = ['rock', 'pit', 'ramp', 'mud', 'ice'];
-    for (let i = 0; i < 40; i++) {
+    // Generate obstacle ZONES — clusters of 3–7 cells of the same type
+    const zoneCount = randInt(8, 12);
+    for (let z = 0; z < zoneCount; z++) {
+      const t = pick(types);
+      const clusterSize = randInt(3, 7);
+      // Pick a seed position well inside the grid
+      let sx: number, sy: number;
+      do { sx = randInt(4, GRID_W - 5); sy = randInt(4, GRID_H - 5); }
+      while (this.walls.has(this.key(sx, sy)) || this.obstacles.has(this.key(sx, sy)));
+      // Grow cluster organically from seed
+      const cluster: [number, number][] = [[sx, sy]];
+      const used = new Set<string>([this.key(sx, sy)]);
+      for (let c = 1; c < clusterSize; c++) {
+        // Pick a random neighbor of a random existing cluster cell
+        const base = pick(cluster);
+        const neighbors = shuffled([
+          [base[0] + 1, base[1]], [base[0] - 1, base[1]],
+          [base[0], base[1] + 1], [base[0], base[1] - 1],
+        ] as [number, number][]);
+        let placed = false;
+        for (const [nx, ny] of neighbors) {
+          const nk = this.key(nx, ny);
+          if (nx < 3 || nx > GRID_W - 4 || ny < 3 || ny > GRID_H - 4) continue;
+          if (this.walls.has(nk) || this.obstacles.has(nk) || used.has(nk)) continue;
+          cluster.push([nx, ny]);
+          used.add(nk);
+          placed = true;
+          break;
+        }
+        if (!placed) break;
+      }
+      // Place all cells of this cluster
+      const dir = pick<Dir>(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+      for (const [cx, cy] of cluster) {
+        const obs: Obstacle = { type: t, hp: t === 'rock' ? randInt(30, 60) : 0 };
+        if (t === 'ramp') obs.direction = dir; // same direction for whole cluster
+        this.obstacles.set(this.key(cx, cy), obs);
+      }
+    }
+    // Add a few scattered single obstacles for variety
+    for (let i = 0; i < 8; i++) {
       let x: number, y: number;
-      do { x = randInt(2, GRID_W - 3); y = randInt(2, GRID_H - 3); }
+      do { x = randInt(3, GRID_W - 4); y = randInt(3, GRID_H - 4); }
       while (this.walls.has(this.key(x, y)) || this.obstacles.has(this.key(x, y)));
       const t = pick(types);
       const obs: Obstacle = { type: t, hp: t === 'rock' ? randInt(30, 60) : 0 };

@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Shield, Users, FileCode, Play, Loader2, Trophy,
-  Calendar, Hash, ChevronDown, ChevronUp,
+  Calendar, Hash, ChevronDown, ChevronUp, Swords,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -82,17 +82,31 @@ export default function AdminPage() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-[1600px] mx-auto px-4 py-8">
       <div className="flex items-center gap-3 mb-8">
         <Shield className="w-8 h-8 text-purple-400" />
-        <h1 className="font-[var(--font-orbitron)] text-3xl font-bold gradient-text">Admin Panel</h1>
+        <h1 className="text-3xl font-bold gradient-text" style={{ fontFamily: 'var(--font-orbitron)' }}>Admin Panel</h1>
       </div>
 
-      {/* Run Competition */}
+      {/* Tournament Manager Link */}
+      <div className="card mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 border-yellow-500/20 bg-gradient-to-r from-yellow-500/5 to-transparent">
+        <div className="flex-1">
+          <h2 className="font-semibold text-white mb-1 flex items-center gap-2">
+            <Swords className="w-5 h-5 text-yellow-400" /> Tournament Manager
+          </h2>
+          <p className="text-sm text-slate-500">Create brackets, assign groups of 10, run winners/losers bracket rounds</p>
+        </div>
+        <button onClick={() => router.push('/admin/tournament')}
+          className="btn-primary flex items-center gap-2 !bg-gradient-to-r !from-yellow-600 !to-amber-600 hover:!from-yellow-500 hover:!to-amber-500">
+          <Trophy className="w-4 h-4" /> Open Tournament
+        </button>
+      </div>
+
+      {/* Run Quick Competition */}
       <div className="card mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
         <div className="flex-1">
-          <h2 className="font-semibold text-white mb-1">Run Competition</h2>
-          <p className="text-sm text-slate-500">{submissions.length} active bots ready to battle</p>
+          <h2 className="font-semibold text-white mb-1">Quick Competition</h2>
+          <p className="text-sm text-slate-500">{submissions.length} active bots — runs all in a single match</p>
         </div>
         <button onClick={runCompetition} disabled={runningComp || submissions.length < 2}
           className="btn-primary flex items-center gap-2 disabled:opacity-50">
@@ -106,7 +120,7 @@ export default function AdminPage() {
         <div className="card mb-6">
           <h3 className="font-semibold text-white mb-3">Latest Competition Result</h3>
           <div className="rounded-xl overflow-hidden border border-[var(--border-color)] bg-[#050510] mb-4"
-            style={{ height: 400 }}>
+            style={{ height: 'calc(100vh - 300px)', minHeight: 500, maxHeight: 750 }}>
             <GameRenderer frames={compResult.frames} results={compResult.results} />
           </div>
           <div className="overflow-x-auto">
