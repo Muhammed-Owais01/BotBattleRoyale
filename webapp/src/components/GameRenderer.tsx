@@ -53,7 +53,7 @@ const ITEM_COLORS: Record<string, number> = {
 };
 
 const BUFF_INFO: Record<string, { label: string; cls: string }> = {
-  speed:  { label: 'SPD', cls: 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' },
+  speed: { label: 'SPD', cls: 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' },
   damage: { label: 'DMG', cls: 'bg-red-500/20 border-red-500/50 text-red-300' },
   shield: { label: 'SHD', cls: 'bg-purple-500/20 border-purple-500/50 text-purple-300' },
   magnet: { label: 'MAG', cls: 'bg-amber-500/20 border-amber-500/50 text-amber-300' },
@@ -196,7 +196,9 @@ export default function GameRenderer({ frames, results }: Props) {
     botGfx: new Map<string, {
       container: Container; sprite: Graphics; hpBar: Graphics;
       hpBg: Graphics; label: Text; shadow: Graphics;
+      trail: Graphics;
     }>(),
+    botDisplayPos: new Map<string, { x: number; y: number }>(),
     shakeX: 0,
     shakeY: 0,
   });
@@ -253,63 +255,144 @@ export default function GameRenderer({ frames, results }: Props) {
       worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, itemLayer, botLayer, pulseLayer, particleLayer);
       app.stage.addChild(worldContainer);
 
-      /* ── grid background ── */
+      /* ── organic background (no visible grid) ── */
       const bgGfx = new Graphics();
-      for (let x = 0; x < GRID_W; x++)
-        for (let y = 0; y < GRID_H; y++) {
-          const shade = ((x + y) % 2 === 0) ? 0x080818 : 0x0a0a20;
-          bgGfx.rect(x * CELL, y * CELL, CELL, CELL);
-          bgGfx.fill(shade);
-        }
-      bgLayer.addChild(bgGfx);
 
-      /* ── walls (border + inner from frame data) ── */
-      const wallGfx = new Graphics();
-      const wallSet = new Set<string>();
-      // Read walls from the first frame
-      const firstFrame = frames[0];
-      if (firstFrame?.walls) {
-        for (const [wx, wy] of firstFrame.walls) {
-          wallSet.add(`${wx},${wy}`);
+      // Deterministic noise helper
+      const noise2d = (x: number, y: number) => {
+        const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        return v - Math.floor(v);
+      };
+
+      // Solid dark base
+      bgGfx.rect(0, 0, GRID_W * CELL, GRID_H * CELL);
+      bgGfx.fill(BG);
+
+      // Subtle terrain variation — organic color patches (no grid alignment)
+      for (let px = 0; px < GRID_W * CELL; px += 6) {
+        for (let py = 0; py < GRID_H * CELL; py += 6) {
+          const n = noise2d(px * 0.017, py * 0.021);
+          const n2 = noise2d(px * 0.009 + 50, py * 0.013 + 80);
+          if (n > 0.55) {
+            bgGfx.circle(px + n2 * 4, py + n * 4, 3 + n2 * 3);
+            bgGfx.fill({ color: 0x0a0a20, alpha: 0.3 + n2 * 0.15 });
+          }
+          if (n > 0.78) {
+            bgGfx.circle(px + n * 3, py + n2 * 3, 2);
+            bgGfx.fill({ color: 0x12123a, alpha: 0.2 });
+          }
         }
       }
-      // Fallback: always draw border walls
+
+      // Sparse subtle ground markings (scratches / scuff marks — not aligned to grid)
+      for (let i = 0; i < 60; i++) {
+        const sx = noise2d(i + 1, 0.3) * GRID_W * CELL;
+        const sy = noise2d(0.3, i + 1) * GRID_H * CELL;
+        const angle = noise2d(i, i) * Math.PI * 2;
+        const len = 8 + noise2d(i * 3, 7) * 20;
+        bgGfx.moveTo(sx, sy);
+        bgGfx.lineTo(sx + Math.cos(angle) * len, sy + Math.sin(angle) * len);
+        bgGfx.stroke({ color: 0x1a1a3e, width: 0.5, alpha: 0.15 });
+      }
+
+      // Faint vignette glow at center
+      const vcx = GRID_W * CELL / 2, vcy = GRID_H * CELL / 2;
+      bgGfx.circle(vcx, vcy, GRID_W * CELL * 0.4);
+      bgGfx.fill({ color: 0x0c0c2a, alpha: 0.15 });
+
+      bgLayer.addChild(bgGfx);
+
+      /* ── walls (border + inner — organic rounded look) ── */
+      const wallGfx = new Graphics();
+      const wallSet = new Set<string>();
+      const firstFrame = frames[0];
+      if (firstFrame?.walls) {
+        for (const [wx, wy] of firstFrame.walls) wallSet.add(`${wx},${wy}`);
+      }
       for (let x = 0; x < GRID_W; x++) { wallSet.add(`${x},0`); wallSet.add(`${x},${GRID_H - 1}`); }
       for (let y = 0; y < GRID_H; y++) { wallSet.add(`0,${y}`); wallSet.add(`${GRID_W - 1},${y}`); }
 
+      // Noise helper for wall variation
+      const wrand = (x: number, y: number, s: number) => {
+        const v = Math.sin(x * 127.1 + y * 311.7 + s * 73.13) * 43758.5453;
+        return v - Math.floor(v);
+      };
+
+      // First pass: soft glow halos behind walls
       for (const key of wallSet) {
         const [wx, wy] = key.split(',').map(Number);
         const isBorder = wx === 0 || wx === GRID_W - 1 || wy === 0 || wy === GRID_H - 1;
-        const px = wx * CELL, py = wy * CELL;
+        if (isBorder) continue;
+        const cx = wx * CELL + CELL / 2, cy = wy * CELL + CELL / 2;
+        wallGfx.circle(cx, cy, CELL * 0.75);
+        wallGfx.fill({ color: 0x2a2a60, alpha: 0.12 });
+      }
+
+      // Second pass: wall bodies
+      for (const key of wallSet) {
+        const [wx, wy] = key.split(',').map(Number);
+        const isBorder = wx === 0 || wx === GRID_W - 1 || wy === 0 || wy === GRID_H - 1;
+        const cx = wx * CELL + CELL / 2, cy = wy * CELL + CELL / 2;
 
         if (isBorder) {
-          wallGfx.rect(px, py, CELL, CELL);
-          wallGfx.fill(WALL_COLOR);
+          // Border walls: solid with slight color variation
+          const shade = wrand(wx, wy, 0) > 0.5 ? 0x3b3b6e : 0x353568;
+          wallGfx.roundRect(wx * CELL + 0.5, wy * CELL + 0.5, CELL - 1, CELL - 1, 2);
+          wallGfx.fill(shade);
         } else {
-          // Inner wall — textured brick look
-          wallGfx.rect(px, py, CELL, CELL);
+          // Inner walls: organic rounded blob style
+          const r = CELL * (0.52 + wrand(wx, wy, 1) * 0.12);
+          const jx = (wrand(wx, wy, 2) - 0.5) * 2;
+          const jy = (wrand(wx, wy, 3) - 0.5) * 2;
+
+          // Main body
+          wallGfx.circle(cx + jx, cy + jy, r);
           wallGfx.fill(0x4a4a7e);
-          // Brick lines
-          wallGfx.rect(px, py + Math.floor(CELL / 3), CELL, 1);
-          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.6 });
-          wallGfx.rect(px, py + Math.floor(CELL * 2 / 3), CELL, 1);
-          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.6 });
-          wallGfx.rect(px + Math.floor(CELL / 2), py, 1, Math.floor(CELL / 3));
-          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.5 });
-          wallGfx.rect(px + Math.floor(CELL / 4), py + Math.floor(CELL / 3), 1, Math.floor(CELL / 3));
-          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.5 });
-          wallGfx.rect(px + Math.floor(CELL * 3 / 4), py + Math.floor(CELL * 2 / 3), 1, Math.floor(CELL / 3));
-          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.5 });
-          // Top highlight
-          wallGfx.rect(px, py, CELL, 1);
-          wallGfx.fill({ color: 0x6a6a9e, alpha: 0.4 });
+
+          // Highlight (top-left)
+          wallGfx.circle(cx + jx - 2, cy + jy - 2, r * 0.6);
+          wallGfx.fill({ color: 0x6a6a9e, alpha: 0.2 });
+
+          // Dark crevice (bottom-right)
+          wallGfx.circle(cx + jx + 1.5, cy + jy + 1.5, r * 0.55);
+          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.15 });
+
+          // Texture dots
+          for (let d = 0; d < 2; d++) {
+            const da = wrand(wx, wy, d + 10) * Math.PI * 2;
+            const dd = r * 0.3 * wrand(wx, wy, d + 20);
+            wallGfx.circle(cx + jx + Math.cos(da) * dd, cy + jy + Math.sin(da) * dd, 1);
+            wallGfx.fill({ color: 0x3a3a6a, alpha: 0.4 });
+          }
         }
       }
       bgLayer.addChild(wallGfx);
 
+      /* ── ambient layer (floating dust motes — created once, animated in ticker) ── */
+      const ambientLayer = new Container();
+      worldContainer.addChildAt(ambientLayer, 1); // just above bgLayer
+      interface AmbientMote { gfx: Graphics; x: number; y: number; vx: number; vy: number; phase: number; }
+      const ambientMotes: AmbientMote[] = [];
+      for (let i = 0; i < 40; i++) {
+        const g = new Graphics();
+        const sz = 1 + Math.random() * 1.5;
+        g.circle(0, 0, sz);
+        g.fill({ color: 0x4f46e5, alpha: 0.15 + Math.random() * 0.1 });
+        const mx = Math.random() * GRID_W * CELL;
+        const my = Math.random() * GRID_H * CELL;
+        g.x = mx; g.y = my;
+        ambientLayer.addChild(g);
+        ambientMotes.push({
+          gfx: g, x: mx, y: my,
+          vx: (Math.random() - 0.5) * 0.15,
+          vy: (Math.random() - 0.5) * 0.1,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+
       /* ── render frame ── */
-      const renderFrame = (frame: GameFrame, prevFrame: GameFrame | null, t: number) => {
-        const eased = easeInOutCubic(t);
+      let globalTime = 0;
+      const renderFrame = (frame: GameFrame, prevFrame: GameFrame | null, t: number, deltaMS: number) => {
 
         /* ── danger zone overlay ── */
         dangerLayer.removeChildren();
@@ -701,89 +784,152 @@ export default function GameRenderer({ frames, results }: Props) {
             c.addChild(sprite);
 
             const hpBg = new Graphics();
-            hpBg.roundRect(0, -5, CELL, 4, 1);
-            hpBg.fill({ color: 0x1a1a1a, alpha: 0.8 });
+            hpBg.roundRect(0, -6, CELL, 3, 1);
+            hpBg.fill({ color: 0x000000, alpha: 0.6 });
             c.addChild(hpBg);
 
             const hpBar = new Graphics();
             c.addChild(hpBar);
 
             const style = new TextStyle({
-              fontSize: 9,
-              fill: 0xaaaacc,
-              fontFamily: 'monospace',
+              fontSize: 10,
+              fill: 0xffffff,
+              fontWeight: 'bold',
+              fontFamily: 'var(--font-orbitron), monospace',
+              dropShadow: {
+                alpha: 0.5,
+                blur: 2,
+                color: 0x000000,
+                distance: 1,
+              }
             });
             const label = new Text({ text: bot.id.slice(0, 10), style });
             label.anchor.set(0.5, 1);
             label.x = CELL / 2;
-            label.y = -7;
+            label.y = -8;
             c.addChild(label);
 
+            const trail = new Graphics();
+            // Put trail behind bot in same container or separate layer
+            // For now, let's put it in the worldContainer but behind botLayer
+            worldContainer.addChildAt(trail, worldContainer.getChildIndex(botLayer));
+
             botLayer.addChild(c);
-            entry = { container: c, sprite, hpBar, hpBg, label, shadow };
+            entry = { container: c, sprite, hpBar, hpBg, label, shadow, trail };
             state.botGfx.set(bot.id, entry);
           }
 
-          // Interpolate position
-          let bx = bot.x * CELL;
-          let by = bot.y * CELL;
+          const botEntry = entry!; // We just ensured it's not undefined
+
+          // Compute interpolated target position (linear — no easing for position)
+          let targetX = bot.x * CELL;
+          let targetY = bot.y * CELL;
           if (prevFrame) {
             const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
             if (prev) {
-              bx = lerp(prev.x * CELL, bot.x * CELL, eased);
-              by = lerp(prev.y * CELL, bot.y * CELL, eased);
+              targetX = lerp(prev.x * CELL, bot.x * CELL, t);
+              targetY = lerp(prev.y * CELL, bot.y * CELL, t);
             }
           }
 
-          entry.container.x = bx + state.shakeX;
-          entry.container.y = by + state.shakeY;
-          entry.container.visible = true;
+          // Exponential-decay smoothing for buttery-smooth movement
+          let dp = state.botDisplayPos.get(bot.id);
+          if (!dp) {
+            dp = { x: targetX, y: targetY };
+            state.botDisplayPos.set(bot.id, dp);
+          } else {
+            // Frame-rate-independent smoothing: smoothness controls responsiveness
+            // Higher = snappier, lower = smoother trail. 18 gives ~0.26 per frame @60fps
+            const smoothness = 18;
+            const factor = 1 - Math.exp(-smoothness * deltaMS / 1000);
+            dp.x += (targetX - dp.x) * factor;
+            dp.y += (targetY - dp.y) * factor;
+          }
+          state.botDisplayPos.set(bot.id, dp);
+
+          const bx = dp.x;
+          const by = dp.y;
+
+          // Draw trail from previous position
+          if (prevFrame) {
+            const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
+            if (prev && t > 0.05) {
+              const prevPx = prev.x * CELL + CELL / 2;
+              const prevPy = prev.y * CELL + CELL / 2;
+              botEntry.trail.clear();
+              botEntry.trail.moveTo(prevPx, prevPy);
+              botEntry.trail.lineTo(bx + CELL / 2, by + CELL / 2);
+              botEntry.trail.stroke({
+                color: rgb(bot.color),
+                width: CELL / 2,
+                alpha: 0.25 * (1 - t)
+              });
+            } else {
+              botEntry.trail.clear();
+            }
+          } else {
+            botEntry.trail.clear();
+          }
+
+          // Idle bobbing — gentle sine animation unique per bot
+          const botHash = bot.id.charCodeAt(0) + (bot.id.charCodeAt(1) || 0) * 7;
+          const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.2;
+          const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
+          botEntry.sprite.y = bobY;
+          botEntry.sprite.scale.set(bobScale);
+
+          botEntry.container.x = bx + state.shakeX;
+          botEntry.container.y = by + state.shakeY;
+          botEntry.container.visible = true;
 
           // HP bar
           const totalHp = bot.health + (bot.shieldHp || 0);
           const hpRatio = Math.max(0, Math.min(1, totalHp / 100));
           const hpColor = hpRatio > 0.6 ? 0x10b981 : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
-          entry.hpBar.clear();
-          entry.hpBar.roundRect(0, -5, CELL * hpRatio, 4, 1);
-          entry.hpBar.fill(hpColor);
+          botEntry.hpBar.clear();
+          botEntry.hpBar.roundRect(0, -6, CELL * hpRatio, 3, 1);
+          botEntry.hpBar.fill(hpColor);
 
           // Shield indicator on HP bar
           if (bot.shieldHp && bot.shieldHp > 0) {
             const shieldRatio = Math.min(1, bot.shieldHp / 30);
-            entry.hpBar.roundRect(0, -5, CELL * shieldRatio, 4, 1);
-            entry.hpBar.fill({ color: 0x8b5cf6, alpha: 0.5 });
+            botEntry.hpBar.roundRect(0, -6, CELL * shieldRatio, 3, 1);
+            botEntry.hpBar.fill({ color: 0x8b5cf6, alpha: 0.6 });
           }
 
-          // Buff aura - colored ring around bot
+          // Buff aura
           if (bot.buffs) {
             let auraColor = -1;
             if (bot.buffs.damage && bot.buffs.damage > 0) auraColor = 0xef4444;
             else if (bot.buffs.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
             else if (bot.buffs.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
             if (auraColor >= 0) {
-              entry.hpBar.circle(CELL / 2, CELL / 2 + 4, CELL / 2 + 3);
-              entry.hpBar.stroke({ color: auraColor, width: 1.5, alpha: 0.5 });
+              botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
+              botEntry.hpBar.stroke({ color: auraColor, width: 2, alpha: 0.4 });
             }
           }
 
-          // Stun indicator - yellow dots orbiting above head
+          // Stun indicator
           if (bot.stunned) {
-            const time = Date.now() / 300;
+            const time = Date.now() / 200;
             for (let s = 0; s < 3; s++) {
               const angle = time + (s * Math.PI * 2 / 3);
-              const sx = CELL / 2 + Math.cos(angle) * 5;
-              const sy = -11 + Math.sin(angle) * 2.5;
-              entry.hpBar.circle(sx, sy, 1.5);
-              entry.hpBar.fill(0xffd700);
+              const sx = CELL / 2 + Math.cos(angle) * 7;
+              const sy = -12 + Math.sin(angle) * 2.5;
+              botEntry.hpBar.circle(sx, sy, 1.5);
+              botEntry.hpBar.fill(0xffd700);
             }
           }
 
-          entry.sprite.alpha = 1;
+          botEntry.sprite.alpha = 1;
         }
 
-        // Hide dead bots & spawn death particles
-        for (const [id, entry] of state.botGfx) {
-          if (!activeBots.has(id)) entry.container.visible = false;
+        // Hide dead bots
+        for (const [id, ent] of state.botGfx) {
+          if (!activeBots.has(id)) {
+            ent.container.visible = false;
+            ent.trail.clear();
+          }
         }
 
         /* ── events → particles ── */
@@ -825,6 +971,22 @@ export default function GameRenderer({ frames, results }: Props) {
       /* ── ticker ── */
       app.ticker.add((ticker) => {
         if (destroyed) return;
+        globalTime += ticker.deltaMS * 0.001;
+
+        // Ambient mote animation
+        for (const m of ambientMotes) {
+          m.x += m.vx;
+          m.y += m.vy;
+          // Gentle sine drift
+          m.gfx.x = m.x + Math.sin(globalTime * 0.7 + m.phase) * 3;
+          m.gfx.y = m.y + Math.cos(globalTime * 0.5 + m.phase) * 2;
+          m.gfx.alpha = 0.12 + Math.sin(globalTime * 1.2 + m.phase) * 0.06;
+          // Wrap around
+          if (m.x < -10) m.x = GRID_W * CELL + 10;
+          if (m.x > GRID_W * CELL + 10) m.x = -10;
+          if (m.y < -10) m.y = GRID_H * CELL + 10;
+          if (m.y > GRID_H * CELL + 10) m.y = -10;
+        }
 
         // Screen shake decay
         state.shakeX *= 0.85;
@@ -850,30 +1012,35 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
+        const dtMS = ticker.deltaMS;
+
         // Frame advancement
         if (!state.playing) {
           const f = frames[state.frameIndex];
           const p = state.frameIndex > 0 ? frames[state.frameIndex - 1] : null;
-          renderFrame(f, p, 1);
+          renderFrame(f, p, 1, dtMS);
           return;
         }
 
-        state.elapsed += ticker.deltaMS * state.speed;
-        if (state.elapsed >= SPEED_MS) {
-          state.elapsed = 0;
+        state.elapsed += dtMS * state.speed;
+        // Carry over excess time instead of discarding it (avoids micro-stutters)
+        while (state.elapsed >= SPEED_MS) {
+          state.elapsed -= SPEED_MS;
           if (state.frameIndex < frames.length - 1) {
             state.frameIndex++;
             setFrameIndex(state.frameIndex);
           } else {
             state.playing = false;
             setPlaying(false);
+            state.elapsed = SPEED_MS; // clamp so t=1
+            break;
           }
         }
 
         const t = Math.min(1, state.elapsed / SPEED_MS);
         const f = frames[state.frameIndex];
         const p = state.frameIndex > 0 ? frames[state.frameIndex - 1] : null;
-        renderFrame(f, p, t);
+        renderFrame(f, p, t, dtMS);
       });
     };
 
@@ -886,6 +1053,7 @@ export default function GameRenderer({ frames, results }: Props) {
         appRef.current = null;
       }
       stateRef.current.botGfx.clear();
+      stateRef.current.botDisplayPos.clear();
       stateRef.current.particles = [];
     };
   }, [frames]);
@@ -899,6 +1067,7 @@ export default function GameRenderer({ frames, results }: Props) {
     if (stateRef.current.frameIndex >= frames.length - 1) {
       stateRef.current.frameIndex = 0;
       stateRef.current.elapsed = 0;
+      stateRef.current.botDisplayPos.clear();
       setFrameIndex(0);
       setPlaying(true);
     } else {
@@ -917,6 +1086,7 @@ export default function GameRenderer({ frames, results }: Props) {
   const restart = () => {
     stateRef.current.frameIndex = 0;
     stateRef.current.elapsed = 0;
+    stateRef.current.botDisplayPos.clear();
     setFrameIndex(0);
     setPlaying(true);
   };
@@ -993,9 +1163,8 @@ export default function GameRenderer({ frames, results }: Props) {
 
           {/* Event Log Overlay */}
           {displayEvents.length > 0 && (
-            <div className={`absolute bottom-1 left-1 bg-black/75 backdrop-blur-sm rounded pointer-events-none ${
-              isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
-            }`}>
+            <div className={`absolute bottom-1 left-1 bg-black/75 backdrop-blur-sm rounded pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
+              }`}>
               <div className={`font-mono text-amber-400/60 mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
               {displayEvents.map((evt: any, i: number) => {
                 const { text, cls } = formatEvent(evt);
@@ -1010,14 +1179,12 @@ export default function GameRenderer({ frames, results }: Props) {
         </div>
 
         {/* ── Scoreboard Panel ── */}
-        <div className={`bg-[#08081a] border-l border-slate-800/50 overflow-y-auto flex-shrink-0 ${
-          isFullscreen ? 'w-72' : 'w-52'
-        }`}>
+        <div className={`bg-[#08081a] border-l border-slate-800/50 overflow-y-auto flex-shrink-0 ${isFullscreen ? 'w-72' : 'w-52'
+          }`}>
           <div className={isFullscreen ? 'p-4' : 'p-2.5'}>
             {/* Title */}
-            <div className={`font-bold text-amber-400 tracking-widest text-center mb-2 ${
-              isFullscreen ? 'text-sm' : 'text-[10px]'
-            }`}>
+            <div className={`font-bold text-amber-400 tracking-widest text-center mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'
+              }`}>
               ═══ SCOREBOARD ═══
             </div>
 
@@ -1037,9 +1204,8 @@ export default function GameRenderer({ frames, results }: Props) {
 
             {/* Pulse Status */}
             {currentFrame?.pulse?.active && (
-              <div className={`font-mono text-red-400 text-center py-1 mb-2 bg-red-500/10 rounded border border-red-500/20 animate-pulse ${
-                isFullscreen ? 'text-sm' : 'text-[10px]'
-              }`}>
+              <div className={`font-mono text-red-400 text-center py-1 mb-2 bg-red-500/10 rounded border border-red-500/20 animate-pulse ${isFullscreen ? 'text-sm' : 'text-[10px]'
+                }`}>
                 ⚠ PULSE ACTIVE ⚠
                 <div className={isFullscreen ? 'text-xs text-red-300/70' : 'text-[9px] text-red-300/70'}>
                   radius: {Math.round(currentFrame.pulse.radius ?? 0)}
@@ -1063,12 +1229,11 @@ export default function GameRenderer({ frames, results }: Props) {
                 return (
                   <div key={bot.id} className={bot.alive ? '' : 'opacity-30'}>
                     <div className="flex items-center gap-1.5">
-                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${
-                        i === 0 ? 'text-yellow-400' :
+                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${i === 0 ? 'text-yellow-400' :
                         i === 1 ? 'text-slate-300' :
-                        i === 2 ? 'text-amber-600' :
-                        'text-slate-600'
-                      }`}>{i + 1}</span>
+                          i === 2 ? 'text-amber-600' :
+                            'text-slate-600'
+                        }`}>{i + 1}</span>
                       <span
                         className={`rounded-sm flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                         style={{ backgroundColor: rgbStr(bot.color) }}
@@ -1200,6 +1365,7 @@ export default function GameRenderer({ frames, results }: Props) {
             const idx = Math.floor(ratio * (frames.length - 1));
             stateRef.current.frameIndex = idx;
             stateRef.current.elapsed = SPEED_MS;
+            stateRef.current.botDisplayPos.clear();
             setFrameIndex(idx);
           }}
         >
