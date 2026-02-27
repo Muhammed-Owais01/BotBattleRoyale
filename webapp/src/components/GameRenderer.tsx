@@ -201,7 +201,10 @@ export default function GameRenderer({ frames, results }: Props) {
     botDisplayPos: new Map<string, { x: number; y: number }>(),
     shakeX: 0,
     shakeY: 0,
+    lastStaticFrame: -1,
   });
+
+  const MAX_PARTICLES = 200;
 
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -390,12 +393,25 @@ export default function GameRenderer({ frames, results }: Props) {
         });
       }
 
+      /* ── helper: destroy all children of a container to free GPU memory ── */
+      const destroyContainerChildren = (container: Container) => {
+        for (let i = container.children.length - 1; i >= 0; i--) {
+          container.children[i].destroy();
+        }
+        container.removeChildren();
+      };
+
       /* ── render frame ── */
       let globalTime = 0;
       const renderFrame = (frame: GameFrame, prevFrame: GameFrame | null, t: number, deltaMS: number) => {
 
+        /* Only re-render static layers (danger, obstacles, items, pulse) when the frame changes */
+        const frameChanged = state.frameIndex !== state.lastStaticFrame;
+        if (frameChanged) {
+          state.lastStaticFrame = state.frameIndex;
+
         /* ── danger zone overlay ── */
-        dangerLayer.removeChildren();
+        destroyContainerChildren(dangerLayer);
         if (frame.bounds) {
           const dg = new Graphics();
           const b = frame.bounds;
@@ -424,7 +440,7 @@ export default function GameRenderer({ frames, results }: Props) {
         }
 
         /* ── obstacles (organic blob rendering) ── */
-        obstacleLayer.removeChildren();
+        destroyContainerChildren(obstacleLayer);
         if (frame.obstacles) {
           const obsMap = frame.obstacles as Record<string, any>;
 
@@ -693,7 +709,7 @@ export default function GameRenderer({ frames, results }: Props) {
         }
 
         /* ── items (distinct icons per type) ── */
-        itemLayer.removeChildren();
+        destroyContainerChildren(itemLayer);
         if (frame.items) {
           for (const [key, item] of Object.entries(frame.items)) {
             const [xStr, yStr] = key.split(',');
@@ -749,7 +765,7 @@ export default function GameRenderer({ frames, results }: Props) {
         }
 
         /* ── pulse ring ── */
-        pulseLayer.removeChildren();
+        destroyContainerChildren(pulseLayer);
         if (frame.pulse?.active && frame.pulse.radius > 0) {
           const pg = new Graphics();
           const cx = (frame.pulse.cx ?? GRID_W / 2) * CELL;
@@ -763,6 +779,8 @@ export default function GameRenderer({ frames, results }: Props) {
           pg.stroke({ color: 0x4f46e5, width: 1, alpha: 0.15 });
           pulseLayer.addChild(pg);
         }
+
+        } /* end frameChanged */
 
         /* ── bots (with buff auras & stun indicator) ── */
         const activeBots = new Set<string>();
@@ -932,9 +950,10 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
-        /* ── events → particles ── */
-        if (t > 0.5 && prevFrame && frame.events) {
+        /* ── events → particles (capped to prevent unbounded growth) ── */
+        if (t > 0.5 && prevFrame && frame.events && state.particles.length < MAX_PARTICLES) {
           for (const evt of frame.events) {
+            if (state.particles.length >= MAX_PARTICLES) break;
             if (evt.type === 'damage' && evt.pos) {
               state.particles.push(
                 ...createParticles(particleLayer,
@@ -1055,6 +1074,7 @@ export default function GameRenderer({ frames, results }: Props) {
       stateRef.current.botGfx.clear();
       stateRef.current.botDisplayPos.clear();
       stateRef.current.particles = [];
+      stateRef.current.lastStaticFrame = -1;
     };
   }, [frames]);
 
@@ -1068,6 +1088,7 @@ export default function GameRenderer({ frames, results }: Props) {
       stateRef.current.frameIndex = 0;
       stateRef.current.elapsed = 0;
       stateRef.current.botDisplayPos.clear();
+      stateRef.current.lastStaticFrame = -1;
       setFrameIndex(0);
       setPlaying(true);
     } else {
@@ -1080,6 +1101,7 @@ export default function GameRenderer({ frames, results }: Props) {
     const next = Math.max(0, Math.min(frames.length - 1, stateRef.current.frameIndex + delta));
     stateRef.current.frameIndex = next;
     stateRef.current.elapsed = SPEED_MS;
+    stateRef.current.lastStaticFrame = -1;
     setFrameIndex(next);
   };
 
@@ -1087,6 +1109,7 @@ export default function GameRenderer({ frames, results }: Props) {
     stateRef.current.frameIndex = 0;
     stateRef.current.elapsed = 0;
     stateRef.current.botDisplayPos.clear();
+    stateRef.current.lastStaticFrame = -1;
     setFrameIndex(0);
     setPlaying(true);
   };
@@ -1366,6 +1389,7 @@ export default function GameRenderer({ frames, results }: Props) {
             stateRef.current.frameIndex = idx;
             stateRef.current.elapsed = SPEED_MS;
             stateRef.current.botDisplayPos.clear();
+            stateRef.current.lastStaticFrame = -1;
             setFrameIndex(idx);
           }}
         >
