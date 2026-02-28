@@ -33,6 +33,37 @@ const XP_BOTTLE_MULTIPLIER = 2.0;
 const TREASURE_SPAWN_INTERVAL = 30;
 const EXP_BOTTLE_SPAWN_INTERVAL = 25;
 
+// ── Creeper System ─────────────────────────────────────────────
+const CREEPER_HP = 5;  // dies in 1 push hit
+const CREEPER_EXPLOSION_DMG = 25;
+const CREEPER_EXPLOSION_RADIUS = 2;
+const CREEPER_FUSE_TURNS = 3;       // ~1.5 sec at 2-turn capture rate
+const CREEPER_MOVE_INTERVAL = 2;    // moves every 2 turns (slow)
+const CREEPER_SPAWN_INTERVAL = 40;
+const CREEPER_INITIAL_COUNT = 2;
+const CREEPER_KILL_XP = 15;
+
+interface Creeper {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  alive: boolean;
+  fuse: number;        // -1 = not triggered, 0+ = counting down
+  targetBot: string | null;
+  prevX: number;       // previous position to avoid oscillation
+  prevY: number;
+}
+
+export interface CreeperFrame {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  fuse: number;    // -1 = idle, 0+ = countdown
+  alive: boolean;
+}
+
 interface XPLevel {
   level: number;
   xpRequired: number;
@@ -90,7 +121,11 @@ export type GameEvent =
   | { type: 'obstacle_break'; pos: [number, number] }
   | { type: 'xp_gain'; bot: string; amount: number; source: string; pos: [number, number] }
   | { type: 'level_up'; bot: string; newLevel: number; pos: [number, number]; bonus: string }
-  | { type: 'treasure_collect'; bot: string; xp: number; bonus: string; pos: [number, number] };
+  | { type: 'treasure_collect'; bot: string; xp: number; bonus: string; pos: [number, number] }
+  | { type: 'creeper_spawn'; pos: [number, number]; id: number }
+  | { type: 'creeper_fuse'; pos: [number, number]; id: number; turnsLeft: number }
+  | { type: 'creeper_explode'; pos: [number, number]; id: number; hits: string[] }
+  | { type: 'creeper_killed'; pos: [number, number]; id: number; killer: string };
 
 // ── Exported frame / result types ───────────────────────────────
 export interface BotFrame {
@@ -109,6 +144,7 @@ export interface GameFrame {
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
   pulse: { active: boolean; radius: number };
   events: GameEvent[];
+  creepers: CreeperFrame[];
 }
 
 export interface BotResult {
@@ -360,6 +396,8 @@ export class HeadlessGame {
   private events: GameEvent[] = [];
   private pulseActive = false;
   private pulseRadius = 0;
+  private creepers: Creeper[] = [];
+  private nextCreeperId = 1;
 
   constructor() {
     this.generateWalls();
@@ -367,6 +405,7 @@ export class HeadlessGame {
     this.spawnItems(15);
     this.spawnTreasures(3);
     this.spawnExpBottles(2);
+    this.spawnCreepers(CREEPER_INITIAL_COUNT);
   }
 
   // ── Map generation ────────────────────────────────────────────
@@ -471,6 +510,35 @@ export class HeadlessGame {
     }
   }
 
+  private spawnCreepers(count: number) {
+    for (let i = 0; i < count; i++) {
+      let x: number, y: number;
+      let attempts = 0;
+      do {
+        x = randInt(3, GRID_W - 4);
+        y = randInt(3, GRID_H - 4);
+        attempts++;
+      } while (attempts < 200 && (
+        this.walls.has(this.key(x, y)) ||
+        this.obstacles.has(this.key(x, y)) ||
+        this.bots.some(b => b.alive && b.x === x && b.y === y) ||
+        this.creepers.some(c => c.alive && c.x === x && c.y === y)
+      ));
+      const creeper: Creeper = {
+        id: this.nextCreeperId++,
+        x, y,
+        hp: CREEPER_HP,
+        alive: true,
+        fuse: -1,
+        targetBot: null,
+        prevX: x,
+        prevY: y,
+      };
+      this.creepers.push(creeper);
+      this.events.push({ type: 'creeper_spawn', pos: [x, y], id: creeper.id });
+    }
+  }
+
   private findSpawn(): [number, number] {
     for (let attempt = 0; attempt < 500; attempt++) {
       const x = randInt(3, GRID_W - 4);
@@ -541,6 +609,14 @@ export class HeadlessGame {
           health: Math.round(b.health),
           buffs: { ...b.buffs },
           shieldHp: Math.round(b.shieldHp),
+        })),
+      creepers: this.creepers
+        .filter(c => c.alive)
+        .map(c => ({
+          id: c.id,
+          position: [c.x, c.y],
+          hp: c.hp,
+          fuse: c.fuse,
         })),
     };
   }
@@ -627,6 +703,9 @@ export class HeadlessGame {
       }
     }
 
+    // Process creepers (move, fuse, explode)
+    this.processCreepers();
+
     // Spawn items occasionally
     if (this.turn % 20 === 0) this.spawnItems(3);
 
@@ -635,6 +714,9 @@ export class HeadlessGame {
 
     // Spawn exp bottles periodically
     if (this.turn % EXP_BOTTLE_SPAWN_INTERVAL === 0) this.spawnExpBottles(1);
+
+    // Spawn creepers periodically
+    if (this.turn % CREEPER_SPAWN_INTERVAL === 0) this.spawnCreepers(1);
 
     // Survival XP
     if (this.turn % XP_SURVIVAL_INTERVAL === 0) {
@@ -739,7 +821,17 @@ export class HeadlessGame {
     const [dx, dy] = DIR_DELTA[dir];
     const tx = bot.x + dx, ty = bot.y + dy;
     const target = this.bots.find(b => b.alive && b.x === tx && b.y === ty);
-    if (!target) return;
+
+    // Check if pushing into a creeper instead of a bot
+    if (!target) {
+      const creeperTarget = this.creepers.find(c => c.alive && c.x === tx && c.y === ty);
+      if (creeperTarget) {
+        let dmg = Math.round(PUSH_DMG * bot.pushDmgMult);
+        if (bot.buffs.damage) dmg = Math.round(dmg * DAMAGE_BUFF_MULT);
+        this.damageCreeperAt(tx, ty, dmg, bot);
+      }
+      return;
+    }
 
     bot.pushes++;
     this.events.push({ type: 'push', pusher: bot.id, target: target.id, direction: dir });
@@ -874,6 +966,206 @@ export class HeadlessGame {
     this.items.delete(key);
   }
 
+  /** Process all living creepers: move toward bots, manage fuse, explode */
+  private processCreepers() {
+    for (const creeper of this.creepers) {
+      if (!creeper.alive) continue;
+
+      // Find nearest alive bot
+      let nearest: BotWrapper | null = null;
+      let nearDist = Infinity;
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        const d = Math.abs(bot.x - creeper.x) + Math.abs(bot.y - creeper.y);
+        if (d < nearDist) { nearDist = d; nearest = bot; }
+      }
+      if (!nearest) continue;
+
+      // Check if any bot is adjacent (distance 1) → start or continue fuse
+      const adjacentBot = this.bots.find(b =>
+        b.alive && Math.abs(b.x - creeper.x) + Math.abs(b.y - creeper.y) <= 1
+      );
+
+      if (adjacentBot) {
+        // Start fuse if not already started
+        if (creeper.fuse < 0) {
+          creeper.fuse = Math.random() < 0.5 ? 2 : 3;  // Random 2-3 turn fuse
+          creeper.targetBot = adjacentBot.id;
+        }
+        // Tick fuse down
+        creeper.fuse--;
+        this.events.push({ type: 'creeper_fuse', pos: [creeper.x, creeper.y], id: creeper.id, turnsLeft: creeper.fuse });
+
+        // BOOM!
+        if (creeper.fuse <= 0) {
+          this.explodeCreeper(creeper);
+        }
+      } else {
+        // No bot adjacent → reset fuse, move toward nearest bot (slow: every 2 turns)
+        creeper.fuse = -1;
+        creeper.targetBot = null;
+
+        if (this.turn % CREEPER_MOVE_INTERVAL === 0) {
+          // Use BFS pathfinding to navigate around walls toward nearest bot
+          const step = this.bfsNextStep(creeper, nearest!);
+          if (step) {
+            creeper.prevX = creeper.x;
+            creeper.prevY = creeper.y;
+            creeper.x = step[0];
+            creeper.y = step[1];
+          } else {
+            // BFS to nearest failed — try other bots
+            const otherBots = this.bots
+              .filter(b => b.alive && b.id !== nearest!.id)
+              .sort((a, b) => {
+                const da = Math.abs(a.x - creeper.x) + Math.abs(a.y - creeper.y);
+                const db = Math.abs(b.x - creeper.x) + Math.abs(b.y - creeper.y);
+                return da - db;
+              });
+            let moved = false;
+            for (const alt of otherBots) {
+              const altStep = this.bfsNextStep(creeper, alt);
+              if (altStep) {
+                creeper.prevX = creeper.x;
+                creeper.prevY = creeper.y;
+                creeper.x = altStep[0];
+                creeper.y = altStep[1];
+                moved = true;
+                break;
+              }
+            }
+            // All BFS failed — random wander, prefer not backtracking
+            if (!moved) {
+              const dirs: [number, number][] = [[1,0],[-1,0],[0,1],[0,-1]];
+              for (let i = dirs.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
+              }
+              // Filter out previous position to avoid oscillation
+              const candidates: [number, number][] = [];
+              const fallback: [number, number][] = [];
+              for (const [mx, my] of dirs) {
+                const nx = creeper.x + mx;
+                const ny = creeper.y + my;
+                const nk = this.key(nx, ny);
+                if (this.walls.has(nk)) continue;
+                if (this.obstacles.has(nk)) continue;
+                if (this.creepers.some(c => c.alive && c.id !== creeper.id && c.x === nx && c.y === ny)) continue;
+                if (nx === creeper.prevX && ny === creeper.prevY) {
+                  fallback.push([nx, ny]);
+                } else {
+                  candidates.push([nx, ny]);
+                }
+              }
+              const pick = candidates.length > 0 ? candidates[0] : fallback[0];
+              if (pick) {
+                creeper.prevX = creeper.x;
+                creeper.prevY = creeper.y;
+                creeper.x = pick[0];
+                creeper.y = pick[1];
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** BFS pathfinding: find next step from creeper toward target bot, navigating around walls.
+   *  Returns [nx, ny] for the first step, or null if no path found (max 30 steps). */
+  private bfsNextStep(creeper: Creeper, target: BotWrapper): [number, number] | null {
+    const startKey = this.key(creeper.x, creeper.y);
+    const goalKey = this.key(target.x, target.y);
+    if (startKey === goalKey) return null;
+
+    const creeperSet = new Set(
+      this.creepers.filter(c => c.alive && c.id !== creeper.id).map(c => this.key(c.x, c.y))
+    );
+
+    const visited = new Set<string>();
+    visited.add(startKey);
+    // parent map: key → [parentX, parentY]
+    const parent = new Map<string, [number, number]>();
+    const queue: [number, number][] = [[creeper.x, creeper.y]];
+    const dirs: [number, number][] = [[1,0],[-1,0],[0,1],[0,-1]];
+    let depth = 0;
+    let found = false;
+
+    while (queue.length > 0 && depth < 30) {
+      const levelSize = queue.length;
+      for (let i = 0; i < levelSize; i++) {
+        const [cx, cy] = queue.shift()!;
+        for (const [dx, dy] of dirs) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          const nk = this.key(nx, ny);
+          if (visited.has(nk)) continue;
+          if (this.walls.has(nk)) continue;
+          if (this.obstacles.has(nk)) continue;
+          if (creeperSet.has(nk)) continue;
+          visited.add(nk);
+          parent.set(nk, [cx, cy]);
+          if (nk === goalKey || (nx === target.x && ny === target.y)) {
+            found = true;
+            // Trace back to find first step
+            let traceX = nx, traceY = ny;
+            while (true) {
+              const p = parent.get(this.key(traceX, traceY));
+              if (!p) return [traceX, traceY];
+              if (p[0] === creeper.x && p[1] === creeper.y) return [traceX, traceY];
+              traceX = p[0];
+              traceY = p[1];
+            }
+          }
+          queue.push([nx, ny]);
+        }
+      }
+      if (found) break;
+      depth++;
+    }
+    return null;
+  }
+
+  /** Creeper explodes — damages all bots within radius */
+  private explodeCreeper(creeper: Creeper) {
+    creeper.alive = false;
+    const hits: string[] = [];
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const d = Math.abs(bot.x - creeper.x) + Math.abs(bot.y - creeper.y);
+      if (d <= CREEPER_EXPLOSION_RADIUS) {
+        // Damage falls off slightly with distance
+        const dmg = d === 0 ? CREEPER_EXPLOSION_DMG : Math.round(CREEPER_EXPLOSION_DMG * (1 - d * 0.25));
+        bot.applyDamage(dmg);
+        bot.lastDamagedBy = `creeper_${creeper.id}`;
+        hits.push(bot.id);
+        this.events.push({ type: 'damage', attacker: `creeper_${creeper.id}`, target: bot.id, amount: dmg, pos: [bot.x, bot.y] });
+        if (!bot.alive) this.eliminate(bot, `creeper explosion`);
+      }
+    }
+    this.events.push({ type: 'creeper_explode', pos: [creeper.x, creeper.y], id: creeper.id, hits });
+  }
+
+  /** Called when a bot pushes into a creeper's cell — damages creeper */
+  private damageCreeperAt(x: number, y: number, dmg: number, attacker: BotWrapper) {
+    const creeper = this.creepers.find(c => c.alive && c.x === x && c.y === y);
+    if (!creeper) return;
+    creeper.hp -= dmg;
+    if (creeper.hp <= 0) {
+      creeper.alive = false;
+      this.events.push({ type: 'creeper_killed', pos: [x, y], id: creeper.id, killer: attacker.id });
+      // Award XP for killing creeper
+      const prevLevel = attacker.level;
+      const xpGained = attacker.addXP(CREEPER_KILL_XP);
+      if (xpGained > 0) {
+        this.events.push({ type: 'xp_gain', bot: attacker.id, amount: xpGained, source: 'creeper_kill', pos: [attacker.x, attacker.y] });
+      }
+      if (attacker.didLevelUp(prevLevel)) {
+        this.events.push({ type: 'level_up', bot: attacker.id, newLevel: attacker.level, bonus: attacker.lastLevelUpBonus, pos: [attacker.x, attacker.y] });
+      }
+    }
+  }
+
   /** Magnet tick: pull nearest item 1 cell closer each turn */
   private magnetPullTick(bot: BotWrapper) {
     let bestKey = '' as string, bestDist = Infinity;
@@ -963,6 +1255,9 @@ export class HeadlessGame {
       bounds: { ...this.bounds },
       pulse: { active: this.pulseActive, radius: this.pulseRadius },
       events: [...this.events],
+      creepers: this.creepers.filter(c => c.alive).map(c => ({
+        id: c.id, x: c.x, y: c.y, hp: c.hp, fuse: c.fuse, alive: c.alive,
+      })),
     };
   }
 

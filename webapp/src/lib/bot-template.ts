@@ -26,14 +26,19 @@ class Bot {
    *     id, position: [x, y], health, buffs: { speed, damage, xp_boost, ... },
    *     shieldHp, stunned, itemsCollected, xp, level, armor
    *   },
-   *   otherBots: [{ id, position: [x,y], health, buffs, shieldHp }, ...]
+   *   otherBots: [{ id, position: [x,y], health, buffs, shieldHp }, ...],
+   *   creepers: [{ id, position: [x,y], hp, fuse }, ...]   // fuse: -1=idle, 0+=countdown!
    * }
    *
    * OBSTACLES: rock (blocks), pit (death!), ramp (launches), mud (stuns), ice (slides)
    * ITEMS: speed (2x move), damage (+dmg), health (+30hp), shield (+30), magnet (pulls nearby)
    * TREASURE: Golden chest! Gives 15-35 XP + random power-up (health/shield/damage/speed)
    * EXP BOTTLE: Cyan potion! Gives 2x XP multiplier for 10 turns
-   * PUSH: pushes adjacent bot. Bonus dmg into walls/rocks. Instant kill into pits!
+   * CREEPERS: Green enemies that roam the map! They walk toward bots slowly.
+   *   When adjacent to a bot, they start a 2-3 turn fuse countdown then EXPLODE (25 dmg, radius 2).
+   *   ONE HIT TO KILL: Push a creeper once and it dies! Gives +15 XP!
+   *   Strategy: Push-kill nearby creepers for easy XP. Run away if fuse is counting down.
+   * PUSH: pushes adjacent bot OR creeper. Bonus dmg into walls/rocks. Instant kill into pits!
    * PULSE: periodic energy wave from center — hide behind walls!
    * ZONE: safe area shrinks. Outside = 10 dmg/turn.
    *
@@ -59,10 +64,31 @@ class Bot {
    */
   takeTurn(gameState) {
     this.turnCount++;
-
-    // Your strategy goes here!
-    // Example: move toward center
     const me = gameState.myBot;
+
+    // --- CREEPER DEFENSE: push-kill adjacent creepers for +15 XP! ---
+    if (gameState.creepers && gameState.creepers.length > 0) {
+      for (const creeper of gameState.creepers) {
+        const cdx = creeper.position[0] - me.position[0];
+        const cdy = creeper.position[1] - me.position[1];
+        // If creeper is exactly 1 cell away, push to kill it!
+        if (Math.abs(cdx) + Math.abs(cdy) === 1) {
+          if (cdx === 1) return "PUSH_RIGHT";
+          if (cdx === -1) return "PUSH_LEFT";
+          if (cdy === 1) return "PUSH_DOWN";
+          if (cdy === -1) return "PUSH_UP";
+        }
+        // If creeper is close (2-3 cells) and fuse active, run away!
+        if (creeper.fuse >= 0 && Math.abs(cdx) + Math.abs(cdy) <= 3) {
+          if (cdx > 0) return "MOVE_LEFT";
+          if (cdx < 0) return "MOVE_RIGHT";
+          if (cdy > 0) return "MOVE_UP";
+          return "MOVE_DOWN";
+        }
+      }
+    }
+
+    // --- DEFAULT: move toward center ---
     const bounds = gameState.arenaBounds;
     const cx = Math.floor((bounds.minX + bounds.maxX) / 2);
     const cy = Math.floor((bounds.minY + bounds.maxY) / 2);

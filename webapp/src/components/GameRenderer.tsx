@@ -32,6 +32,7 @@ interface GameFrame {
   bounds?: { minX: number; maxX: number; minY: number; maxY: number };
   events?: any[];
   pulse?: { active: boolean; radius: number; cx?: number; cy?: number };
+  creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean }[];
 }
 
 interface Props {
@@ -187,6 +188,14 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `🌟 ${evt.bot} reached Level ${evt.newLevel}! (${evt.bonus || 'Armor Up'})`, cls: 'text-amber-300 font-bold' };
     case 'treasure_collect':
       return { text: `🎁 ${evt.bot} opened treasure! +${evt.xp}XP & ${evt.bonus}`, cls: 'text-yellow-400 font-bold' };
+    case 'creeper_spawn':
+      return { text: `👾 Creeper spawned!`, cls: 'text-green-400' };
+    case 'creeper_fuse':
+      return { text: `💣 Creeper #${evt.id} fuse: ${evt.turnsLeft}...`, cls: 'text-orange-300 font-bold animate-pulse' };
+    case 'creeper_explode':
+      return { text: `💥 Creeper #${evt.id} EXPLODED! Hit: ${evt.hits?.join(', ') || 'none'}`, cls: 'text-red-500 font-bold' };
+    case 'creeper_killed':
+      return { text: `🗡 ${evt.killer} killed Creeper #${evt.id}! +XP`, cls: 'text-emerald-400 font-bold' };
     default:
       return { text: `${evt.type}`, cls: 'text-slate-500' };
   }
@@ -204,6 +213,7 @@ export default function GameRenderer({ frames, results }: Props) {
     speed: 1,
     elapsed: 0,
     particles: [] as Particle[],
+    blastMarks: [] as { x: number; y: number; gfx: Graphics; life: number; maxLife: number }[],
     botGfx: new Map<string, {
       container: Container; sprite: Graphics; hpBar: Graphics;
       hpBg: Graphics; label: Text; levelLabel: Text; shadow: Graphics;
@@ -261,12 +271,13 @@ export default function GameRenderer({ frames, results }: Props) {
       const bgLayer = new Container();
       const obstacleLayer = new Container();
       const itemLayer = new Container();
+      const creeperLayer = new Container();
       const botLayer = new Container();
       const particleLayer = new Container();
       const pulseLayer = new Container();
       const dangerLayer = new Container();
 
-      worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, itemLayer, botLayer, pulseLayer, particleLayer);
+      worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
       app.stage.addChild(worldContainer);
 
       /* ── organic background (no visible grid) ── */
@@ -820,6 +831,65 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
+        /* ── creepers (Minecraft creeper-style) ── */
+        destroyContainerChildren(creeperLayer);
+        if (frame.creepers) {
+          for (const creeper of frame.creepers) {
+            if (!creeper.alive) continue;
+            const cx = creeper.x * CELL + CELL / 2;
+            const cy = creeper.y * CELL + CELL / 2;
+            const g = new Graphics();
+            const s = CELL * 0.4;
+
+            // Creeper body — green rectangle
+            g.roundRect(cx - s, cy - s * 1.1, s * 2, s * 2.2, 2);
+            g.fill(creeper.fuse >= 0 ? 0xff4444 : 0x2ecc40);
+
+            // Face — dark eyes and frown (like Minecraft creeper)
+            const eyeS = s * 0.3;
+            // Left eye
+            g.rect(cx - s * 0.55, cy - s * 0.5, eyeS, eyeS);
+            g.fill(0x000000);
+            // Right eye
+            g.rect(cx + s * 0.25, cy - s * 0.5, eyeS, eyeS);
+            g.fill(0x000000);
+            // Mouth (sad rectangle)
+            g.rect(cx - eyeS * 0.5, cy + s * 0.05, eyeS, eyeS * 0.6);
+            g.fill(0x000000);
+            // Mouth extension down
+            g.rect(cx - eyeS, cy + s * 0.05 + eyeS * 0.6, eyeS * 2, eyeS * 0.4);
+            g.fill(0x000000);
+
+            // Fuse indicator — flashing red glow when fuse is active
+            if (creeper.fuse >= 0) {
+              const pulseAlpha = 0.3 + Math.sin(Date.now() * 0.015) * 0.2;
+              g.circle(cx, cy, CELL * 0.7);
+              g.fill({ color: 0xff0000, alpha: pulseAlpha });
+              // Fuse countdown number above head
+              const fuseText = new Text({
+                text: `${creeper.fuse}`,
+                style: new TextStyle({
+                  fontSize: 10,
+                  fill: 0xff4444,
+                  fontWeight: 'bold',
+                  fontFamily: 'monospace',
+                })
+              });
+              fuseText.anchor.set(0.5, 1);
+              fuseText.x = cx;
+              fuseText.y = cy - s * 1.3;
+              creeperLayer.addChild(fuseText);
+            }
+
+            // HP bar above creeper
+            const hpRatio = Math.max(0, creeper.hp / 5);
+            g.roundRect(cx - s, cy - s * 1.5, s * 2 * hpRatio, 2, 1);
+            g.fill(0x2ecc40);
+
+            creeperLayer.addChild(g);
+          }
+        }
+
         /* ── pulse ring ── */
         destroyContainerChildren(pulseLayer);
         if (frame.pulse?.active && frame.pulse.radius > 0) {
@@ -1079,6 +1149,52 @@ export default function GameRenderer({ frames, results }: Props) {
                   0xfde68a, 12, 3.5, 40)
               );
             }
+            if (evt.type === 'creeper_explode' && evt.pos) {
+              // Big red/orange explosion burst
+              const bx = evt.pos[0] * CELL + CELL / 2;
+              const by = evt.pos[1] * CELL + CELL / 2;
+              state.particles.push(
+                ...createParticles(particleLayer, bx, by, 0xff4444, 20, 5, 50)
+              );
+              state.particles.push(
+                ...createParticles(particleLayer, bx, by, 0xffaa00, 12, 3, 35)
+              );
+              state.shakeX = (Math.random() - 0.5) * 8;
+              state.shakeY = (Math.random() - 0.5) * 8;
+              // Blast mark that persists ~1.5 sec (90 frames at 60fps)
+              const blastGfx = new Graphics();
+              blastGfx.circle(bx, by, CELL * 1.5);
+              blastGfx.fill({ color: 0xff4400, alpha: 0.4 });
+              blastGfx.circle(bx, by, CELL);
+              blastGfx.fill({ color: 0xff6600, alpha: 0.5 });
+              blastGfx.circle(bx, by, CELL * 0.5);
+              blastGfx.fill({ color: 0xffaa00, alpha: 0.6 });
+              // Blast icon: explosion star shape
+              for (let r = 0; r < 8; r++) {
+                const a = (r / 8) * Math.PI * 2;
+                const len = CELL * (0.6 + Math.random() * 0.4);
+                blastGfx.moveTo(bx, by);
+                blastGfx.lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len);
+                blastGfx.stroke({ color: 0xff8800, width: 2, alpha: 0.6 });
+              }
+              particleLayer.addChild(blastGfx);
+              state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 90, maxLife: 90 });
+            }
+            if (evt.type === 'creeper_killed' && evt.pos) {
+              // Red flash then fade when creeper is killed
+              const kx = evt.pos[0] * CELL + CELL / 2;
+              const ky = evt.pos[1] * CELL + CELL / 2;
+              // Red death burst
+              state.particles.push(
+                ...createParticles(particleLayer, kx, ky, 0xff2222, 12, 3, 30)
+              );
+              // Small red fade mark
+              const deathGfx = new Graphics();
+              deathGfx.circle(kx, ky, CELL * 0.5);
+              deathGfx.fill({ color: 0xff0000, alpha: 0.5 });
+              particleLayer.addChild(deathGfx);
+              state.blastMarks.push({ x: kx, y: ky, gfx: deathGfx, life: 40, maxLife: 40 });
+            }
           }
         }
       };
@@ -1108,6 +1224,18 @@ export default function GameRenderer({ frames, results }: Props) {
         state.shakeY *= 0.85;
         if (Math.abs(state.shakeX) < 0.1) state.shakeX = 0;
         if (Math.abs(state.shakeY) < 0.1) state.shakeY = 0;
+
+        // Blast marks (explosion visuals that fade over time)
+        for (let i = state.blastMarks.length - 1; i >= 0; i--) {
+          const bm = state.blastMarks[i];
+          bm.life--;
+          bm.gfx.alpha = Math.max(0, bm.life / bm.maxLife);
+          if (bm.life <= 0) {
+            particleLayer.removeChild(bm.gfx);
+            bm.gfx.destroy();
+            state.blastMarks.splice(i, 1);
+          }
+        }
 
         // Particles
         for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -1170,6 +1298,7 @@ export default function GameRenderer({ frames, results }: Props) {
       stateRef.current.botGfx.clear();
       stateRef.current.botDisplayPos.clear();
       stateRef.current.particles = [];
+      stateRef.current.blastMarks = [];
       stateRef.current.lastStaticFrame = -1;
     };
   }, [frames]);
@@ -1458,6 +1587,7 @@ export default function GameRenderer({ frames, results }: Props) {
                 ['#f59e0b', '◎ Magnet'],
                 ['#fbbf24', '🎁 Treasure'],
                 ['#22d3ee', '🧪 XP Bottle'],
+                ['#2ecc40', '👾 Creeper'],
               ].map(([c, t]) => (
                 <div key={t as string} className="flex items-center gap-1">
                   <span
