@@ -19,21 +19,39 @@ class Bot {
    *     "10,5": { type: "rock"|"pit"|"ramp"|"mud"|"ice", hp: number, direction: string }
    *   },
    *   items: {                         // "x,y" -> item
-   *     "15,20": { type: "speed"|"damage"|"health"|"shield"|"magnet", inDangerZone: bool }
+   *     "15,20": { type: "speed"|"damage"|"health"|"shield"|"magnet"|"treasure"|"exp_bottle", inDangerZone: bool }
    *   },
    *   pulse: { active: bool, radius: number, speed: number, damage: number },
    *   myBot: {
-   *     id, position: [x, y], health, buffs: { speed, damage, ... },
-   *     shieldHp, stunned, itemsCollected
+   *     id, position: [x, y], health, buffs: { speed, damage, xp_boost, ... },
+   *     shieldHp, stunned, itemsCollected, xp, level, armor
    *   },
    *   otherBots: [{ id, position: [x,y], health, buffs, shieldHp }, ...]
    * }
    *
    * OBSTACLES: rock (blocks), pit (death!), ramp (launches), mud (stuns), ice (slides)
    * ITEMS: speed (2x move), damage (+dmg), health (+30hp), shield (+30), magnet (pulls nearby)
+   * TREASURE: Golden chest! Gives 15-35 XP + random power-up (health/shield/damage/speed)
+   * EXP BOTTLE: Cyan potion! Gives 2x XP multiplier for 10 turns
    * PUSH: pushes adjacent bot. Bonus dmg into walls/rocks. Instant kill into pits!
    * PULSE: periodic energy wave from center — hide behind walls!
    * ZONE: safe area shrinks. Outside = 10 dmg/turn.
+   *
+   * XP SYSTEM:
+   *   - Kill: 25-50 XP per kill
+   *   - Push hit: 3 XP per push that deals damage
+   *   - Survival: 2 XP every 10 turns
+   *   - Treasure box: 15-35 XP + bonus power-up
+   *   - XP Boost (from exp_bottle): 2x XP for 10 turns
+   *   - Levels: 1-10, each level increases armor (damage reduction) & push damage
+   *
+   * LEVEL-UP BONUSES (conditional):
+   *   When your bot levels up the bonus depends on your current health:
+   *     IF health < 100 → You receive +15 HP heal (capped at 100) + armor & push dmg
+   *     IF health == 100 → You receive an alternative advantage instead:
+   *       +20/+25 Shield HP, Damage Buff, Speed Buff, or Extended Damage Buff
+   *   Strategy tip: Collect health items BEFORE earning XP so you level up at full
+   *   HP and get the powerful shield/buff bonuses instead of just healing!
    *
    * Return: "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT"
    *       | "PUSH_UP" | "PUSH_DOWN" | "PUSH_LEFT" | "PUSH_RIGHT"

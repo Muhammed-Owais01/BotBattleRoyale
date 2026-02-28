@@ -21,6 +21,38 @@ const PULSE_INTERVAL = 30;
 const PULSE_SPEED = 0.8;
 const PULSE_BASE_DMG = 0.5;
 
+// ── XP & Level System ────────────────────────────────────────────
+const XP_KILL_BASE = 25;
+const XP_PUSH_HIT = 3;
+const XP_SURVIVAL_INTERVAL = 10;
+const XP_SURVIVAL_AMOUNT = 2;
+const XP_TREASURE_MIN = 15;
+const XP_TREASURE_MAX = 35;
+const XP_BOTTLE_BUFF_DURATION = 10;
+const XP_BOTTLE_MULTIPLIER = 2.0;
+const TREASURE_SPAWN_INTERVAL = 30;
+const EXP_BOTTLE_SPAWN_INTERVAL = 25;
+
+interface XPLevel {
+  level: number;
+  xpRequired: number;
+  armorBonus: number;    // percentage of damage reduction (0.0 = 0%, 0.30 = 30%)
+  damageBonus: number;   // percentage increase to push damage
+}
+
+const XP_LEVELS: XPLevel[] = [
+  { level: 1,  xpRequired: 0,    armorBonus: 0,    damageBonus: 0 },
+  { level: 2,  xpRequired: 50,   armorBonus: 0.05, damageBonus: 0.05 },
+  { level: 3,  xpRequired: 120,  armorBonus: 0.10, damageBonus: 0.10 },
+  { level: 4,  xpRequired: 200,  armorBonus: 0.15, damageBonus: 0.15 },
+  { level: 5,  xpRequired: 300,  armorBonus: 0.20, damageBonus: 0.20 },
+  { level: 6,  xpRequired: 420,  armorBonus: 0.25, damageBonus: 0.28 },
+  { level: 7,  xpRequired: 560,  armorBonus: 0.30, damageBonus: 0.35 },
+  { level: 8,  xpRequired: 720,  armorBonus: 0.35, damageBonus: 0.44 },
+  { level: 9,  xpRequired: 900,  armorBonus: 0.40, damageBonus: 0.55 },
+  { level: 10, xpRequired: 1100, armorBonus: 0.45, damageBonus: 0.65 },
+];
+
 type Dir = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 type Action = `MOVE_${Dir}` | `PUSH_${Dir}` | 'STAY';
 const VALID_ACTIONS: Action[] = [
@@ -44,7 +76,7 @@ const BOT_COLORS: [number, number, number][] = [
 type ObstacleType = 'rock' | 'pit' | 'ramp' | 'mud' | 'ice';
 interface Obstacle { type: ObstacleType; hp: number; direction?: Dir; }
 
-type ItemType = 'speed' | 'damage' | 'health' | 'shield' | 'magnet';
+type ItemType = 'speed' | 'damage' | 'health' | 'shield' | 'magnet' | 'treasure' | 'exp_bottle';
 interface Item { type: ItemType; }
 
 // ── Events (for renderer) ───────────────────────────────────────
@@ -55,13 +87,17 @@ export type GameEvent =
   | { type: 'push'; pusher: string; target: string; direction: Dir }
   | { type: 'pulse_damage'; bot: string; amount: number }
   | { type: 'zone_damage'; bot: string; amount: number }
-  | { type: 'obstacle_break'; pos: [number, number] };
+  | { type: 'obstacle_break'; pos: [number, number] }
+  | { type: 'xp_gain'; bot: string; amount: number; source: string; pos: [number, number] }
+  | { type: 'level_up'; bot: string; newLevel: number; pos: [number, number]; bonus: string }
+  | { type: 'treasure_collect'; bot: string; xp: number; bonus: string; pos: [number, number] };
 
 // ── Exported frame / result types ───────────────────────────────
 export interface BotFrame {
   id: string; x: number; y: number; health: number; shieldHp: number;
   color: [number, number, number]; alive: boolean;
   buffs: Record<string, number>; kills: number; stunned: boolean;
+  xp: number; level: number; armor: number;
 }
 
 export interface GameFrame {
@@ -80,6 +116,7 @@ export interface BotResult {
   damage_dealt: number; pushes: number; items_collected: number;
   elimination_turn: number | null; survived_turns: number;
   color: [number, number, number];
+  xp: number; level: number;
 }
 
 export interface GameResult {
@@ -110,10 +147,69 @@ class BotWrapper {
   stunned = false;
   lastDamagedBy: string | null = null;
 
+  // XP & Level system
+  xp = 0;
+  level = 1;
+  armorReduction = 0;   // percentage of incoming damage absorbed (0.0 – 0.45)
+  pushDmgMult = 1.0;
+  lastLevelUpBonus = '';  // tracks what bonus was given on last level-up
+
   constructor(id: string, brain: any, color: [number, number, number]) {
     this.id = id;
     this.brain = brain;
     this.color = color;
+  }
+
+  /** Add XP, applying xp_boost multiplier if active. Returns actual XP added. */
+  addXP(amount: number): number {
+    if (!this.alive) return 0;
+    const mult = this.buffs.xp_boost && this.buffs.xp_boost > 0 ? XP_BOTTLE_MULTIPLIER : 1.0;
+    const actual = Math.round(amount * mult);
+    this.xp += actual;
+    this.checkLevelUp();
+    return actual;
+  }
+
+  /** Check and apply level-ups based on current XP */
+  private checkLevelUp(): boolean {
+    let leveled = false;
+    for (let i = XP_LEVELS.length - 1; i >= 0; i--) {
+      if (this.xp >= XP_LEVELS[i].xpRequired && this.level < XP_LEVELS[i].level) {
+        this.level = XP_LEVELS[i].level;
+        // Always apply armor & push damage
+        this.armorReduction = XP_LEVELS[i].armorBonus;
+        this.pushDmgMult = 1.0 + XP_LEVELS[i].damageBonus;
+
+        // Health-based branching:
+        if (this.health < START_HP) {
+          // Not at full HP → heal +15 HP (capped at 100)
+          const heal = Math.min(15, START_HP - this.health);
+          this.health += heal;
+          this.lastLevelUpBonus = `+${heal} HP`;
+        } else {
+          // At full HP → grant alternative advantages instead
+          // Cycle through bonuses based on level for variety
+          const altBonuses = [
+            () => { this.shieldHp = Math.min(50, this.shieldHp + 20); this.buffs.shield = BUFF_DURATION; return '+20 Shield'; },
+            () => { this.buffs.damage = Math.max(this.buffs.damage ?? 0, BUFF_DURATION); return 'Damage Buff'; },
+            () => { this.buffs.speed = Math.max(this.buffs.speed ?? 0, BUFF_DURATION); return 'Speed Buff'; },
+            () => { this.shieldHp = Math.min(50, this.shieldHp + 25); this.buffs.shield = BUFF_DURATION; return '+25 Shield'; },
+            () => { this.buffs.damage = Math.max(this.buffs.damage ?? 0, BUFF_DURATION + 6); return 'Extended Damage Buff'; },
+          ];
+          const pick = altBonuses[(this.level - 1) % altBonuses.length];
+          this.lastLevelUpBonus = pick();
+        }
+
+        leveled = true;
+        break;
+      }
+    }
+    return leveled;
+  }
+
+  /** Returns true if a level-up just happened (call after addXP) */
+  didLevelUp(prevLevel: number): boolean {
+    return this.level > prevLevel;
   }
 
   tickBuffs() {
@@ -128,6 +224,10 @@ class BotWrapper {
   }
 
   applyDamage(amount: number): number {
+    // Apply armor reduction from level
+    if (this.armorReduction > 0) {
+      amount = Math.max(1, Math.round(amount * (1 - this.armorReduction)));
+    }
     if (this.shieldHp > 0) {
       const absorbed = Math.min(this.shieldHp, amount);
       this.shieldHp -= absorbed;
@@ -145,6 +245,7 @@ class BotWrapper {
       color: this.color, alive: this.alive,
       buffs: { ...this.buffs }, kills: this.kills,
       stunned: this.stunned,
+      xp: this.xp, level: this.level, armor: this.armorReduction,
     };
   }
 }
@@ -264,6 +365,8 @@ export class HeadlessGame {
     this.generateWalls();
     this.generateObstacles();
     this.spawnItems(15);
+    this.spawnTreasures(3);
+    this.spawnExpBottles(2);
   }
 
   // ── Map generation ────────────────────────────────────────────
@@ -350,6 +453,24 @@ export class HeadlessGame {
     }
   }
 
+  private spawnTreasures(count: number) {
+    for (let i = 0; i < count; i++) {
+      let x: number, y: number;
+      do { x = randInt(2, GRID_W - 3); y = randInt(2, GRID_H - 3); }
+      while (this.walls.has(this.key(x, y)) || this.obstacles.has(this.key(x, y)) || this.items.has(this.key(x, y)));
+      this.items.set(this.key(x, y), { type: 'treasure' });
+    }
+  }
+
+  private spawnExpBottles(count: number) {
+    for (let i = 0; i < count; i++) {
+      let x: number, y: number;
+      do { x = randInt(2, GRID_W - 3); y = randInt(2, GRID_H - 3); }
+      while (this.walls.has(this.key(x, y)) || this.obstacles.has(this.key(x, y)) || this.items.has(this.key(x, y)));
+      this.items.set(this.key(x, y), { type: 'exp_bottle' });
+    }
+  }
+
   private findSpawn(): [number, number] {
     for (let attempt = 0; attempt < 500; attempt++) {
       const x = randInt(3, GRID_W - 4);
@@ -408,6 +529,9 @@ export class HeadlessGame {
         shieldHp: Math.round(bot.shieldHp),
         stunned: bot.stunned,
         itemsCollected: bot.items_collected,
+        xp: bot.xp,
+        level: bot.level,
+        armor: bot.armorReduction,
       },
       otherBots: this.bots
         .filter(b => b.alive && b.id !== bot.id)
@@ -505,6 +629,27 @@ export class HeadlessGame {
 
     // Spawn items occasionally
     if (this.turn % 20 === 0) this.spawnItems(3);
+
+    // Spawn treasure boxes periodically
+    if (this.turn % TREASURE_SPAWN_INTERVAL === 0) this.spawnTreasures(1);
+
+    // Spawn exp bottles periodically
+    if (this.turn % EXP_BOTTLE_SPAWN_INTERVAL === 0) this.spawnExpBottles(1);
+
+    // Survival XP
+    if (this.turn % XP_SURVIVAL_INTERVAL === 0) {
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        const prevLevel = bot.level;
+        const survXP = bot.addXP(XP_SURVIVAL_AMOUNT);
+        if (survXP > 0) {
+          this.events.push({ type: 'xp_gain', bot: bot.id, amount: survXP, source: 'survival', pos: [bot.x, bot.y] });
+        }
+        if (bot.didLevelUp(prevLevel)) {
+          this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
+        }
+      }
+    }
   }
 
   private moveBot(bot: BotWrapper, dir: Dir) {
@@ -599,7 +744,7 @@ export class HeadlessGame {
     bot.pushes++;
     this.events.push({ type: 'push', pusher: bot.id, target: target.id, direction: dir });
 
-    let dmg = PUSH_DMG;
+    let dmg = Math.round(PUSH_DMG * bot.pushDmgMult);
     if (bot.buffs.damage) dmg = Math.round(dmg * DAMAGE_BUFF_MULT);
 
     const pushX = target.x + dx, pushY = target.y + dy;
@@ -622,8 +767,14 @@ export class HeadlessGame {
         target.stunned = true;
         target.lastDamagedBy = bot.id;
         bot.damage_dealt += PIT_DMG;
+        // XP for push hit
+        const prevLevel = bot.level;
+        const pushXP = bot.addXP(XP_PUSH_HIT);
+        if (pushXP > 0) this.events.push({ type: 'xp_gain', bot: bot.id, amount: pushXP, source: 'push', pos: [bot.x, bot.y] });
+        if (bot.didLevelUp(prevLevel)) this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
         if (!target.alive) {
           bot.kills++;
+          this.awardKillXP(bot, target);
           this.eliminate(target, `pushed into pit by ${bot.id}`);
         }
         return;
@@ -647,15 +798,43 @@ export class HeadlessGame {
     bot.damage_dealt += actualDmg;
     this.events.push({ type: 'damage', attacker: bot.id, target: target.id, amount: dmg, pos: [target.x, target.y] });
 
+    // XP for push hit
+    const prevLevel = bot.level;
+    const pushXP = bot.addXP(XP_PUSH_HIT);
+    if (pushXP > 0) this.events.push({ type: 'xp_gain', bot: bot.id, amount: pushXP, source: 'push', pos: [bot.x, bot.y] });
+    if (bot.didLevelUp(prevLevel)) this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
+
     if (!target.alive) {
       bot.kills++;
+      this.awardKillXP(bot, target);
       this.eliminate(target, `killed by ${bot.id}`);
+    }
+  }
+
+  /** Award XP for a kill based on victim's health at death */
+  private awardKillXP(killer: BotWrapper, victim: BotWrapper) {
+    // Victim health was already set to 0. Use lastDamagedBy health tracking via the game flow.
+    // Base XP for any kill
+    let xp = XP_KILL_BASE;
+    // If victim had low health (<50% of their max before the killing blow), bonus is smaller
+    // because it was an "easy kill". We approximate: victim health was low → less bonus.
+    // The health ratio is already 0 (dead), so we check the damage pattern.
+    // Simpler approach: award base + random 0-25 bonus for kill
+    xp += randInt(0, 25);
+    const prevLevel = killer.level;
+    const actualXP = killer.addXP(xp);
+    if (actualXP > 0) {
+      this.events.push({ type: 'xp_gain', bot: killer.id, amount: actualXP, source: 'kill', pos: [killer.x, killer.y] });
+    }
+    if (killer.didLevelUp(prevLevel)) {
+      this.events.push({ type: 'level_up', bot: killer.id, newLevel: killer.level, bonus: killer.lastLevelUpBonus, pos: [killer.x, killer.y] });
     }
   }
 
   private collectItem(bot: BotWrapper, item: Item, key: string) {
     bot.items_collected++;
-    this.events.push({ type: 'item_collect', bot: bot.id, itemType: item.type, pos: key.split(',').map(Number) as [number, number] });
+    const pos = key.split(',').map(Number) as [number, number];
+    this.events.push({ type: 'item_collect', bot: bot.id, itemType: item.type, pos });
 
     switch (item.type) {
       case 'speed': bot.buffs.speed = BUFF_DURATION; break;
@@ -663,6 +842,34 @@ export class HeadlessGame {
       case 'health': bot.health = Math.min(START_HP, bot.health + 30); break;
       case 'shield': bot.shieldHp = Math.min(50, bot.shieldHp + 30); bot.buffs.shield = BUFF_DURATION; break;
       case 'magnet': bot.buffs.magnet = BUFF_DURATION; break;
+      case 'treasure': {
+        // Treasure box: give XP + random power-up
+        const xpAmount = randInt(XP_TREASURE_MIN, XP_TREASURE_MAX);
+        const prevLevel = bot.level;
+        const actualXP = bot.addXP(xpAmount);
+        // Random bonus from treasure
+        const bonuses = ['health', 'shield', 'damage', 'speed'] as const;
+        const bonus = pick([...bonuses]);
+        let bonusLabel = '';
+        switch (bonus) {
+          case 'health': bot.health = Math.min(START_HP, bot.health + 20); bonusLabel = '+20 HP'; break;
+          case 'shield': bot.shieldHp = Math.min(50, bot.shieldHp + 15); bot.buffs.shield = BUFF_DURATION; bonusLabel = '+15 Shield'; break;
+          case 'damage': bot.buffs.damage = BUFF_DURATION; bonusLabel = 'Damage Buff'; break;
+          case 'speed': bot.buffs.speed = BUFF_DURATION; bonusLabel = 'Speed Buff'; break;
+        }
+        this.events.push({ type: 'treasure_collect', bot: bot.id, xp: actualXP, bonus: bonusLabel, pos });
+        this.events.push({ type: 'xp_gain', bot: bot.id, amount: actualXP, source: 'treasure', pos });
+        if (bot.didLevelUp(prevLevel)) {
+          this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
+        }
+        break;
+      }
+      case 'exp_bottle': {
+        // EXP bottle: gives xp_boost buff (2x XP) for some turns
+        bot.buffs.xp_boost = XP_BOTTLE_BUFF_DURATION;
+        this.events.push({ type: 'xp_gain', bot: bot.id, amount: 0, source: 'exp_bottle_buff', pos });
+        break;
+      }
     }
     this.items.delete(key);
   }
@@ -730,6 +937,7 @@ export class HeadlessGame {
       const attacker = this.bots.find(b => b.id === bot.lastDamagedBy);
       if (attacker && attacker.alive) {
         attacker.kills++;
+        this.awardKillXP(attacker, bot);
         killer = `${cause} (assist: ${bot.lastDamagedBy})`;
       }
     }
@@ -785,6 +993,7 @@ export class HeadlessGame {
         elimination_turn: b.elimination_turn,
         survived_turns: b.elimination_turn ?? this.turn,
         color: b.color,
+        xp: b.xp, level: b.level,
       }));
 
     return { frames: this.frames, results, total_turns: this.turn, eliminations: this.eliminations };

@@ -18,6 +18,9 @@ interface BotFrame {
   buffs?: Record<string, number>;
   kills?: number;
   stunned?: boolean;
+  xp?: number;
+  level?: number;
+  armor?: number;
 }
 
 interface GameFrame {
@@ -50,6 +53,7 @@ const OBSTACLE_COLORS: Record<string, number> = {
 
 const ITEM_COLORS: Record<string, number> = {
   speed: 0x06b6d4, damage: 0xef4444, health: 0x10b981, shield: 0x8b5cf6, magnet: 0xf59e0b,
+  treasure: 0xfbbf24, exp_bottle: 0x22d3ee,
 };
 
 const BUFF_INFO: Record<string, { label: string; cls: string }> = {
@@ -57,6 +61,7 @@ const BUFF_INFO: Record<string, { label: string; cls: string }> = {
   damage: { label: 'DMG', cls: 'bg-red-500/20 border-red-500/50 text-red-300' },
   shield: { label: 'SHD', cls: 'bg-purple-500/20 border-purple-500/50 text-purple-300' },
   magnet: { label: 'MAG', cls: 'bg-amber-500/20 border-amber-500/50 text-amber-300' },
+  xp_boost: { label: 'XP×2', cls: 'bg-cyan-400/20 border-cyan-400/50 text-cyan-200' },
 };
 
 /* ───────── color helpers ───────── */
@@ -176,6 +181,12 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `⬡ Zone dmg ${evt.bot} (${evt.amount})`, cls: 'text-red-300' };
     case 'obstacle_break':
       return { text: `✕ Rock destroyed`, cls: 'text-slate-400' };
+    case 'xp_gain':
+      return { text: `⭐ ${evt.bot} +${evt.amount} XP (${evt.source})`, cls: 'text-yellow-300' };
+    case 'level_up':
+      return { text: `🌟 ${evt.bot} reached Level ${evt.newLevel}! (${evt.bonus || 'Armor Up'})`, cls: 'text-amber-300 font-bold' };
+    case 'treasure_collect':
+      return { text: `🎁 ${evt.bot} opened treasure! +${evt.xp}XP & ${evt.bonus}`, cls: 'text-yellow-400 font-bold' };
     default:
       return { text: `${evt.type}`, cls: 'text-slate-500' };
   }
@@ -195,7 +206,7 @@ export default function GameRenderer({ frames, results }: Props) {
     particles: [] as Particle[],
     botGfx: new Map<string, {
       container: Container; sprite: Graphics; hpBar: Graphics;
-      hpBg: Graphics; label: Text; shadow: Graphics;
+      hpBg: Graphics; label: Text; levelLabel: Text; shadow: Graphics;
       trail: Graphics;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
@@ -755,6 +766,51 @@ export default function GameRenderer({ frames, results }: Props) {
               g.lineTo(ix + s, iy - s * 0.3);
               g.lineTo(ix + s, iy + s);
               g.stroke({ color, width: 2 });
+            } else if (item.type === 'treasure') {
+              // Treasure chest icon — golden box with lid
+              const bw = s * 1.4, bh = s * 0.9;
+              // Chest body
+              g.rect(ix - bw / 2, iy - bh / 4, bw, bh);
+              g.fill(0xb8860b);
+              // Chest lid (trapezoid top)
+              g.moveTo(ix - bw / 2 - 1, iy - bh / 4);
+              g.lineTo(ix - bw / 2 + 1, iy - bh / 4 - bh * 0.5);
+              g.lineTo(ix + bw / 2 - 1, iy - bh / 4 - bh * 0.5);
+              g.lineTo(ix + bw / 2 + 1, iy - bh / 4);
+              g.closePath();
+              g.fill(0xdaa520);
+              // Lock / clasp in center
+              g.circle(ix, iy + bh * 0.15, s * 0.2);
+              g.fill(0xffd700);
+              // Sparkle particles
+              g.circle(ix - s * 0.5, iy - s * 0.8, 1.2);
+              g.fill({ color: 0xfff8dc, alpha: 0.8 });
+              g.circle(ix + s * 0.6, iy - s * 0.6, 1);
+              g.fill({ color: 0xfff8dc, alpha: 0.6 });
+              // Outer golden glow
+              g.circle(ix, iy, CELL / 2 + 3);
+              g.stroke({ color: 0xfbbf24, width: 1.5, alpha: 0.3 });
+            } else if (item.type === 'exp_bottle') {
+              // EXP bottle icon — potion bottle shape
+              const bw = s * 0.5, bh = s * 1.2;
+              // Bottle body (rounded rect)
+              g.roundRect(ix - bw / 2, iy - bh / 4, bw, bh, 2);
+              g.fill(0x06b6d4);
+              // Bottle neck
+              g.rect(ix - bw / 4, iy - bh / 4 - bh * 0.3, bw / 2, bh * 0.35);
+              g.fill(0x0891b2);
+              // Cork
+              g.roundRect(ix - bw / 3, iy - bh / 4 - bh * 0.35, bw * 0.66, bh * 0.12, 1);
+              g.fill(0x92400e);
+              // Liquid shimmer inside bottle
+              g.roundRect(ix - bw / 2 + 1, iy + bh * 0.15, bw - 2, bh * 0.4, 1);
+              g.fill({ color: 0x67e8f9, alpha: 0.6 });
+              // XP label star
+              g.star(ix, iy + bh * 0.05, 4, s * 0.2, s * 0.1);
+              g.fill(0xffffff);
+              // Cyan glow
+              g.circle(ix, iy, CELL / 2 + 3);
+              g.stroke({ color: 0x22d3ee, width: 1.5, alpha: 0.3 });
             } else {
               g.star(ix, iy, 4, CELL / 4, CELL / 6);
               g.fill(color);
@@ -821,11 +877,29 @@ export default function GameRenderer({ frames, results }: Props) {
                 distance: 1,
               }
             });
-            const label = new Text({ text: bot.id.slice(0, 10), style });
+            const label = new Text({ text: bot.id.slice(0, 8), style });
             label.anchor.set(0.5, 1);
             label.x = CELL / 2;
             label.y = -8;
             c.addChild(label);
+
+            const levelStyle = new TextStyle({
+              fontSize: 8,
+              fill: 0xfbbf24,
+              fontWeight: 'bold',
+              fontFamily: 'var(--font-orbitron), monospace',
+              dropShadow: {
+                alpha: 0.5,
+                blur: 2,
+                color: 0x000000,
+                distance: 1,
+              }
+            });
+            const levelLabel = new Text({ text: `Lv${bot.level ?? 1}`, style: levelStyle });
+            levelLabel.anchor.set(0.5, 1);
+            levelLabel.x = CELL / 2;
+            levelLabel.y = -16;
+            c.addChild(levelLabel);
 
             const trail = new Graphics();
             // Put trail behind bot in same container or separate layer
@@ -833,7 +907,7 @@ export default function GameRenderer({ frames, results }: Props) {
             worldContainer.addChildAt(trail, worldContainer.getChildIndex(botLayer));
 
             botLayer.addChild(c);
-            entry = { container: c, sprite, hpBar, hpBg, label, shadow, trail };
+            entry = { container: c, sprite, hpBar, hpBg, label, levelLabel, shadow, trail };
             state.botGfx.set(bot.id, entry);
           }
 
@@ -899,6 +973,10 @@ export default function GameRenderer({ frames, results }: Props) {
           botEntry.container.x = bx + state.shakeX;
           botEntry.container.y = by + state.shakeY;
           botEntry.container.visible = true;
+
+          // Update label dynamically with current level
+          botEntry.label.text = `${bot.id.slice(0, 8)}`;
+          botEntry.levelLabel.text = `Lv${bot.level ?? 1}`;
 
           // HP bar
           const totalHp = bot.health + (bot.shieldHp || 0);
@@ -981,6 +1059,24 @@ export default function GameRenderer({ frames, results }: Props) {
                   evt.pos[0] * CELL + CELL / 2,
                   evt.pos[1] * CELL + CELL / 2,
                   c, 8, 1.5, 25)
+              );
+            }
+            if (evt.type === 'treasure_collect' && evt.pos) {
+              // Big golden particle burst for treasure
+              state.particles.push(
+                ...createParticles(particleLayer,
+                  evt.pos[0] * CELL + CELL / 2,
+                  evt.pos[1] * CELL + CELL / 2,
+                  0xfbbf24, 14, 3, 35)
+              );
+            }
+            if (evt.type === 'level_up' && evt.pos) {
+              // Bright burst for level up
+              state.particles.push(
+                ...createParticles(particleLayer,
+                  evt.pos[0] * CELL + CELL / 2,
+                  evt.pos[1] * CELL + CELL / 2,
+                  0xfde68a, 12, 3.5, 40)
               );
             }
           }
@@ -1249,6 +1345,8 @@ export default function GameRenderer({ frames, results }: Props) {
                   : hpPct > 30
                     ? 'bg-amber-500'
                     : 'bg-red-500';
+                const botLevel = bot.level ?? 1;
+                const botXP = bot.xp ?? 0;
                 return (
                   <div key={bot.id} className={bot.alive ? '' : 'opacity-30'}>
                     <div className="flex items-center gap-1.5">
@@ -1263,6 +1361,7 @@ export default function GameRenderer({ frames, results }: Props) {
                       />
                       <span className={`font-mono text-slate-300 truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
                         {bot.id.length > 12 ? bot.id.slice(0, 11) + '\u2026' : bot.id}
+                        <span className={`font-mono font-bold text-amber-400 ml-1 ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>Lv{botLevel}</span>
                       </span>
                       <span className={`font-mono text-slate-500 tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
                         {Math.round(bot.health)}
@@ -1276,9 +1375,22 @@ export default function GameRenderer({ frames, results }: Props) {
                           style={{ width: `${hpPct}%` }}
                         />
                       </div>
-                      {(bot.kills ?? 0) > 0 && (
-                        <span className={`text-red-400 font-mono ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{bot.kills}K</span>
+                      {(bot.armor ?? 0) > 0 && (
+                        <span className={`text-sky-400 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{Math.round((bot.armor ?? 0) * 100)}%🛡</span>
                       )}
+                      {(bot.kills ?? 0) > 0 && (
+                        <span className={`text-red-400 font-mono ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{bot.kills}💀</span>
+                      )}
+                    </div>
+                    {/* XP Bar */}
+                    <div className="ml-4 mt-0.5 flex items-center gap-1">
+                      <div className={`flex-1 bg-slate-800/50 rounded-full overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
+                        <div
+                          className="h-full rounded-full bg-amber-500/70 transition-all duration-200"
+                          style={{ width: `${Math.min(100, (botXP / Math.max(1, botLevel < 10 ? [50,120,200,300,420,560,720,900,1100][botLevel - 1] ?? 1100 : 1100)) * 100)}%` }}
+                        />
+                      </div>
+                      <span className={`text-amber-400/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>
                     </div>
                     {/* Shield Bar */}
                     {bot.shieldHp > 0 && (
@@ -1344,6 +1456,8 @@ export default function GameRenderer({ frames, results }: Props) {
                 ['#10b981', '✚ Health'],
                 ['#8b5cf6', '◇ Shield'],
                 ['#f59e0b', '◎ Magnet'],
+                ['#fbbf24', '🎁 Treasure'],
+                ['#22d3ee', '🧪 XP Bottle'],
               ].map(([c, t]) => (
                 <div key={t as string} className="flex items-center gap-1">
                   <span
