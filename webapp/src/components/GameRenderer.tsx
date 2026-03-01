@@ -32,7 +32,7 @@ interface GameFrame {
   bounds?: { minX: number; maxX: number; minY: number; maxY: number };
   events?: any[];
   pulse?: { active: boolean; radius: number; cx?: number; cy?: number };
-  creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean }[];
+  creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
 }
 
 interface Props {
@@ -841,9 +841,13 @@ export default function GameRenderer({ frames, results }: Props) {
             const g = new Graphics();
             const s = CELL * 0.4;
 
-            // Creeper body — green rectangle
+            // Creeper body — color depends on state
+            // idle = grey/sleeping, aggro+no fuse = green, fuse active = red
+            const bodyColor = creeper.fuse >= 0 ? 0xff4444
+              : creeper.state === 'idle' ? 0x888888
+              : 0x2ecc40;
             g.roundRect(cx - s, cy - s * 1.1, s * 2, s * 2.2, 2);
-            g.fill(creeper.fuse >= 0 ? 0xff4444 : 0x2ecc40);
+            g.fill(bodyColor);
 
             // Face — dark eyes and frown (like Minecraft creeper)
             const eyeS = s * 0.3;
@@ -879,6 +883,21 @@ export default function GameRenderer({ frames, results }: Props) {
               fuseText.x = cx;
               fuseText.y = cy - s * 1.3;
               creeperLayer.addChild(fuseText);
+            } else if (creeper.state === 'idle') {
+              // Sleeping indicator — "Zzz" above idle creepers
+              const sleepText = new Text({
+                text: 'zzz',
+                style: new TextStyle({
+                  fontSize: 8,
+                  fill: 0xaaaaaa,
+                  fontWeight: 'bold',
+                  fontFamily: 'monospace',
+                })
+              });
+              sleepText.anchor.set(0.5, 1);
+              sleepText.x = cx + s * 0.6;
+              sleepText.y = cy - s * 1.1;
+              creeperLayer.addChild(sleepText);
             }
 
             // HP bar above creeper

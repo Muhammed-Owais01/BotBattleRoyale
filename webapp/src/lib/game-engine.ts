@@ -39,8 +39,10 @@ const CREEPER_EXPLOSION_DMG = 25;
 const CREEPER_EXPLOSION_RADIUS = 2;
 const CREEPER_FUSE_TURNS = 3;       // ~1.5 sec at 2-turn capture rate
 const CREEPER_MOVE_INTERVAL = 2;    // moves every 2 turns (slow)
-const CREEPER_SPAWN_INTERVAL = 40;
-const CREEPER_INITIAL_COUNT = 2;
+const CREEPER_AGGRO_RANGE = 5;         // idle creepers aggro when a bot is within 5 Manhattan distance
+const CREEPER_PATROL_RADIUS = 4;       // how far from spawn a creeper patrols
+const CREEPER_PATROL_MOVE_INTERVAL = 3; // patrol moves every 3 turns (slower than aggro)
+const CREEPER_INITIAL_COUNT = 4;
 const CREEPER_KILL_XP = 15;
 
 interface Creeper {
@@ -53,6 +55,12 @@ interface Creeper {
   targetBot: string | null;
   prevX: number;       // previous position to avoid oscillation
   prevY: number;
+  state: 'idle' | 'aggro';   // idle = patrolling area, aggro = chasing a player
+  // Patrol data
+  spawnX: number;      // original spawn position
+  spawnY: number;
+  patrolWaypoints: [number, number][];  // waypoints forming a patrol loop
+  patrolIndex: number; // current target waypoint index
 }
 
 export interface CreeperFrame {
@@ -62,6 +70,7 @@ export interface CreeperFrame {
   hp: number;
   fuse: number;    // -1 = idle, 0+ = countdown
   alive: boolean;
+  state: 'idle' | 'aggro';
 }
 
 interface XPLevel {
@@ -524,6 +533,7 @@ export class HeadlessGame {
         this.bots.some(b => b.alive && b.x === x && b.y === y) ||
         this.creepers.some(c => c.alive && c.x === x && c.y === y)
       ));
+      const waypoints = this.generatePatrolWaypoints(x, y);
       const creeper: Creeper = {
         id: this.nextCreeperId++,
         x, y,
@@ -533,10 +543,65 @@ export class HeadlessGame {
         targetBot: null,
         prevX: x,
         prevY: y,
+        state: 'idle',
+        spawnX: x,
+        spawnY: y,
+        patrolWaypoints: waypoints,
+        patrolIndex: 0,
       };
       this.creepers.push(creeper);
       this.events.push({ type: 'creeper_spawn', pos: [x, y], id: creeper.id });
     }
+  }
+
+  /** Generate 4 patrol waypoints in a diamond/square around the spawn point,
+   *  skipping any that land on walls or obstacles. Returns at least 2 points. */
+  private generatePatrolWaypoints(sx: number, sy: number): [number, number][] {
+    const r = CREEPER_PATROL_RADIUS;
+    // Diamond pattern: N, E, S, W offsets from spawn
+    const offsets: [number, number][] = [
+      [0, -r],   // north
+      [r, 0],    // east
+      [0, r],    // south
+      [-r, 0],   // west
+    ];
+    const waypoints: [number, number][] = [];
+    for (const [ox, oy] of offsets) {
+      const wx = sx + ox;
+      const wy = sy + oy;
+      // Clamp to grid interior
+      if (wx < 2 || wx > GRID_W - 3 || wy < 2 || wy > GRID_H - 3) continue;
+      const k = this.key(wx, wy);
+      if (this.walls.has(k) || this.obstacles.has(k)) continue;
+      waypoints.push([wx, wy]);
+    }
+    // Always include the spawn as a return point so the loop closes
+    waypoints.push([sx, sy]);
+    return waypoints;
+  }
+
+  /** Take one greedy step from a creeper toward (tx, ty), avoiding walls/obstacles/other creepers.
+   *  Returns [nx, ny] or null if blocked. */
+  private patrolStep(creeper: Creeper, tx: number, ty: number): [number, number] | null {
+    const dx = Math.sign(tx - creeper.x);
+    const dy = Math.sign(ty - creeper.y);
+    // Try primary axis first (the one with larger distance), then secondary
+    const candidates: [number, number][] = [];
+    if (Math.abs(tx - creeper.x) >= Math.abs(ty - creeper.y)) {
+      if (dx !== 0) candidates.push([creeper.x + dx, creeper.y]);
+      if (dy !== 0) candidates.push([creeper.x, creeper.y + dy]);
+    } else {
+      if (dy !== 0) candidates.push([creeper.x, creeper.y + dy]);
+      if (dx !== 0) candidates.push([creeper.x + dx, creeper.y]);
+    }
+    for (const [nx, ny] of candidates) {
+      const nk = this.key(nx, ny);
+      if (this.walls.has(nk)) continue;
+      if (this.obstacles.has(nk)) continue;
+      if (this.creepers.some(c => c.alive && c.id !== creeper.id && c.x === nx && c.y === ny)) continue;
+      return [nx, ny];
+    }
+    return null;
   }
 
   private findSpawn(): [number, number] {
@@ -715,8 +780,7 @@ export class HeadlessGame {
     // Spawn exp bottles periodically
     if (this.turn % EXP_BOTTLE_SPAWN_INTERVAL === 0) this.spawnExpBottles(1);
 
-    // Spawn creepers periodically
-    if (this.turn % CREEPER_SPAWN_INTERVAL === 0) this.spawnCreepers(1);
+    // Creepers do NOT respawn — they only exist from the start of the match
 
     // Survival XP
     if (this.turn % XP_SURVIVAL_INTERVAL === 0) {
@@ -966,7 +1030,7 @@ export class HeadlessGame {
     this.items.delete(key);
   }
 
-  /** Process all living creepers: move toward bots, manage fuse, explode */
+  /** Process all living creepers: idle until a bot comes near, then aggro and chase */
   private processCreepers() {
     for (const creeper of this.creepers) {
       if (!creeper.alive) continue;
@@ -980,6 +1044,38 @@ export class HeadlessGame {
         if (d < nearDist) { nearDist = d; nearest = bot; }
       }
       if (!nearest) continue;
+
+      // If idle, check whether any bot has entered aggro range
+      if (creeper.state === 'idle') {
+        if (nearDist <= CREEPER_AGGRO_RANGE) {
+          creeper.state = 'aggro';
+          creeper.targetBot = nearest.id;
+        } else {
+          // Patrol — move along waypoints slowly
+          if (this.turn % CREEPER_PATROL_MOVE_INTERVAL === 0 && creeper.patrolWaypoints.length > 0) {
+            const [wpX, wpY] = creeper.patrolWaypoints[creeper.patrolIndex];
+            // If already at waypoint, advance to next
+            if (creeper.x === wpX && creeper.y === wpY) {
+              creeper.patrolIndex = (creeper.patrolIndex + 1) % creeper.patrolWaypoints.length;
+            } else {
+              // Step one cell toward the current waypoint
+              const step = this.patrolStep(creeper, wpX, wpY);
+              if (step) {
+                creeper.prevX = creeper.x;
+                creeper.prevY = creeper.y;
+                creeper.x = step[0];
+                creeper.y = step[1];
+              } else {
+                // Can't reach waypoint — skip to next
+                creeper.patrolIndex = (creeper.patrolIndex + 1) % creeper.patrolWaypoints.length;
+              }
+            }
+          }
+          continue;
+        }
+      }
+
+      // ── From here on the creeper is aggro ──
 
       // Check if any bot is adjacent (distance 1) → start or continue fuse
       const adjacentBot = this.bots.find(b =>
@@ -1150,6 +1246,9 @@ export class HeadlessGame {
   private damageCreeperAt(x: number, y: number, dmg: number, attacker: BotWrapper) {
     const creeper = this.creepers.find(c => c.alive && c.x === x && c.y === y);
     if (!creeper) return;
+    // Being attacked always aggros the creeper
+    creeper.state = 'aggro';
+    creeper.targetBot = attacker.id;
     creeper.hp -= dmg;
     if (creeper.hp <= 0) {
       creeper.alive = false;
@@ -1256,7 +1355,7 @@ export class HeadlessGame {
       pulse: { active: this.pulseActive, radius: this.pulseRadius },
       events: [...this.events],
       creepers: this.creepers.filter(c => c.alive).map(c => ({
-        id: c.id, x: c.x, y: c.y, hp: c.hp, fuse: c.fuse, alive: c.alive,
+        id: c.id, x: c.x, y: c.y, hp: c.hp, fuse: c.fuse, alive: c.alive, state: c.state,
       })),
     };
   }
