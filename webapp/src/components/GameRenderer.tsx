@@ -958,7 +958,7 @@ export default function GameRenderer({ frames, results }: Props) {
               fontSize: 10,
               fill: 0xffffff,
               fontWeight: 'bold',
-              fontFamily: 'var(--font-orbitron), monospace',
+              fontFamily: '"Press Start 2P", monospace',
               dropShadow: {
                 alpha: 0.5,
                 blur: 2,
@@ -976,7 +976,7 @@ export default function GameRenderer({ frames, results }: Props) {
               fontSize: 8,
               fill: 0xfbbf24,
               fontWeight: 'bold',
-              fontFamily: 'var(--font-orbitron), monospace',
+              fontFamily: '"Press Start 2P", monospace',
               dropShadow: {
                 alpha: 0.5,
                 blur: 2,
@@ -1419,7 +1419,7 @@ export default function GameRenderer({ frames, results }: Props) {
           {/* Fullscreen Toggle */}
           <button
             onClick={() => setIsFullscreen(!isFullscreen)}
-            className="absolute top-2 right-2 z-10 p-1.5 rounded-lg bg-black/60 hover:bg-black/80 backdrop-blur-sm border border-white/10 text-slate-400 hover:text-white transition-all group"
+            className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
             title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
           >
             {isFullscreen
@@ -1430,9 +1430,9 @@ export default function GameRenderer({ frames, results }: Props) {
 
           {/* Event Log Overlay */}
           {displayEvents.length > 0 && (
-            <div className={`absolute bottom-1 left-1 bg-black/75 backdrop-blur-sm rounded pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
+            <div className={`absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
               }`}>
-              <div className={`font-mono text-amber-400/60 mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
+              <div className={`font-pixel text-mc-gold mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
               {displayEvents.map((evt: any, i: number) => {
                 const { text, cls } = formatEvent(evt);
                 return (
@@ -1446,11 +1446,11 @@ export default function GameRenderer({ frames, results }: Props) {
         </div>
 
         {/* ── Scoreboard Panel ── */}
-        <div className={`bg-[#08081a] border-l border-slate-800/50 overflow-y-auto flex-shrink-0 ${isFullscreen ? 'w-72' : 'w-52'
+        <div className={`bg-mc-black border-l-4 border-mc-grass overflow-y-auto flex-shrink-0 ${isFullscreen ? 'w-72' : 'w-52'
           }`}>
           <div className={isFullscreen ? 'p-4' : 'p-2.5'}>
             {/* Title */}
-            <div className={`font-bold text-amber-400 tracking-widest text-center mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'
+            <div className={`font-pixel text-mc-gold tracking-widest text-center mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'
               }`}>
               ═══ SCOREBOARD ═══
             </div>
@@ -1458,33 +1458,33 @@ export default function GameRenderer({ frames, results }: Props) {
             {/* Game Info */}
             <div className={`font-mono space-y-0.5 mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'}`}>
               <div className="flex justify-between">
-                <span className="text-slate-500">Turn:</span>
-                <span className="text-white">{currentFrame?.turn ?? 0}</span>
+                <span className="text-mc-textMuted">Turn:</span>
+                <span className="text-mc-textPrimary">{currentFrame?.turn ?? 0}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Alive:</span>
-                <span className="text-emerald-400">
-                  {aliveCount}<span className="text-slate-600">/{totalBots}</span>
+                <span className="text-mc-textMuted">Alive:</span>
+                <span className="text-mc-grass">
+                  {aliveCount}<span className="text-mc-cobbleLight">/{totalBots}</span>
                 </span>
               </div>
             </div>
 
             {/* Pulse Status */}
             {currentFrame?.pulse?.active && (
-              <div className={`font-mono text-red-400 text-center py-1 mb-2 bg-red-500/10 rounded border border-red-500/20 animate-pulse ${isFullscreen ? 'text-sm' : 'text-[10px]'
+              <div className={`font-mono text-mc-redstone text-center py-1 mb-2 bg-mc-redstone/10 mc-block-border animate-pulse ${isFullscreen ? 'text-sm' : 'text-[10px]'
                 }`}>
                 ⚠ PULSE ACTIVE ⚠
-                <div className={isFullscreen ? 'text-xs text-red-300/70' : 'text-[9px] text-red-300/70'}>
+                <div className={isFullscreen ? 'text-xs text-mc-redstone/70' : 'text-[9px] text-mc-redstone/70'}>
                   radius: {Math.round(currentFrame.pulse.radius ?? 0)}
                 </div>
               </div>
             )}
 
             {/* Divider */}
-            <div className="border-t border-slate-800/50 my-2" />
+            <div className="border-t border-mc-border my-2" />
 
             {/* Rankings */}
-            <div className={`font-mono text-slate-500 mb-1.5 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>Rankings:</div>
+            <div className={`font-pixel text-mc-textMuted mb-1.5 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>Rankings:</div>
             <div className={isFullscreen ? 'space-y-2' : 'space-y-1'}>
               {sortedBots.slice(0, 16).map((bot, i) => {
                 const hpPct = Math.max(0, Math.min(100, bot.health));
@@ -1498,26 +1498,26 @@ export default function GameRenderer({ frames, results }: Props) {
                 return (
                   <div key={bot.id} className={bot.alive ? '' : 'opacity-30'}>
                     <div className="flex items-center gap-1.5">
-                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${i === 0 ? 'text-yellow-400' :
-                        i === 1 ? 'text-slate-300' :
-                          i === 2 ? 'text-amber-600' :
-                            'text-slate-600'
+                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${i === 0 ? 'text-mc-gold' :
+                        i === 1 ? 'text-mc-textMuted' :
+                          i === 2 ? 'text-mc-dirt' :
+                            'text-mc-cobbleLight'
                         }`}>{i + 1}</span>
                       <span
                         className={`rounded-sm flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                         style={{ backgroundColor: rgbStr(bot.color) }}
                       />
-                      <span className={`font-mono text-slate-300 truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
+                      <span className={`font-mono text-mc-textPrimary truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
                         {bot.id.length > 12 ? bot.id.slice(0, 11) + '\u2026' : bot.id}
-                        <span className={`font-mono font-bold text-amber-400 ml-1 ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>Lv{botLevel}</span>
+                        <span className={`font-mono font-bold text-mc-gold ml-1 ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>Lv{botLevel}</span>
                       </span>
-                      <span className={`font-mono text-slate-500 tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
+                      <span className={`font-mono text-mc-textMuted tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
                         {Math.round(bot.health)}
                       </span>
                     </div>
                     {/* HP Bar */}
                     <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-slate-800 rounded-full overflow-hidden ${isFullscreen ? 'h-[5px]' : 'h-[3px]'}`}>
+                      <div className={`flex-1 bg-mc-stone overflow-hidden ${isFullscreen ? 'h-[5px]' : 'h-[3px]'}`}>
                         <div
                           className={`h-full rounded-full transition-all duration-200 ${hpColor}`}
                           style={{ width: `${hpPct}%` }}
@@ -1532,19 +1532,19 @@ export default function GameRenderer({ frames, results }: Props) {
                     </div>
                     {/* XP Bar */}
                     <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-slate-800/50 rounded-full overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
+                      <div className={`flex-1 bg-mc-stone/50 overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
                         <div
-                          className="h-full rounded-full bg-amber-500/70 transition-all duration-200"
+                          className="h-full bg-mc-gold/70 transition-all duration-200"
                           style={{ width: `${Math.min(100, (botXP / Math.max(1, botLevel < 10 ? [50,120,200,300,420,560,720,900,1100][botLevel - 1] ?? 1100 : 1100)) * 100)}%` }}
                         />
                       </div>
-                      <span className={`text-amber-400/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>
+                      <span className={`text-mc-gold/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>
                     </div>
                     {/* Shield Bar */}
                     {bot.shieldHp > 0 && (
-                      <div className="ml-4 mt-0.5 h-[2px] bg-slate-800 rounded-full overflow-hidden">
+                      <div className="ml-4 mt-0.5 h-[2px] bg-mc-stone overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-purple-500/70"
+                          className="h-full bg-mc-sky/70"
                           style={{ width: `${Math.min(100, (bot.shieldHp / 30) * 100)}%` }}
                         />
                       </div>
@@ -1578,8 +1578,8 @@ export default function GameRenderer({ frames, results }: Props) {
             </div>
 
             {/* Legend */}
-            <div className="border-t border-slate-800/50 my-2" />
-            <div className={`font-mono text-amber-400/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
+            <div className="border-t border-mc-border my-2" />
+            <div className={`font-pixel text-mc-gold/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
             <div className="space-y-0.5 mb-1">
               {[
                 ['#5a5a7a', 'Rock (breakable)'],
@@ -1593,7 +1593,7 @@ export default function GameRenderer({ frames, results }: Props) {
                     className={`rounded-[2px] border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                     style={{ backgroundColor: c }}
                   />
-                  <span className={`text-slate-500 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
+                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
             </div>
@@ -1613,7 +1613,7 @@ export default function GameRenderer({ frames, results }: Props) {
                     className={`rounded-full border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                     style={{ backgroundColor: c }}
                   />
-                  <span className={`text-slate-500 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
+                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
             </div>
@@ -1622,29 +1622,29 @@ export default function GameRenderer({ frames, results }: Props) {
       </div>
 
       {/* ── Controls Bar ── */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-[#0a0a1a] border-t border-[var(--border-color)]">
-        <button onClick={() => stepFrame(-1)} className="text-slate-500 hover:text-white transition-colors p-1">
+      <div className="flex items-center gap-2 px-3 py-2 bg-mc-black border-t-4 border-mc-grass">
+        <button onClick={() => stepFrame(-1)} className="text-mc-textMuted hover:text-mc-textPrimary transition-colors p-1">
           <SkipBack className="w-4 h-4" />
         </button>
-        <button onClick={togglePlay} className="text-white hover:text-purple-300 transition-colors p-1">
+        <button onClick={togglePlay} className="text-mc-textPrimary hover:text-mc-grass transition-colors p-1">
           {playing ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
         </button>
-        <button onClick={() => stepFrame(1)} className="text-slate-500 hover:text-white transition-colors p-1">
+        <button onClick={() => stepFrame(1)} className="text-mc-textMuted hover:text-mc-textPrimary transition-colors p-1">
           <SkipForward className="w-4 h-4" />
         </button>
-        <button onClick={restart} className="text-slate-500 hover:text-white transition-colors p-1">
+        <button onClick={restart} className="text-mc-textMuted hover:text-mc-textPrimary transition-colors p-1">
           <RotateCcw className="w-4 h-4" />
         </button>
         <button
           onClick={cycleSpeed}
-          className="text-xs font-mono px-2 py-1 rounded bg-white/5 text-cyan-400 hover:bg-white/10 transition-colors"
+          className="text-xs font-pixel px-2 py-1 mc-block-border bg-mc-stone text-mc-grass hover:shadow-mc-glow transition-colors"
         >
           {speed}x
         </button>
 
         {/* Progress bar */}
         <div
-          className="flex-1 mx-2 h-1.5 bg-white/5 rounded-full overflow-hidden cursor-pointer"
+          className="flex-1 mx-2 h-1.5 bg-mc-stone overflow-hidden cursor-pointer"
           onClick={e => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = (e.clientX - rect.left) / rect.width;
@@ -1657,12 +1657,12 @@ export default function GameRenderer({ frames, results }: Props) {
           }}
         >
           <div
-            className="h-full bg-gradient-to-r from-purple-500 to-cyan-500 rounded-full transition-all duration-100"
+            className="h-full bg-mc-grass transition-all duration-100"
             style={{ width: `${(frameIndex / Math.max(1, frames.length - 1)) * 100}%` }}
           />
         </div>
 
-        <span className="text-xs text-slate-500 font-mono min-w-[80px] text-right">
+        <span className="text-xs text-mc-textMuted font-mono min-w-[80px] text-right">
           T{currentFrame?.turn ?? 0} | {aliveCount} alive
         </span>
       </div>

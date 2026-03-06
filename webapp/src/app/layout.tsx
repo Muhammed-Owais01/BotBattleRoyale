@@ -1,27 +1,8 @@
 import type { Metadata } from 'next';
-import { Orbitron, Inter, JetBrains_Mono } from 'next/font/google';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from '@/components/AuthProvider';
 import Navbar from '@/components/Navbar';
 import './globals.css';
-
-const orbitron = Orbitron({
-  subsets: ['latin'],
-  variable: '--font-orbitron',
-  display: 'swap',
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-
-const jetbrains = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-jetbrains',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'Bot Battle Royale',
@@ -30,8 +11,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${orbitron.variable} ${inter.variable} ${jetbrains.variable}`}>
-      <body className="font-[var(--font-inter)] antialiased">
+    <html lang="en">
+      <head>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="font-mono antialiased">
         <AuthProvider>
           <Navbar />
           <main className="relative z-10">{children}</main>
@@ -40,12 +27,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           position="top-right"
           toastOptions={{
             style: {
-              background: '#13132b',
-              color: '#e2e8f0',
-              border: '1px solid #2d2d5e',
+              background: '#2d2d2d',
+              color: '#f5f5f5',
+              fontFamily: '"Press Start 2P", monospace',
+              fontSize: '0.6rem',
+              border: '3px solid',
+              borderColor: '#888 #333 #333 #888',
+              borderRadius: '0',
+              boxShadow: '0 0 0 2px #FFD700, 0 0 10px #FFD70044',
+              padding: '12px 16px',
+              maxWidth: '320px',
             },
-            success: { iconTheme: { primary: '#10b981', secondary: '#13132b' } },
-            error: { iconTheme: { primary: '#ef4444', secondary: '#13132b' } },
+            success: { iconTheme: { primary: '#5b9e2e', secondary: '#f5f5f5' } },
+            error: { iconTheme: { primary: '#c0392b', secondary: '#f5f5f5' } },
           }}
         />
       </body>

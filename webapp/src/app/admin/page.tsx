@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
-  Shield, Users, FileCode, Play, Loader2, Trophy,
-  Calendar, Hash, ChevronDown, ChevronUp, Swords,
+  Shield, Users, FileCode, Play, Trophy,
+  Calendar, Hash, ChevronDown, ChevronUp, Swords, RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -70,7 +70,15 @@ export default function AdminPage() {
   if (authLoading || !user?.is_admin) {
     return (
       <div className="min-h-[calc(100vh-64px)] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
+        <div className="flex flex-col items-center gap-4 p-8">
+          <div className="font-pixel text-mc-grass text-sm animate-pulse">Loading...</div>
+          <div className="w-64 h-4 bg-mc-black mc-block-border overflow-hidden">
+            <div
+              className="h-full bg-mc-grass"
+              style={{ animation: 'mcLoad 1.5s steps(8) infinite', width: '60%' }}
+            />
+          </div>
+        </div>
       </div>
     );
   }
@@ -82,51 +90,53 @@ export default function AdminPage() {
   ];
 
   return (
-    <div className="max-w-[1600px] mx-auto px-4 py-8">
+    <div className="max-w-[1600px] mx-auto px-4 py-8 font-mono">
       <div className="flex items-center gap-3 mb-8">
-        <Shield className="w-8 h-8 text-purple-400" />
-        <h1 className="text-3xl font-bold gradient-text" style={{ fontFamily: 'var(--font-orbitron)' }}>Admin Panel</h1>
+        <div className="bg-mc-black mc-block-border p-2">
+          <Shield className="w-6 h-6 text-mc-gold" />
+        </div>
+        <h1 className="font-pixel text-2xl text-mc-gold mc-gold-shadow">Admin Panel</h1>
       </div>
 
       {/* Tournament Manager Link */}
-      <div className="card mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 border-yellow-500/20 bg-gradient-to-r from-yellow-500/5 to-transparent">
+      <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
         <div className="flex-1">
-          <h2 className="font-semibold text-white mb-1 flex items-center gap-2">
-            <Swords className="w-5 h-5 text-yellow-400" /> Tournament Manager
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-1 flex items-center gap-2">
+            <Swords className="w-5 h-5 text-mc-gold" /> Tournament Manager
           </h2>
-          <p className="text-sm text-slate-500">Create brackets, assign groups of 10, run winners/losers bracket rounds</p>
+          <p className="text-sm text-mc-textMuted">Create brackets, assign groups of 10, run winners/losers bracket rounds</p>
         </div>
         <button onClick={() => router.push('/admin/tournament')}
-          className="btn-primary flex items-center gap-2 !bg-gradient-to-r !from-yellow-600 !to-amber-600 hover:!from-yellow-500 hover:!to-amber-500">
+          className="mc-btn mc-btn-gold flex items-center gap-2">
           <Trophy className="w-4 h-4" /> Open Tournament
         </button>
       </div>
 
       {/* Run Quick Competition */}
-      <div className="card mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+      <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
         <div className="flex-1">
-          <h2 className="font-semibold text-white mb-1">Quick Competition</h2>
-          <p className="text-sm text-slate-500">{submissions.length} active bots — runs all in a single match</p>
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-1">Quick Competition</h2>
+          <p className="text-sm text-mc-textMuted">{submissions.length} active bots — runs all in a single match</p>
         </div>
         <button onClick={runCompetition} disabled={runningComp || submissions.length < 2}
-          className="btn-primary flex items-center gap-2 disabled:opacity-50">
-          {runningComp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+          className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50">
+          {runningComp ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
           {runningComp ? 'Running...' : 'Run Now'}
         </button>
       </div>
 
       {/* Competition Result Viewer */}
       {compResult && (
-        <div className="card mb-6">
-          <h3 className="font-semibold text-white mb-3">Latest Competition Result</h3>
-          <div className="rounded-xl overflow-hidden border border-[var(--border-color)] bg-[#050510] mb-4"
+        <div className="bg-mc-cobble mc-block-border p-6 mb-6">
+          <h3 className="font-pixel text-sm text-mc-grass mb-3">Latest Competition Result</h3>
+          <div className="mc-block-border overflow-hidden bg-mc-black mb-4"
             style={{ height: 'calc(100vh - 300px)', minHeight: 500, maxHeight: 750 }}>
             <GameRenderer frames={compResult.frames} results={compResult.results} />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-xs text-slate-500 border-b border-[var(--border-color)]">
+                <tr className="bg-mc-black font-pixel text-xs text-mc-gold border-b-4 border-mc-grass">
                   <th className="text-left px-3 py-2">#</th>
                   <th className="text-left px-3 py-2">Bot</th>
                   <th className="text-right px-3 py-2">Kills</th>
@@ -138,14 +148,14 @@ export default function AdminPage() {
                 {compResult.results
                   .sort((a: any, b: any) => a.placement - b.placement)
                   .map((r: any, i: number) => (
-                    <tr key={r.id} className="border-b border-[var(--border-color)] last:border-0">
-                      <td className="px-3 py-2 font-bold" style={{
-                        color: i === 0 ? '#facc15' : i === 1 ? '#cbd5e1' : i === 2 ? '#fb923c' : '#64748b'
-                      }}>{r.placement}</td>
-                      <td className="px-3 py-2 font-mono text-slate-300">{r.id}</td>
-                      <td className="text-right px-3 py-2 text-red-400">{r.kills}</td>
-                      <td className="text-right px-3 py-2 text-orange-400">{r.damage_dealt}</td>
-                      <td className="text-right px-3 py-2 text-cyan-400">{r.survived_turns}</td>
+                    <tr key={r.id} className={`font-mono text-mc-textPrimary hover:bg-mc-grass hover:bg-opacity-20 transition-colors ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
+                      <td className={`px-3 py-2 font-pixel ${
+                        i === 0 ? 'text-mc-gold' : i === 1 ? 'text-mc-textMuted' : i === 2 ? 'text-mc-dirt' : 'text-mc-cobbleLight'
+                      }`}>{r.placement}</td>
+                      <td className="px-3 py-2 font-mono text-mc-textPrimary">{r.id}</td>
+                      <td className="text-right px-3 py-2 text-mc-redstone">{r.kills}</td>
+                      <td className="text-right px-3 py-2 text-mc-goldDark">{r.damage_dealt}</td>
+                      <td className="text-right px-3 py-2 text-mc-sky">{r.survived_turns}</td>
                     </tr>
                   ))}
               </tbody>
@@ -158,56 +168,62 @@ export default function AdminPage() {
       <div className="flex gap-1 mb-6 overflow-x-auto">
         {tabs.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap
-              ${tab === t.key ? 'text-purple-300 bg-purple-500/10 border border-purple-500/30' : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'}`}>
+            className={`flex items-center gap-2 px-4 py-2.5 mc-block-border font-pixel text-xs transition-all whitespace-nowrap
+              ${tab === t.key ? 'text-mc-gold shadow-mc-glow bg-mc-stone' : 'text-mc-textMuted hover:text-mc-textPrimary hover:bg-mc-stone bg-mc-cobble'}`}>
             <t.icon className="w-4 h-4" /> {t.label}
-            <span className="bg-white/10 px-1.5 py-0.5 rounded text-xs">{t.count}</span>
+            <span className="bg-mc-black mc-block-border px-1.5 py-0.5 text-xs font-mono">{t.count}</span>
           </button>
         ))}
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+        <div className="flex flex-col items-center gap-4 py-12">
+          <div className="font-pixel text-mc-grass text-sm animate-pulse">Loading...</div>
+          <div className="w-64 h-4 bg-mc-black mc-block-border overflow-hidden">
+            <div
+              className="h-full bg-mc-grass"
+              style={{ animation: 'mcLoad 1.5s steps(8) infinite', width: '60%' }}
+            />
+          </div>
         </div>
       ) : (
         <>
           {tab === 'submissions' && (
             <div className="space-y-3">
               {submissions.length === 0 ? (
-                <p className="text-slate-500 text-center py-8">No active submissions</p>
+                <p className="text-mc-textMuted text-center py-8 font-mono">No active submissions</p>
               ) : submissions.map((s: any) => (
-                <div key={s.id} className="card !p-4 flex items-center gap-4">
-                  <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: `rgb(${(s.color || [200,200,200]).join(',')})` }} />
+                <div key={s.id} className="bg-mc-stone mc-block-border p-4 flex items-center gap-4 hover:shadow-mc-glow transition-all">
+                  <div className="w-3 h-3" style={{ backgroundColor: `rgb(${(s.color || [200,200,200]).join(',')})` }} />
                   <div className="flex-1 min-w-0">
-                    <div className="font-mono text-sm text-white">{s.bot_name}</div>
-                    <div className="text-xs text-slate-500">by {s.username} • {new Date(s.submitted_at).toLocaleDateString()}</div>
+                    <div className="font-mono text-sm text-mc-textPrimary">{s.bot_name}</div>
+                    <div className="text-xs text-mc-textMuted">by {s.username} • {new Date(s.submitted_at).toLocaleDateString()}</div>
                   </div>
-                  {s.is_active && <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400">ACTIVE</span>}
+                  {s.is_active && <span className="font-pixel text-xs px-2 py-0.5 bg-mc-black mc-block-border text-mc-grass">ACTIVE</span>}
                 </div>
               ))}
             </div>
           )}
 
           {tab === 'users' && (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto bg-mc-cobble mc-block-border">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-xs text-slate-500 border-b border-[var(--border-color)]">
+                  <tr className="bg-mc-black font-pixel text-xs text-mc-gold border-b-4 border-mc-grass">
                     <th className="text-left px-4 py-2">Username</th>
                     <th className="text-left px-4 py-2">Email</th>
                     <th className="text-right px-4 py-2">Role</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u: any) => (
-                    <tr key={u.id} className="border-b border-[var(--border-color)] last:border-0 hover:bg-white/5">
-                      <td className="px-4 py-3 font-mono text-cyan-400">{u.username}</td>
-                      <td className="px-4 py-3 text-slate-400">{u.email}</td>
+                  {users.map((u: any, i: number) => (
+                    <tr key={u.id} className={`font-mono hover:bg-mc-grass hover:bg-opacity-20 transition-colors ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
+                      <td className="px-4 py-3 font-mono text-mc-grass">{u.username}</td>
+                      <td className="px-4 py-3 text-mc-textMuted">{u.email}</td>
                       <td className="text-right px-4 py-3">
                         {u.is_admin
-                          ? <span className="text-xs bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded">Admin</span>
-                          : <span className="text-xs text-slate-500">User</span>}
+                          ? <span className="font-pixel text-xs bg-mc-black mc-block-border text-mc-gold px-2 py-0.5">Admin</span>
+                          : <span className="text-xs text-mc-textMuted">User</span>}
                       </td>
                     </tr>
                   ))}
@@ -219,21 +235,21 @@ export default function AdminPage() {
           {tab === 'competitions' && (
             <div className="space-y-3">
               {competitions.length === 0 ? (
-                <p className="text-slate-500 text-center py-8">No competitions run yet</p>
+                <p className="text-mc-textMuted text-center py-8 font-mono">No competitions run yet</p>
               ) : competitions.map((c: any) => (
-                <div key={c.id} className="card !p-4">
+                <div key={c.id} className="bg-mc-stone mc-block-border p-4 hover:shadow-mc-glow transition-all">
                   <div className="flex items-center gap-3 mb-2">
-                    <Trophy className="w-4 h-4 text-yellow-400" />
-                    <span className="font-semibold text-white text-sm">{c.competition_name}</span>
-                    <span className="text-xs text-slate-500 ml-auto flex items-center gap-1">
+                    <Trophy className="w-4 h-4 text-mc-gold" />
+                    <span className="font-pixel text-xs text-mc-textPrimary">{c.competition_name}</span>
+                    <span className="text-xs text-mc-textMuted ml-auto flex items-center gap-1 font-mono">
                       <Calendar className="w-3 h-3" /> {new Date(c.run_at).toLocaleString()}
                     </span>
                   </div>
-                  <div className="flex items-center gap-4 text-xs text-slate-500">
+                  <div className="flex items-center gap-4 text-xs text-mc-textMuted font-mono">
                     <span className="flex items-center gap-1"><Hash className="w-3 h-3" /> {c.total_turns} turns</span>
                     <span>{(c.results || []).length} bots</span>
                     {c.results?.[0] && (
-                      <span className="text-yellow-400">Winner: {c.results.find((r: any) => r.placement === 1)?.id || 'N/A'}</span>
+                      <span className="text-mc-gold">Winner: {c.results.find((r: any) => r.placement === 1)?.id || 'N/A'}</span>
                     )}
                   </div>
                 </div>

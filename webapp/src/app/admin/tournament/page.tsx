@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
-  Shield, Users, Trophy, Play, Loader2, Plus, Trash2, ChevronDown,
+  Shield, Users, Trophy, Play, Plus, Trash2, ChevronDown,
   ChevronUp, ArrowRight, Crown, Skull, CheckCircle, Circle, Clock,
-  Swords, UserPlus, Shuffle, Settings, ArrowLeft, Eye, RotateCcw,
+  Swords, UserPlus, Shuffle, Settings, ArrowLeft, Eye, RotateCcw, RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -142,7 +142,6 @@ export default function TournamentPage() {
       if (res.ok) {
         const data = await res.json();
         setActiveTournament(data.tournament);
-        // Also update in list
         setTournaments(prev => prev.map(t => t.id === id ? data.tournament : t));
       }
     } catch {}
@@ -275,7 +274,12 @@ export default function TournamentPage() {
   if (authLoading || !user?.is_admin) {
     return (
       <div className="min-h-[calc(100vh-64px)] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
+        <div className="flex flex-col items-center gap-4 p-8">
+          <div className="font-pixel text-mc-grass text-sm animate-pulse">Loading...</div>
+          <div className="w-64 h-4 bg-mc-black mc-block-border overflow-hidden">
+            <div className="h-full bg-mc-grass" style={{ animation: 'mcLoad 1.5s steps(8) infinite', width: '60%' }} />
+          </div>
+        </div>
       </div>
     );
   }
@@ -283,54 +287,56 @@ export default function TournamentPage() {
   // ─── Tournament List View ────────────────────────────────
   if (!activeTournament) {
     return (
-      <div className="max-w-[1400px] mx-auto px-4 py-8">
+      <div className="max-w-[1400px] mx-auto px-4 py-8 font-mono">
         <div className="flex items-center gap-3 mb-8">
-          <button onClick={() => router.push('/admin')} className="text-slate-500 hover:text-white transition-colors">
+          <button onClick={() => router.push('/admin')} className="text-mc-textMuted hover:text-mc-textPrimary transition-colors">
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <Trophy className="w-8 h-8 text-yellow-400" />
-          <h1 className="text-3xl font-bold gradient-text" style={{ fontFamily: 'var(--font-orbitron)' }}>
+          <div className="bg-mc-black mc-block-border p-2">
+            <Trophy className="w-6 h-6 text-mc-gold" />
+          </div>
+          <h1 className="font-pixel text-2xl text-mc-gold mc-gold-shadow">
             Tournament Manager
           </h1>
         </div>
 
         {/* Create Tournament */}
-        <div className="card mb-6">
-          <h2 className="font-semibold text-white mb-3 flex items-center gap-2">
-            <Plus className="w-4 h-4 text-purple-400" /> Create Tournament
+        <div className="bg-mc-cobble mc-block-border p-6 mb-6">
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-3 flex items-center gap-2">
+            <Plus className="w-4 h-4 text-mc-grass" /> Create Tournament
           </h2>
           <div className="flex flex-wrap gap-3 items-end">
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Name</label>
+              <label className="block font-pixel text-xs text-mc-textMuted mb-1">Name</label>
               <input
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
-                className="input-field !py-2 !px-3 text-sm w-64"
+                className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-3 py-2 w-64 focus:outline-none focus:shadow-mc-glow"
                 placeholder="e.g. BotBattle Championship 2025"
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Players/Match</label>
+              <label className="block font-pixel text-xs text-mc-textMuted mb-1">Players/Match</label>
               <input
                 type="number" min={2} max={20} value={newPPM}
                 onChange={e => setNewPPM(Number(e.target.value))}
-                className="input-field !py-2 !px-3 text-sm w-24"
+                className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-3 py-2 w-24 focus:outline-none focus:shadow-mc-glow"
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Rounds</label>
+              <label className="block font-pixel text-xs text-mc-textMuted mb-1">Rounds</label>
               <input
                 type="number" min={1} max={10} value={newRounds}
                 onChange={e => setNewRounds(Number(e.target.value))}
-                className="input-field !py-2 !px-3 text-sm w-20"
+                className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-3 py-2 w-20 focus:outline-none focus:shadow-mc-glow"
               />
             </div>
             <button
               onClick={handleCreate}
               disabled={creating || !newName.trim()}
-              className="btn-primary !py-2 !px-4 text-sm flex items-center gap-2 disabled:opacity-50"
+              className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50"
             >
-              {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+              {creating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
               Create
             </button>
           </div>
@@ -338,39 +344,42 @@ export default function TournamentPage() {
 
         {/* Tournament List */}
         {loading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+          <div className="flex flex-col items-center gap-4 py-12">
+            <div className="font-pixel text-mc-grass text-sm animate-pulse">Loading...</div>
+            <div className="w-64 h-4 bg-mc-black mc-block-border overflow-hidden">
+              <div className="h-full bg-mc-grass" style={{ animation: 'mcLoad 1.5s steps(8) infinite', width: '60%' }} />
+            </div>
           </div>
         ) : tournaments.length === 0 ? (
-          <div className="card text-center py-12 text-slate-500">
+          <div className="bg-mc-cobble mc-block-border text-center py-12 text-mc-textMuted">
             <Trophy className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p>No tournaments yet. Create one above.</p>
+            <p className="font-mono">No tournaments yet. Create one above.</p>
           </div>
         ) : (
           <div className="space-y-3">
             {tournaments.map(t => (
-              <div key={t.id} className="card !p-4 flex items-center gap-4 hover:border-purple-500/30 transition-colors cursor-pointer"
+              <div key={t.id} className="bg-mc-stone mc-block-border p-4 flex items-center gap-4 hover:shadow-mc-glow transition-all cursor-pointer"
                 onClick={() => setActiveTournament(t)}>
                 <Trophy className={`w-5 h-5 flex-shrink-0 ${
-                  t.status === 'completed' ? 'text-yellow-400' :
-                  t.status === 'in_progress' ? 'text-cyan-400' : 'text-slate-500'
+                  t.status === 'completed' ? 'text-mc-gold' :
+                  t.status === 'in_progress' ? 'text-mc-grass' : 'text-mc-textMuted'
                 }`} />
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-white text-sm">{t.name}</div>
-                  <div className="text-xs text-slate-500 flex gap-3">
+                  <div className="font-pixel text-xs text-mc-textPrimary">{t.name}</div>
+                  <div className="text-xs text-mc-textMuted font-mono flex gap-3">
                     <span>{t.participants?.length ?? 0} participants</span>
                     <span>{t.rounds?.length ?? 0} rounds</span>
                     <span>{new Date(t.created_at).toLocaleDateString()}</span>
                   </div>
                 </div>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                  t.status === 'completed' ? 'bg-green-500/20 text-green-400' :
-                  t.status === 'in_progress' ? 'bg-cyan-500/20 text-cyan-400' :
-                  'bg-slate-500/20 text-slate-400'
+                <span className={`font-pixel text-xs px-2 py-0.5 mc-block-border ${
+                  t.status === 'completed' ? 'bg-mc-black text-mc-grass' :
+                  t.status === 'in_progress' ? 'bg-mc-black text-mc-gold' :
+                  'bg-mc-black text-mc-textMuted'
                 }`}>{t.status.replace('_', ' ').toUpperCase()}</span>
                 <button
                   onClick={e => { e.stopPropagation(); handleDelete(t.id); }}
-                  className="text-slate-600 hover:text-red-400 transition-colors p-1"
+                  className="mc-btn mc-btn-red !py-1 !px-2"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -392,27 +401,29 @@ export default function TournamentPage() {
   };
 
   return (
-    <div className="max-w-[1600px] mx-auto px-4 py-6">
+    <div className="max-w-[1600px] mx-auto px-4 py-6 font-mono">
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <button
           onClick={() => { setActiveTournament(null); setViewingMatch(null); }}
-          className="text-slate-500 hover:text-white transition-colors"
+          className="text-mc-textMuted hover:text-mc-textPrimary transition-colors"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <Trophy className="w-6 h-6 text-yellow-400" />
-        <h1 className="text-2xl font-bold gradient-text flex-1" style={{ fontFamily: 'var(--font-orbitron)' }}>
+        <div className="bg-mc-black mc-block-border p-1.5">
+          <Trophy className="w-5 h-5 text-mc-gold" />
+        </div>
+        <h1 className="font-pixel text-lg text-mc-gold mc-gold-shadow flex-1">
           {t.name}
         </h1>
-        <span className={`text-xs px-2 py-1 rounded-full ${
-          t.status === 'completed' ? 'bg-green-500/20 text-green-400' :
-          t.status === 'in_progress' ? 'bg-cyan-500/20 text-cyan-400' :
-          'bg-slate-500/20 text-slate-400'
+        <span className={`font-pixel text-xs px-2 py-1 mc-block-border ${
+          t.status === 'completed' ? 'bg-mc-black text-mc-grass' :
+          t.status === 'in_progress' ? 'bg-mc-black text-mc-gold' :
+          'bg-mc-black text-mc-textMuted'
         }`}>{t.status.replace('_', ' ').toUpperCase()}</span>
         <button
           onClick={() => refreshTournament(t.id)}
-          className="p-2 rounded-lg hover:bg-white/5 text-slate-400 hover:text-white transition-colors"
+          className="mc-block-border bg-mc-stone p-2 text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -420,72 +431,72 @@ export default function TournamentPage() {
 
       {/* Bracket Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div className="card !p-3 text-center">
-          <div className="text-xs text-slate-500 mb-1">Pending</div>
-          <div className="text-2xl font-bold text-slate-300">{bracketCounts.pending}</div>
+        <div className="bg-mc-cobble mc-block-border p-3 text-center">
+          <div className="font-pixel text-xs text-mc-textMuted mb-1">Pending</div>
+          <div className="text-2xl font-pixel text-mc-textPrimary">{bracketCounts.pending}</div>
         </div>
-        <div className="card !p-3 text-center border-yellow-500/20">
-          <div className="text-xs text-yellow-400 mb-1 flex items-center justify-center gap-1">
+        <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-gold">
+          <div className="font-pixel text-xs text-mc-gold mb-1 flex items-center justify-center gap-1">
             <Crown className="w-3 h-3" /> Winners
           </div>
-          <div className="text-2xl font-bold text-yellow-400">{bracketCounts.winners}</div>
+          <div className="text-2xl font-pixel text-mc-gold">{bracketCounts.winners}</div>
         </div>
-        <div className="card !p-3 text-center border-orange-500/20">
-          <div className="text-xs text-orange-400 mb-1">Losers Bracket</div>
-          <div className="text-2xl font-bold text-orange-400">{bracketCounts.losers}</div>
+        <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-dirt">
+          <div className="font-pixel text-xs text-mc-dirt mb-1">Losers Bracket</div>
+          <div className="text-2xl font-pixel text-mc-dirt">{bracketCounts.losers}</div>
         </div>
-        <div className="card !p-3 text-center border-red-500/20">
-          <div className="text-xs text-red-400 mb-1 flex items-center justify-center gap-1">
+        <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-redstone">
+          <div className="font-pixel text-xs text-mc-redstone mb-1 flex items-center justify-center gap-1">
             <Skull className="w-3 h-3" /> Eliminated
           </div>
-          <div className="text-2xl font-bold text-red-400">{bracketCounts.eliminated}</div>
+          <div className="text-2xl font-pixel text-mc-redstone">{bracketCounts.eliminated}</div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* ─── Left Column: Participants ─── */}
         <div className="lg:col-span-1">
-          <div className="card !p-0">
-            <div className="px-4 py-3 border-b border-[var(--border-color)] flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Users className="w-4 h-4 text-purple-400" />
+          <div className="bg-mc-cobble mc-block-border overflow-hidden">
+            <div className="px-4 py-3 bg-mc-black border-b-2 border-mc-grass flex items-center justify-between">
+              <h2 className="font-pixel text-xs text-mc-grass flex items-center gap-2">
+                <Users className="w-4 h-4 text-mc-grass" />
                 Participants ({t.participants.length})
               </h2>
               <button
                 onClick={addAllActive}
-                className="text-xs px-2 py-1 rounded bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 transition-colors flex items-center gap-1"
+                className="mc-btn !py-1 !px-2 !text-xs flex items-center gap-1"
               >
                 <UserPlus className="w-3 h-3" /> Add All Active
               </button>
             </div>
             <div className="max-h-[500px] overflow-y-auto">
               {t.participants.length === 0 ? (
-                <div className="px-4 py-8 text-center text-slate-600 text-sm">
+                <div className="px-4 py-8 text-center text-mc-textMuted text-sm font-mono">
                   No participants. Click &quot;Add All Active&quot; to import active bots.
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--border-color)]">
-                  {t.participants.map(p => (
-                    <div key={p.submission_id} className="px-3 py-2 flex items-center gap-2 hover:bg-white/5">
-                      <span className={`w-2 h-2 rounded-full ${
-                        p.bracket === 'winners' ? 'bg-yellow-400' :
-                        p.bracket === 'losers' ? 'bg-orange-400' :
-                        p.bracket === 'eliminated' ? 'bg-red-500' :
-                        'bg-slate-500'
+                <div>
+                  {t.participants.map((p, i) => (
+                    <div key={p.submission_id} className={`px-3 py-2 flex items-center gap-2 hover:bg-mc-grass hover:bg-opacity-10 transition-colors ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
+                      <span className={`w-2 h-2 ${
+                        p.bracket === 'winners' ? 'bg-mc-gold' :
+                        p.bracket === 'losers' ? 'bg-mc-dirt' :
+                        p.bracket === 'eliminated' ? 'bg-mc-redstone' :
+                        'bg-mc-textMuted'
                       }`} />
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-mono text-slate-300 truncate">{p.bot_name}</div>
-                        <div className="text-[10px] text-slate-600">{p.username}</div>
+                        <div className="text-xs font-mono text-mc-textPrimary truncate">{p.bot_name}</div>
+                        <div className="text-xs text-mc-textMuted">{p.username}</div>
                       </div>
-                      <span className={`text-[9px] px-1 py-0.5 rounded ${
-                        p.bracket === 'winners' ? 'bg-yellow-500/10 text-yellow-400' :
-                        p.bracket === 'losers' ? 'bg-orange-500/10 text-orange-400' :
-                        p.bracket === 'eliminated' ? 'bg-red-500/10 text-red-400' :
-                        'bg-slate-500/10 text-slate-500'
+                      <span className={`font-pixel text-xs px-1 py-0.5 mc-block-border ${
+                        p.bracket === 'winners' ? 'bg-mc-black text-mc-gold' :
+                        p.bracket === 'losers' ? 'bg-mc-black text-mc-dirt' :
+                        p.bracket === 'eliminated' ? 'bg-mc-black text-mc-redstone' :
+                        'bg-mc-black text-mc-textMuted'
                       }`}>{p.bracket}</span>
                       {t.status === 'setup' && (
                         <button onClick={() => removeParticipant(p.submission_id)}
-                          className="text-slate-700 hover:text-red-400 transition-colors">
+                          className="text-mc-cobbleLight hover:text-mc-redstone transition-colors">
                           <Trash2 className="w-3 h-3" />
                         </button>
                       )}
@@ -503,7 +514,7 @@ export default function TournamentPage() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowGenRound(!showGenRound)}
-              className="btn-primary !py-2 !px-4 text-sm flex items-center gap-2"
+              className="mc-btn mc-btn-gold flex items-center gap-2"
             >
               <Shuffle className="w-4 h-4" />
               Generate Round
@@ -512,21 +523,21 @@ export default function TournamentPage() {
 
           {/* Generate Round Form */}
           {showGenRound && (
-            <div className="card">
-              <h3 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
-                <Settings className="w-4 h-4 text-cyan-400" /> Round Configuration
+            <div className="bg-mc-cobble mc-block-border p-6">
+              <h3 className="font-pixel text-sm text-mc-grass mb-3 flex items-center gap-2">
+                <Settings className="w-4 h-4 text-mc-grass" /> Round Configuration
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">
                 <div>
-                  <label className="block text-[10px] text-slate-500 mb-1">Round #</label>
+                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Round #</label>
                   <input type="number" min={1} value={genRoundNum}
                     onChange={e => setGenRoundNum(Number(e.target.value))}
-                    className="input-field !py-1.5 !px-2 text-sm w-full" />
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-500 mb-1">Bracket</label>
+                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Bracket</label>
                   <select value={genBracket} onChange={e => setGenBracket(e.target.value)}
-                    className="input-field !py-1.5 !px-2 text-sm w-full bg-[var(--bg-secondary)]">
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow">
                     <option value="initial">Initial (All)</option>
                     <option value="winners">Winners</option>
                     <option value="losers">Losers</option>
@@ -534,39 +545,39 @@ export default function TournamentPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-500 mb-1">Players/Match</label>
+                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Players/Match</label>
                   <input type="number" min={2} max={20} value={genPPM}
                     onChange={e => setGenPPM(Number(e.target.value))}
-                    className="input-field !py-1.5 !px-2 text-sm w-full" />
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-500 mb-1">Advance to Winners</label>
+                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Advance to Winners</label>
                   <input type="number" min={0} max={20} value={genWinners}
                     onChange={e => setGenWinners(Number(e.target.value))}
-                    className="input-field !py-1.5 !px-2 text-sm w-full" />
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-500 mb-1">Advance to Losers</label>
+                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Advance to Losers</label>
                   <input type="number" min={0} max={20} value={genLosers}
                     onChange={e => setGenLosers(Number(e.target.value))}
-                    className="input-field !py-1.5 !px-2 text-sm w-full" />
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-500 mb-1">Round Name (opt)</label>
+                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Round Name (opt)</label>
                   <input value={genName} onChange={e => setGenName(e.target.value)}
-                    className="input-field !py-1.5 !px-2 text-sm w-full"
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow"
                     placeholder="e.g. Round 1 - Heats" />
                 </div>
               </div>
               <div className="flex gap-2">
                 <button onClick={generateRound}
-                  className="btn-primary !py-1.5 !px-4 text-sm flex items-center gap-2">
+                  className="mc-btn mc-btn-gold flex items-center gap-2">
                   <Shuffle className="w-4 h-4" /> Generate
                 </button>
                 <button onClick={() => setShowGenRound(false)}
-                  className="btn-secondary !py-1.5 !px-4 text-sm">Cancel</button>
+                  className="mc-btn mc-btn-red">Cancel</button>
               </div>
-              <p className="text-[10px] text-slate-600 mt-2">
+              <p className="font-mono text-xs text-mc-textMuted mt-2">
                 This will shuffle qualifying participants into matches of {genPPM}.
                 Top {genWinners} per match → Winners. Next {genLosers} → Losers. Rest → Eliminated.
               </p>
@@ -575,7 +586,7 @@ export default function TournamentPage() {
 
           {/* Rounds */}
           {t.rounds.length === 0 ? (
-            <div className="card text-center py-8 text-slate-600 text-sm">
+            <div className="bg-mc-cobble mc-block-border text-center py-8 text-mc-textMuted text-sm font-mono">
               No rounds yet. Generate a round to start the tournament.
             </div>
           ) : (
@@ -597,13 +608,13 @@ export default function TournamentPage() {
       {/* Match Viewer Modal */}
       {viewingMatch && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-[#0a0a1e] rounded-xl border border-[var(--border-color)] overflow-hidden w-full max-w-[1200px] max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-color)]">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Swords className="w-4 h-4 text-purple-400" /> Match Replay
+          <div className="bg-mc-black mc-block-border overflow-hidden w-full max-w-[1200px] max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 bg-mc-black border-b-2 border-mc-grass">
+              <h3 className="font-pixel text-xs text-mc-grass flex items-center gap-2">
+                <Swords className="w-4 h-4 text-mc-gold" /> Match Replay
               </h3>
               <button onClick={() => setViewingMatch(null)}
-                className="text-slate-500 hover:text-white transition-colors text-sm">
+                className="mc-btn mc-btn-red !py-1 !px-3 !text-xs">
                 Close (Esc)
               </button>
             </div>
@@ -636,43 +647,43 @@ function RoundCard({
   const [expanded, setExpanded] = useState(true);
 
   const statusIcon = round.status === 'completed'
-    ? <CheckCircle className="w-4 h-4 text-green-400" />
+    ? <CheckCircle className="w-4 h-4 text-mc-grass" />
     : round.status === 'in_progress'
-    ? <Clock className="w-4 h-4 text-cyan-400" />
-    : <Circle className="w-4 h-4 text-slate-600" />;
+    ? <Clock className="w-4 h-4 text-mc-gold" />
+    : <Circle className="w-4 h-4 text-mc-cobbleLight" />;
 
-  const bracketColor = round.bracket === 'winners' ? 'text-yellow-400 border-yellow-500/20' :
-    round.bracket === 'losers' ? 'text-orange-400 border-orange-500/20' :
-    round.bracket === 'final' ? 'text-purple-400 border-purple-500/20' :
-    'text-slate-400 border-slate-500/20';
+  const bracketColor = round.bracket === 'winners' ? 'text-mc-gold' :
+    round.bracket === 'losers' ? 'text-mc-dirt' :
+    round.bracket === 'final' ? 'text-mc-redstone' :
+    'text-mc-textMuted';
 
   return (
-    <div className={`card !p-0 overflow-hidden border-l-2 ${
-      round.bracket === 'winners' ? 'border-l-yellow-500/50' :
-      round.bracket === 'losers' ? 'border-l-orange-500/50' :
-      round.bracket === 'final' ? 'border-l-purple-500/50' :
-      'border-l-slate-500/30'
+    <div className={`bg-mc-cobble mc-block-border overflow-hidden border-l-4 ${
+      round.bracket === 'winners' ? 'border-l-mc-gold' :
+      round.bracket === 'losers' ? 'border-l-mc-dirt' :
+      round.bracket === 'final' ? 'border-l-mc-redstone' :
+      'border-l-mc-cobbleLight'
     }`}>
       <button
         onClick={() => setExpanded(!expanded)}
-        className="w-full px-4 py-3 flex items-center gap-3 hover:bg-white/5 transition-colors"
+        className="w-full px-4 py-3 flex items-center gap-3 hover:bg-mc-stone transition-colors"
       >
         {statusIcon}
         <div className="flex-1 text-left">
-          <div className="text-sm font-semibold text-white">{round.name}</div>
-          <div className="text-[10px] text-slate-500">
+          <div className="font-pixel text-xs text-mc-textPrimary">{round.name}</div>
+          <div className="text-xs text-mc-textMuted font-mono">
             {round.matches.length} match{round.matches.length !== 1 ? 'es' : ''}
             {' · '}Advance: {round.advance_winners_count}W / {round.advance_losers_count}L
           </div>
         </div>
-        <span className={`text-[10px] px-2 py-0.5 rounded-full border ${bracketColor}`}>
+        <span className={`font-pixel text-xs px-2 py-0.5 mc-block-border bg-mc-black ${bracketColor}`}>
           {round.bracket.toUpperCase()}
         </span>
-        {expanded ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+        {expanded ? <ChevronUp className="w-4 h-4 text-mc-textMuted" /> : <ChevronDown className="w-4 h-4 text-mc-textMuted" />}
       </button>
 
       {expanded && (
-        <div className="border-t border-[var(--border-color)] divide-y divide-[var(--border-color)]">
+        <div className="border-t-2 border-mc-border">
           {round.matches.map((match, mi) => (
             <MatchCard
               key={match.match_id}
@@ -710,14 +721,14 @@ function MatchCard({
   const isRunning = runningMatch === match.match_id;
 
   return (
-    <div className="px-4 py-3">
+    <div className="px-4 py-3 border-b border-mc-border last:border-b-0">
       <div className="flex items-center gap-3 mb-2">
-        <span className="text-xs font-mono text-slate-600">Match {matchIndex + 1}</span>
-        <span className="text-[10px] text-slate-700">
+        <span className="font-pixel text-xs text-mc-cobbleLight">Match {matchIndex + 1}</span>
+        <span className="text-xs text-mc-textMuted font-mono">
           [{match.participants.length} bots]
         </span>
-        <span className={`text-[10px] px-1.5 py-0.5 rounded ${
-          match.status === 'completed' ? 'bg-green-500/10 text-green-400' : 'bg-slate-500/10 text-slate-500'
+        <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${
+          match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
         }`}>
           {match.status}
         </span>
@@ -726,10 +737,10 @@ function MatchCard({
           <button
             onClick={onRun}
             disabled={isRunning}
-            className="btn-primary !py-1 !px-3 text-xs flex items-center gap-1.5 disabled:opacity-50"
+            className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1.5 disabled:opacity-50"
           >
             {isRunning
-              ? <Loader2 className="w-3 h-3 animate-spin" />
+              ? <RefreshCw className="w-3 h-3 animate-spin" />
               : <Play className="w-3 h-3" />
             }
             {isRunning ? 'Running...' : 'Run Match'}
@@ -738,7 +749,7 @@ function MatchCard({
         {match.status === 'completed' && (
           <button
             onClick={() => setShowDetails(!showDetails)}
-            className="text-xs flex items-center gap-1 text-slate-500 hover:text-white transition-colors"
+            className="font-pixel text-xs flex items-center gap-1 text-mc-textMuted hover:text-mc-textPrimary transition-colors"
           >
             <Eye className="w-3 h-3" />
             {showDetails ? 'Hide' : 'Results'}
@@ -754,11 +765,11 @@ function MatchCard({
           const isLoser = match.advanced_losers?.includes(subId);
           const isElim = match.eliminated?.includes(subId);
           return (
-            <span key={subId} className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-              isWinner ? 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20' :
-              isLoser ? 'bg-orange-500/10 text-orange-300 border border-orange-500/20' :
-              isElim ? 'bg-red-500/10 text-red-400 line-through border border-red-500/20' :
-              'bg-white/5 text-slate-400 border border-white/10'
+            <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border ${
+              isWinner ? 'bg-mc-black text-mc-gold' :
+              isLoser ? 'bg-mc-black text-mc-dirt' :
+              isElim ? 'bg-mc-black text-mc-redstone line-through' :
+              'bg-mc-black text-mc-textMuted'
             }`}>
               {name}
             </span>
@@ -768,10 +779,10 @@ function MatchCard({
 
       {/* Results Detail */}
       {showDetails && match.results && (
-        <div className="mt-2 rounded-lg overflow-hidden border border-[var(--border-color)]">
+        <div className="mt-2 bg-mc-stone mc-block-border overflow-hidden">
           <table className="w-full text-xs">
             <thead>
-              <tr className="text-[10px] text-slate-500 bg-white/5">
+              <tr className="bg-mc-black font-pixel text-xs text-mc-gold border-b-2 border-mc-grass">
                 <th className="text-left px-2 py-1">#</th>
                 <th className="text-left px-2 py-1">Bot</th>
                 <th className="text-right px-2 py-1">Kills</th>
@@ -787,24 +798,24 @@ function MatchCard({
                   const isW = match.advanced_winners?.includes(r.submission_id);
                   const isL = match.advanced_losers?.includes(r.submission_id);
                   return (
-                    <tr key={r.submission_id} className="border-t border-[var(--border-color)]">
+                    <tr key={r.submission_id} className={`font-mono ${i % 2 === 0 ? 'bg-mc-stone' : 'bg-mc-cobble'}`}>
                       <td className="px-2 py-1">
-                        <span className={`font-bold ${
-                          i === 0 ? 'text-yellow-400' : i === 1 ? 'text-slate-300' : i === 2 ? 'text-orange-400' : 'text-slate-600'
+                        <span className={`font-pixel ${
+                          i === 0 ? 'text-mc-gold' : i === 1 ? 'text-mc-textMuted' : i === 2 ? 'text-mc-dirt' : 'text-mc-cobbleLight'
                         }`}>{r.placement}</span>
                       </td>
-                      <td className="px-2 py-1 font-mono text-slate-300">
-                        <span className="inline-block w-2 h-2 rounded-sm mr-1"
+                      <td className="px-2 py-1 font-mono text-mc-textPrimary">
+                        <span className="inline-block w-2 h-2 mr-1"
                           style={{ backgroundColor: `rgb(${r.color?.join(',') || '200,200,200'})` }} />
                         {r.username}/{r.bot_name}
                       </td>
-                      <td className="text-right px-2 py-1 text-red-400">{r.kills}</td>
-                      <td className="text-right px-2 py-1 text-orange-400">{r.damage_dealt}</td>
-                      <td className="text-right px-2 py-1 text-cyan-400">{r.survived_turns}</td>
+                      <td className="text-right px-2 py-1 text-mc-redstone">{r.kills}</td>
+                      <td className="text-right px-2 py-1 text-mc-goldDark">{r.damage_dealt}</td>
+                      <td className="text-right px-2 py-1 text-mc-sky">{r.survived_turns}</td>
                       <td className="text-center px-2 py-1">
-                        {isW && <span className="text-yellow-400 text-[9px]">WINNER</span>}
-                        {isL && <span className="text-orange-300 text-[9px]">LOSER</span>}
-                        {!isW && !isL && <span className="text-red-400 text-[9px]">ELIM</span>}
+                        {isW && <span className="text-mc-gold font-pixel text-xs">WINNER</span>}
+                        {isL && <span className="text-mc-dirt font-pixel text-xs">LOSER</span>}
+                        {!isW && !isL && <span className="text-mc-redstone font-pixel text-xs">ELIM</span>}
                       </td>
                     </tr>
                   );
@@ -812,7 +823,7 @@ function MatchCard({
             </tbody>
           </table>
           {match.total_turns && (
-            <div className="px-2 py-1 text-[10px] text-slate-600 bg-white/5">
+            <div className="px-2 py-1 font-mono text-xs text-mc-textMuted bg-mc-black border-t-2 border-mc-grass">
               Completed in {match.total_turns} turns
             </div>
           )}
