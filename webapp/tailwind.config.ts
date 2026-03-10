@@ -14,21 +14,25 @@ const config: Config = {
     },
     extend: {
       colors: {
-        mc: {
-          black: '#1a1a1a',
-          stone: '#3b3b3b',
-          cobble: '#4a4a4a',
-          cobbleLight: '#7a7a7a',
-          grass: '#5b9e2e',
-          grassLight: '#7dc142',
-          dirt: '#8B4513',
+        sw: {
+          base: '#07071a',
+          navy: '#0d1b2a',
+          panel: '#111133',
+          deep: '#0a0e27',
+          muted: '#5566aa',
+          cyan: '#00e5ff',
+          cyanDark: '#008899',
+          purple: '#cc44ff',
+          purpleDark: '#7722aa',
+          pink: '#ff66b2',
+          green: '#00ff88',
           gold: '#FFD700',
           goldDark: '#b8860b',
-          redstone: '#c0392b',
-          sky: '#87CEEB',
-          textPrimary: '#f5f5f5',
-          textMuted: '#aaaaaa',
-          border: '#555555',
+          red: '#ff3355',
+          dirt: '#8B4513',
+          textPrimary: '#e0e8ff',
+          textMuted: '#6677aa',
+          border: '#1a2a4a',
         },
       },
       fontFamily: {
@@ -36,10 +40,12 @@ const config: Config = {
         mono: ['"VT323"', '"Courier New"', 'monospace'],
       },
       boxShadow: {
-        'mc-raised': '3px 3px 0 #1a1a1a, inset 1px 1px 0 #888, inset -1px -1px 0 #333',
-        'mc-inset': 'inset 2px 2px 0 #333, inset -2px -2px 0 #888',
-        'mc-glow': '0 0 0 2px #FFD700, 0 0 10px #FFD70066',
-        'mc-red': '0 0 0 2px #c0392b, 0 0 10px #c0392b66',
+        'sw-raised': '0 0 12px rgba(0,229,255,0.15), 0 2px 8px rgba(0,0,0,0.5)',
+        'sw-inset': 'inset 0 0 12px rgba(0,229,255,0.08)',
+        'sw-glow': '0 0 0 1px #00e5ff, 0 0 12px #00e5ff44',
+        'sw-glow-purple': '0 0 0 1px #cc44ff, 0 0 12px #cc44ff44',
+        'sw-glow-gold': '0 0 0 1px #FFD700, 0 0 12px #FFD70044',
+        'sw-red': '0 0 0 1px #ff3355, 0 0 12px #ff335544',
       },
       animation: {
         'pulse-glow': 'pulseGlow 2s ease-in-out infinite',
@@ -49,8 +55,8 @@ const config: Config = {
       },
       keyframes: {
         pulseGlow: {
-          '0%, 100%': { boxShadow: '0 0 20px rgba(91, 158, 46, 0.3)' },
-          '50%': { boxShadow: '0 0 40px rgba(91, 158, 46, 0.6)' },
+          '0%, 100%': { boxShadow: '0 0 20px rgba(0,229,255,0.2)' },
+          '50%': { boxShadow: '0 0 40px rgba(0,229,255,0.5)' },
         },
         float: {
           '0%, 100%': { transform: 'translateY(0px)' },

@@ -16,16 +16,144 @@ html {
 }
 
 body {
-  background-color: #2d2d2d;
-  background-image:
-    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
-  background-size: 32px 32px;
-  color: #f5f5f5;
+  background-color: #07071a;
+  color: #e0e8ff;
   font-family: 'VT323', 'Courier New', monospace;
   image-rendering: pixelated;
   min-height: 100vh;
   overflow-x: hidden;
+  position: relative;
+}
+
+/* ===== Synthwave Perspective Grid Background ===== */
+#sw-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: #07071a;
+}
+
+/* Floor grid – cyan */
+#sw-bg::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 300%;
+  height: 60%;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 59px,
+      #00e5ff55 59px,
+      #00e5ff55 60px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 59px,
+      #00e5ff55 59px,
+      #00e5ff55 60px
+    );
+  transform-origin: bottom center;
+  transform: translateX(-50%) perspective(400px) rotateX(40deg);
+  -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.3) 60%, rgba(0,0,0,0) 100%);
+  mask-image: linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.7) 30%, rgba(0,0,0,0.3) 60%, rgba(0,0,0,0) 100%);
+}
+
+/* Ceiling grid – purple */
+#sw-bg::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 300%;
+  height: 55%;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 59px,
+      #cc44ff33 59px,
+      #cc44ff33 60px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0px,
+      transparent 59px,
+      #cc44ff33 59px,
+      #cc44ff33 60px
+    );
+  transform-origin: top center;
+  transform: translateX(-50%) perspective(400px) rotateX(-40deg);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.6) 30%, rgba(0,0,0,0.2) 60%, rgba(0,0,0,0) 100%);
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.6) 30%, rgba(0,0,0,0.2) 60%, rgba(0,0,0,0) 100%);
+}
+
+/* Horizon glow line – purple/pink */
+#sw-horizon {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    #cc44ff44 20%,
+    #cc44ffcc 50%,
+    #cc44ff44 80%,
+    transparent 100%
+  );
+  box-shadow: 0 0 40px 10px #cc44ff33, 0 0 80px 20px #cc44ff11;
+  opacity: 0.8;
+}
+
+/* Star dots */
+#sw-stars {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 10% 15%, #ffffff88 0%, transparent 100%),
+    radial-gradient(1px 1px at 25% 40%, #ffffff66 0%, transparent 100%),
+    radial-gradient(1px 1px at 40% 10%, #ffffffaa 0%, transparent 100%),
+    radial-gradient(1px 1px at 55% 30%, #ffffff55 0%, transparent 100%),
+    radial-gradient(1px 1px at 70% 20%, #ffffff88 0%, transparent 100%),
+    radial-gradient(1px 1px at 85% 45%, #ffffff66 0%, transparent 100%),
+    radial-gradient(1px 1px at 15% 55%, #ffffff44 0%, transparent 100%),
+    radial-gradient(1px 1px at 30% 70%, #ffffff55 0%, transparent 100%),
+    radial-gradient(1px 1px at 60% 60%, #ffffff88 0%, transparent 100%),
+    radial-gradient(1px 1px at 75% 75%, #ffffff44 0%, transparent 100%),
+    radial-gradient(1px 1px at 90% 35%, #ffffff66 0%, transparent 100%),
+    radial-gradient(1px 1px at 5%  80%, #ffffffaa 0%, transparent 100%),
+    radial-gradient(1px 1px at 45% 85%, #ffffff55 0%, transparent 100%),
+    radial-gradient(1px 1px at 20% 25%, #ffffff33 0%, transparent 100%),
+    radial-gradient(1px 1px at 65% 50%, #ffffff77 0%, transparent 100%),
+    radial-gradient(2px 2px at 50% 48%, #00e5ff22 0%, transparent 100%),
+    radial-gradient(2px 2px at 33% 52%, #cc44ff22 0%, transparent 100%);
+  background-size: 100% 100%;
+}
+
+/* Scanlines overlay */
+.sw-scanlines::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    rgba(0,0,0,0.08) 3px,
+    rgba(0,0,0,0.08) 4px
+  );
 }
 
 /* ===== Scrollbar ===== */
@@ -35,60 +163,99 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #1a1a1a;
+  background: #07071a;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #4a4a4a;
-  border: 1px solid #555555;
+  background: #1a2a4a;
+  border: 1px solid #00e5ff33;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #5b9e2e;
+  background: #00e5ff55;
 }
 
-/* ===== Minecraft Utility Classes ===== */
-.mc-block-border {
-  border: 3px solid;
-  border-color: #888 #333 #333 #888;
+/* ===== Synthwave Utility Classes ===== */
+.sw-card {
+  background: #111133;
+  border: 1px solid #1a2a4a;
+  box-shadow: 0 0 12px rgba(0,229,255,0.06);
 }
-.mc-block-border-inset {
-  border: 3px solid;
-  border-color: #333 #888 #888 #333;
+.sw-card:hover {
+  border-color: #00e5ff44;
+  box-shadow: 0 0 16px rgba(0,229,255,0.12);
 }
-.mc-btn {
+
+.sw-input {
+  background: #0a0e27;
+  border: 1px solid #1a2a4a;
+  color: #e0e8ff;
+  font-family: 'VT323', 'Courier New', monospace;
+}
+.sw-input:focus {
+  outline: none;
+  border-color: #00e5ff;
+  box-shadow: 0 0 0 1px #00e5ff, 0 0 12px #00e5ff44;
+}
+
+.sw-btn {
   font-family: 'Press Start 2P', monospace;
   font-size: 0.65rem;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   padding: 10px 20px;
   cursor: pointer;
-  border-top: 3px solid #8ccc50;
-  border-left: 3px solid #8ccc50;
-  border-right: 3px solid #2a6a1a;
-  border-bottom: 3px solid #2a6a1a;
-  background: linear-gradient(to bottom, #6aaa3a, #4a8a2a);
-  color: #f5f5f5;
+  border: 1px solid #00e5ff;
+  background: linear-gradient(to bottom, #0d1b2a, #07071a);
+  color: #00e5ff;
+  transition: all 0.15s ease;
 }
-.mc-btn:hover  { filter: brightness(1.15); transform: translateY(-1px); }
-.mc-btn:active { border-color: #2a6a1a #8ccc50 #8ccc50 #2a6a1a; transform: translateY(1px); }
-.mc-btn-gold {
-  border-top-color: #ffe566; border-left-color: #ffe566;
-  border-right-color: #8a6200; border-bottom-color: #8a6200;
-  background: linear-gradient(to bottom, #FFD700, #b8860b);
-  color: #1a1a1a;
+.sw-btn:hover {
+  background: linear-gradient(to bottom, #112240, #0d1b2a);
+  box-shadow: 0 0 12px #00e5ff44;
+  transform: translateY(-1px);
 }
-.mc-btn-red {
-  border-top-color: #e87070; border-left-color: #e87070;
-  border-right-color: #6a1010; border-bottom-color: #6a1010;
-  background: linear-gradient(to bottom, #c0392b, #7b241c);
-  color: #f5f5f5;
+.sw-btn:active {
+  transform: translateY(1px);
 }
-.mc-title-shadow { text-shadow: 3px 3px 0 #1a5c00, 6px 6px 0 #000; }
-.mc-gold-shadow  { text-shadow: 3px 3px 0 #8a6200, 6px 6px 0 #000; }
-.mc-red-shadow   { text-shadow: 3px 3px 0 #6a0000, 5px 5px 0 #000; }
 
-@keyframes mcLoad {
+.sw-btn-gold {
+  border-color: #FFD700;
+  background: linear-gradient(to bottom, #332800, #1a1500);
+  color: #FFD700;
+}
+.sw-btn-gold:hover {
+  background: linear-gradient(to bottom, #443600, #332800);
+  box-shadow: 0 0 12px #FFD70044;
+}
+
+.sw-btn-purple {
+  border-color: #cc44ff;
+  background: linear-gradient(to bottom, #220044, #110022);
+  color: #cc44ff;
+}
+.sw-btn-purple:hover {
+  background: linear-gradient(to bottom, #330055, #220044);
+  box-shadow: 0 0 12px #cc44ff44;
+}
+
+.sw-btn-red {
+  border-color: #ff3355;
+  background: linear-gradient(to bottom, #330011, #1a0008);
+  color: #ff3355;
+}
+.sw-btn-red:hover {
+  background: linear-gradient(to bottom, #440015, #330011);
+  box-shadow: 0 0 12px #ff335544;
+}
+
+.sw-title-cyan   { text-shadow: 0 0 10px #00e5ff88, 0 0 30px #00e5ff44; }
+.sw-title-purple  { text-shadow: 0 0 10px #cc44ff88, 0 0 30px #cc44ff44; }
+.sw-title-green   { text-shadow: 0 0 10px #00ff8888, 0 0 30px #00ff8844; }
+.sw-title-gold    { text-shadow: 0 0 10px #FFD70088, 0 0 30px #FFD70044; }
+.sw-title-red     { text-shadow: 0 0 10px #ff335588, 0 0 30px #ff335544; }
+
+@keyframes swLoad {
   0%   { width: 0% }
   100% { width: 100% }
 }

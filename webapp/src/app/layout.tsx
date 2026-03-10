@@ -19,27 +19,32 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="font-mono antialiased">
-        <AuthProvider>
-          <Navbar />
-          <main className="relative z-10">{children}</main>
-        </AuthProvider>
+        <div id="sw-bg" aria-hidden="true">
+          <div id="sw-horizon" />
+        </div>
+        <div id="sw-stars" aria-hidden="true" />
+        <div id="sw-content" className="sw-scanlines relative z-10">
+          <AuthProvider>
+            <Navbar />
+            <main>{children}</main>
+          </AuthProvider>
+        </div>
         <Toaster
           position="top-right"
           toastOptions={{
             style: {
-              background: '#2d2d2d',
-              color: '#f5f5f5',
+              background: '#111133',
+              color: '#e0e8ff',
               fontFamily: '"Press Start 2P", monospace',
               fontSize: '0.6rem',
-              border: '3px solid',
-              borderColor: '#888 #333 #333 #888',
+              border: '1px solid #1a2a4a',
               borderRadius: '0',
-              boxShadow: '0 0 0 2px #FFD700, 0 0 10px #FFD70044',
+              boxShadow: '0 0 12px rgba(0,229,255,0.15)',
               padding: '12px 16px',
               maxWidth: '320px',
             },
-            success: { iconTheme: { primary: '#5b9e2e', secondary: '#f5f5f5' } },
-            error: { iconTheme: { primary: '#c0392b', secondary: '#f5f5f5' } },
+            success: { iconTheme: { primary: '#00ff88', secondary: '#07071a' } },
+            error: { iconTheme: { primary: '#ff3355', secondary: '#07071a' } },
           }}
         />
       </body>

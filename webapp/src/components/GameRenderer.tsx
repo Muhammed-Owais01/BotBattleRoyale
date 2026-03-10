@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useRef, useEffect, useState } from 'react';
 import {
@@ -7,7 +7,7 @@ import {
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X } from 'lucide-react';
 
-/* ───────── types ───────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€ types â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 interface BotFrame {
   id: string;
   x: number;
@@ -41,7 +41,7 @@ interface Props {
   results: any[];
 }
 
-/* ───────── constants ───────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€ constants â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const CELL = 32;
 const GRID_W = 59;
 const GRID_H = 39;
@@ -63,10 +63,10 @@ const BUFF_INFO: Record<string, { label: string; cls: string }> = {
   damage: { label: 'DMG', cls: 'bg-red-500/20 border-red-500/50 text-red-300' },
   shield: { label: 'SHD', cls: 'bg-purple-500/20 border-purple-500/50 text-purple-300' },
   magnet: { label: 'MAG', cls: 'bg-amber-500/20 border-amber-500/50 text-amber-300' },
-  xp_boost: { label: 'XP×2', cls: 'bg-cyan-400/20 border-cyan-400/50 text-cyan-200' },
+  xp_boost: { label: 'XPÃ—2', cls: 'bg-cyan-400/20 border-cyan-400/50 text-cyan-200' },
 };
 
-/* ───────── color helpers ───────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€ color helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function rgb(c: [number, number, number]) {
   return (c[0] << 16) | (c[1] << 8) | c[2];
 }
@@ -75,7 +75,7 @@ function rgbStr(c: [number, number, number]) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
-/* ───────── procedural pixel-art sprite ───────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€ procedural pixel-art sprite â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function hashCode(s: string) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
@@ -129,7 +129,7 @@ function drawPixelBot(g: Graphics, name: string, color: [number, number, number]
   }
 }
 
-/* ───────── particle system ───────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€ particle system â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 interface Particle {
   x: number; y: number; vx: number; vy: number;
   life: number; maxLife: number; color: number; size: number; gfx: Graphics;
@@ -157,7 +157,7 @@ function createParticles(
   return particles;
 }
 
-/* ───────── easing ───────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€ easing â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function easeInOutCubic(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -166,45 +166,45 @@ function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
 }
 
-/* ───────── format events for display ───────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€ format events for display â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function formatEvent(evt: any): { text: string; cls: string } {
   switch (evt.type) {
     case 'damage':
-      return { text: `⚔ ${evt.attacker} → ${evt.target} (${evt.amount} dmg)`, cls: 'text-red-400' };
+      return { text: `âš” ${evt.attacker} â†’ ${evt.target} (${evt.amount} dmg)`, cls: 'text-red-400' };
     case 'kill':
-      return { text: `💀 ${evt.killer} eliminated ${evt.victim}!`, cls: 'text-yellow-400 font-bold' };
+      return { text: `ðŸ’€ ${evt.killer} eliminated ${evt.victim}!`, cls: 'text-yellow-400 font-bold' };
     case 'item_collect':
-      return { text: `✦ ${evt.bot} got ${evt.itemType}`, cls: 'text-emerald-400' };
+      return { text: `âœ¦ ${evt.bot} got ${evt.itemType}`, cls: 'text-emerald-400' };
     case 'push':
-      return { text: `→ ${evt.pusher} pushed ${evt.target}`, cls: 'text-orange-400' };
+      return { text: `â†’ ${evt.pusher} pushed ${evt.target}`, cls: 'text-orange-400' };
     case 'pulse_damage':
-      return { text: `◉ Pulse hit ${evt.bot} (${evt.amount})`, cls: 'text-indigo-400' };
+      return { text: `â—‰ Pulse hit ${evt.bot} (${evt.amount})`, cls: 'text-indigo-400' };
     case 'zone_damage':
-      return { text: `⬡ Zone dmg ${evt.bot} (${evt.amount})`, cls: 'text-red-300' };
+      return { text: `â¬¡ Zone dmg ${evt.bot} (${evt.amount})`, cls: 'text-red-300' };
     case 'obstacle_break':
-      return { text: `✕ Rock destroyed`, cls: 'text-slate-400' };
+      return { text: `âœ• Rock destroyed`, cls: 'text-slate-400' };
     case 'xp_gain':
-      return { text: `⭐ ${evt.bot} +${evt.amount} XP (${evt.source})`, cls: 'text-yellow-300' };
+      return { text: `â­ ${evt.bot} +${evt.amount} XP (${evt.source})`, cls: 'text-yellow-300' };
     case 'level_up':
-      return { text: `🌟 ${evt.bot} reached Level ${evt.newLevel}! (${evt.bonus || 'Armor Up'})`, cls: 'text-amber-300 font-bold' };
+      return { text: `ðŸŒŸ ${evt.bot} reached Level ${evt.newLevel}! (${evt.bonus || 'Armor Up'})`, cls: 'text-amber-300 font-bold' };
     case 'treasure_collect':
-      return { text: `🎁 ${evt.bot} opened treasure! +${evt.xp}XP & ${evt.bonus}`, cls: 'text-yellow-400 font-bold' };
+      return { text: `ðŸŽ ${evt.bot} opened treasure! +${evt.xp}XP & ${evt.bonus}`, cls: 'text-yellow-400 font-bold' };
     case 'creeper_spawn':
-      return { text: `👾 Creeper spawned!`, cls: 'text-green-400' };
+      return { text: `ðŸ‘¾ Creeper spawned!`, cls: 'text-green-400' };
     case 'creeper_fuse':
-      return { text: `💣 Creeper #${evt.id} fuse: ${evt.turnsLeft}...`, cls: 'text-orange-300 font-bold animate-pulse' };
+      return { text: `ðŸ’£ Creeper #${evt.id} fuse: ${evt.turnsLeft}...`, cls: 'text-orange-300 font-bold animate-pulse' };
     case 'creeper_explode':
-      return { text: `💥 Creeper #${evt.id} EXPLODED! Hit: ${evt.hits?.join(', ') || 'none'}`, cls: 'text-red-500 font-bold' };
+      return { text: `ðŸ’¥ Creeper #${evt.id} EXPLODED! Hit: ${evt.hits?.join(', ') || 'none'}`, cls: 'text-red-500 font-bold' };
     case 'creeper_killed':
-      return { text: `🗡 ${evt.killer} killed Creeper #${evt.id}! +XP`, cls: 'text-emerald-400 font-bold' };
+      return { text: `ðŸ—¡ ${evt.killer} killed Creeper #${evt.id}! +XP`, cls: 'text-emerald-400 font-bold' };
     default:
       return { text: `${evt.type}`, cls: 'text-slate-500' };
   }
 }
 
-/* ═══════════════════════════════════════════════════════ */
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 /*  GAME RENDERER COMPONENT                               */
-/* ═══════════════════════════════════════════════════════ */
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 export default function GameRenderer({ frames, results }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
@@ -233,7 +233,7 @@ export default function GameRenderer({ frames, results }: Props) {
   const [speed, setSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  /* ── initialize PixiJS ── */
+  /* â”€â”€ initialize PixiJS â”€â”€ */
   useEffect(() => {
     if (!containerRef.current || frames.length === 0) return;
 
@@ -269,7 +269,7 @@ export default function GameRenderer({ frames, results }: Props) {
 
       const state = stateRef.current;
 
-      /* ── layers ── */
+      /* â”€â”€ layers â”€â”€ */
       const worldContainer = new Container();
       const bgLayer = new Container();
       const obstacleLayer = new Container();
@@ -283,7 +283,7 @@ export default function GameRenderer({ frames, results }: Props) {
       worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
       app.stage.addChild(worldContainer);
 
-      /* ── netherrack tiled background with soul_sand scatter ── */
+      /* â”€â”€ netherrack tiled background with soul_sand scatter â”€â”€ */
       const bgGfx = new Graphics();
 
       // Deterministic noise helper
@@ -340,7 +340,7 @@ export default function GameRenderer({ frames, results }: Props) {
         bgLayer.addChild(bgTileContainer);
       }
 
-      /* ── walls (border + inner — organic rounded look) ── */
+      /* â”€â”€ walls (border + inner â€” organic rounded look) â”€â”€ */
       const wallGfx = new Graphics();
       const wallSet = new Set<string>();
       const firstFrame = frames[0];
@@ -376,7 +376,7 @@ export default function GameRenderer({ frames, results }: Props) {
       }
       bgLayer.addChild(wallSpriteContainer);
 
-      /* ── ambient layer (floating dust motes — created once, animated in ticker) ── */
+      /* â”€â”€ ambient layer (floating dust motes â€” created once, animated in ticker) â”€â”€ */
       const ambientLayer = new Container();
       worldContainer.addChildAt(ambientLayer, 1); // just above bgLayer
       interface AmbientMote { gfx: Graphics; x: number; y: number; vx: number; vy: number; phase: number; }
@@ -398,7 +398,7 @@ export default function GameRenderer({ frames, results }: Props) {
         });
       }
 
-      /* ── helper: destroy all children of a container to free GPU memory ── */
+      /* â”€â”€ helper: destroy all children of a container to free GPU memory â”€â”€ */
       const destroyContainerChildren = (container: Container) => {
         for (let i = container.children.length - 1; i >= 0; i--) {
           container.children[i].destroy();
@@ -406,7 +406,7 @@ export default function GameRenderer({ frames, results }: Props) {
         container.removeChildren();
       };
 
-      /* ── render frame ── */
+      /* â”€â”€ render frame â”€â”€ */
       let globalTime = 0;
       const renderFrame = (frame: GameFrame, prevFrame: GameFrame | null, t: number, deltaMS: number) => {
 
@@ -415,7 +415,7 @@ export default function GameRenderer({ frames, results }: Props) {
         if (frameChanged) {
           state.lastStaticFrame = state.frameIndex;
 
-        /* ── danger zone overlay ── */
+        /* â”€â”€ danger zone overlay â”€â”€ */
         destroyContainerChildren(dangerLayer);
         if (frame.bounds) {
           const dg = new Graphics();
@@ -444,7 +444,7 @@ export default function GameRenderer({ frames, results }: Props) {
           dangerLayer.addChild(dg);
         }
 
-        /* ── obstacles (organic blob rendering) ── */
+        /* â”€â”€ obstacles (organic blob rendering) â”€â”€ */
         destroyContainerChildren(obstacleLayer);
         if (frame.obstacles) {
           const obsMap = frame.obstacles as Record<string, any>;
@@ -455,7 +455,7 @@ export default function GameRenderer({ frames, results }: Props) {
             return v - Math.floor(v);
           };
 
-          // ── Flood-fill to discover clusters of same type ──
+          // â”€â”€ Flood-fill to discover clusters of same type â”€â”€
           const visited = new Set<string>();
           const clusters: { type: string; cells: [number, number][]; obs: any }[] = [];
           for (const [key, obs] of Object.entries(obsMap)) {
@@ -485,7 +485,7 @@ export default function GameRenderer({ frames, results }: Props) {
             const half = CELL / 2;
 
             if (cluster.type === 'mud') {
-              // ── MUD: Texture sprites (soul_soil) ──
+              // â”€â”€ MUD: Texture sprites (soul_soil) â”€â”€
               if (mudTex) {
                 for (const [cx, cy] of cluster.cells) {
                   const sp = new Sprite(mudTex);
@@ -503,7 +503,7 @@ export default function GameRenderer({ frames, results }: Props) {
               }
 
             } else if (cluster.type === 'ice') {
-              // ── ICE: Texture sprites ──
+              // â”€â”€ ICE: Texture sprites â”€â”€
               if (iceTex) {
                 for (const [cx, cy] of cluster.cells) {
                   const sp = new Sprite(iceTex);
@@ -521,7 +521,7 @@ export default function GameRenderer({ frames, results }: Props) {
               }
 
             } else if (cluster.type === 'pit') {
-              // ── PIT: Lava texture ──
+              // â”€â”€ PIT: Lava texture â”€â”€
               if (lavaTex) {
                 for (const [cx, cy] of cluster.cells) {
                   const sp = new Sprite(lavaTex);
@@ -539,7 +539,7 @@ export default function GameRenderer({ frames, results }: Props) {
               }
 
             } else if (cluster.type === 'ramp') {
-              // ── RAMP: Polished blackstone texture with direction arrow overlay ──
+              // â”€â”€ RAMP: Polished blackstone texture with direction arrow overlay â”€â”€
               const rampTex = getTexture('polished_blackstone');
               if (rampTex) {
                 for (const [cx, cy] of cluster.cells) {
@@ -569,7 +569,7 @@ export default function GameRenderer({ frames, results }: Props) {
               obstacleLayer.addChild(arrowGfx);
 
             } else {
-              // ── ROCK: Texture sprites with crack overlay ──
+              // â”€â”€ ROCK: Texture sprites with crack overlay â”€â”€
               if (graniteTex) {
                 for (const [cx, cy] of cluster.cells) {
                   const sp = new Sprite(graniteTex);
@@ -618,7 +618,7 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
-        /* ── items (distinct icons per type) ── */
+        /* â”€â”€ items (distinct icons per type) â”€â”€ */
         destroyContainerChildren(itemLayer);
         if (frame.items) {
           for (const [key, item] of Object.entries(frame.items)) {
@@ -664,7 +664,7 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
-        /* ── creepers (Minecraft creeper-style) ── */
+        /* â”€â”€ creepers (Minecraft creeper-style) â”€â”€ */
         destroyContainerChildren(creeperLayer);
         if (frame.creepers) {
           for (const creeper of frame.creepers) {
@@ -674,7 +674,7 @@ export default function GameRenderer({ frames, results }: Props) {
             const g = new Graphics();
             const s = CELL * 0.4;
 
-            // Creeper body — color depends on state
+            // Creeper body â€” color depends on state
             // idle = grey/sleeping, aggro+no fuse = green, fuse active = red
             const bodyColor = creeper.fuse >= 0 ? 0xff4444
               : creeper.state === 'idle' ? 0x888888
@@ -682,7 +682,7 @@ export default function GameRenderer({ frames, results }: Props) {
             g.roundRect(cx - s, cy - s * 1.1, s * 2, s * 2.2, 2);
             g.fill(bodyColor);
 
-            // Face — dark eyes and frown (like Minecraft creeper)
+            // Face â€” dark eyes and frown (like Minecraft creeper)
             const eyeS = s * 0.3;
             // Left eye
             g.rect(cx - s * 0.55, cy - s * 0.5, eyeS, eyeS);
@@ -697,7 +697,7 @@ export default function GameRenderer({ frames, results }: Props) {
             g.rect(cx - eyeS, cy + s * 0.05 + eyeS * 0.6, eyeS * 2, eyeS * 0.4);
             g.fill(0x000000);
 
-            // Fuse indicator — flashing red glow when fuse is active
+            // Fuse indicator â€” flashing red glow when fuse is active
             if (creeper.fuse >= 0) {
               const pulseAlpha = 0.3 + Math.sin(Date.now() * 0.015) * 0.2;
               g.circle(cx, cy, CELL * 0.7);
@@ -717,7 +717,7 @@ export default function GameRenderer({ frames, results }: Props) {
               fuseText.y = cy - s * 1.3;
               creeperLayer.addChild(fuseText);
             } else if (creeper.state === 'idle') {
-              // Sleeping indicator — "Zzz" above idle creepers
+              // Sleeping indicator â€” "Zzz" above idle creepers
               const sleepText = new Text({
                 text: 'zzz',
                 style: new TextStyle({
@@ -742,7 +742,7 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
-        /* ── pulse ring ── */
+        /* â”€â”€ pulse ring â”€â”€ */
         destroyContainerChildren(pulseLayer);
         if (frame.pulse?.active && frame.pulse.radius > 0) {
           const pg = new Graphics();
@@ -760,7 +760,7 @@ export default function GameRenderer({ frames, results }: Props) {
 
         } /* end frameChanged */
 
-        /* ── bots (with buff auras & stun indicator) ── */
+        /* â”€â”€ bots (with buff auras & stun indicator) â”€â”€ */
         const activeBots = new Set<string>();
         for (const bot of frame.bots) {
           if (!bot.alive) continue;
@@ -835,7 +835,7 @@ export default function GameRenderer({ frames, results }: Props) {
 
           const botEntry = entry!; // We just ensured it's not undefined
 
-          // Compute interpolated target position (linear — no easing for position)
+          // Compute interpolated target position (linear â€” no easing for position)
           let targetX = bot.x * CELL;
           let targetY = bot.y * CELL;
           if (prevFrame) {
@@ -885,7 +885,7 @@ export default function GameRenderer({ frames, results }: Props) {
             botEntry.trail.clear();
           }
 
-          // Idle bobbing — gentle sine animation unique per bot
+          // Idle bobbing â€” gentle sine animation unique per bot
           const botHash = bot.id.charCodeAt(0) + (bot.id.charCodeAt(1) || 0) * 7;
           const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.2;
           const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
@@ -950,7 +950,7 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
-        /* ── events → particles (capped to prevent unbounded growth) ── */
+        /* â”€â”€ events â†’ particles (capped to prevent unbounded growth) â”€â”€ */
         if (t > 0.5 && prevFrame && frame.events && state.particles.length < MAX_PARTICLES) {
           for (const evt of frame.events) {
             if (state.particles.length >= MAX_PARTICLES) break;
@@ -1051,7 +1051,7 @@ export default function GameRenderer({ frames, results }: Props) {
         }
       };
 
-      /* ── ticker ── */
+      /* â”€â”€ ticker â”€â”€ */
       app.ticker.add((ticker) => {
         if (destroyed) return;
         globalTime += ticker.deltaMS * 0.001;
@@ -1155,11 +1155,11 @@ export default function GameRenderer({ frames, results }: Props) {
     };
   }, [frames]);
 
-  /* ── sync state refs ── */
+  /* â”€â”€ sync state refs â”€â”€ */
   useEffect(() => { stateRef.current.playing = playing; }, [playing]);
   useEffect(() => { stateRef.current.speed = speed; }, [speed]);
 
-  /* ── playback controls ── */
+  /* â”€â”€ playback controls â”€â”€ */
   const togglePlay = () => {
     if (stateRef.current.frameIndex >= frames.length - 1) {
       stateRef.current.frameIndex = 0;
@@ -1219,7 +1219,7 @@ export default function GameRenderer({ frames, results }: Props) {
 
   if (frames.length === 0) return null;
 
-  /* ── derived data for scoreboard ── */
+  /* â”€â”€ derived data for scoreboard â”€â”€ */
   const currentFrame = frames[Math.min(frameIndex, frames.length - 1)];
   const aliveCount = currentFrame?.bots.filter(b => b.alive).length ?? 0;
   const totalBots = currentFrame?.bots.length ?? 0;
@@ -1245,14 +1245,14 @@ export default function GameRenderer({ frames, results }: Props) {
     }>
       <div className="flex flex-1 min-h-0">
 
-        {/* ── Game Canvas + Event Overlay ── */}
+        {/* â”€â”€ Game Canvas + Event Overlay â”€â”€ */}
         <div className="flex-1 relative bg-[#050510] flex items-center justify-center overflow-hidden">
           <div ref={containerRef} className="w-full h-full flex items-center justify-center" />
 
           {/* Fullscreen Toggle */}
           <button
             onClick={() => setIsFullscreen(!isFullscreen)}
-            className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
+            className="absolute top-2 right-2 z-10 p-1.5 bg-sw-deep border border-sw-border text-sw-textMuted hover:text-sw-textPrimary hover:shadow-sw-glow transition-all group"
             title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
           >
             {isFullscreen
@@ -1263,9 +1263,9 @@ export default function GameRenderer({ frames, results }: Props) {
 
           {/* Event Log Overlay */}
           {displayEvents.length > 0 && (
-            <div className={`absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
+            <div className={`absolute bottom-1 left-1 bg-sw-deep/90 border border-sw-border pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
               }`}>
-              <div className={`font-pixel text-mc-gold mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
+              <div className={`font-pixel text-sw-gold mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>â• EVENTS â•</div>
               {displayEvents.map((evt: any, i: number) => {
                 const { text, cls } = formatEvent(evt);
                 return (
@@ -1278,46 +1278,46 @@ export default function GameRenderer({ frames, results }: Props) {
           )}
         </div>
 
-        {/* ── Scoreboard Panel ── */}
-        <div className={`bg-mc-black border-l-4 border-mc-grass overflow-y-auto flex-shrink-0 ${isFullscreen ? 'w-72' : 'w-52'
+        {/* â”€â”€ Scoreboard Panel â”€â”€ */}
+        <div className={`bg-sw-deep border-l-4 border-sw-cyan/30 overflow-y-auto flex-shrink-0 ${isFullscreen ? 'w-72' : 'w-52'
           }`}>
           <div className={isFullscreen ? 'p-4' : 'p-2.5'}>
             {/* Title */}
-            <div className={`font-pixel text-mc-gold tracking-widest text-center mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'
+            <div className={`font-pixel text-sw-gold tracking-widest text-center mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'
               }`}>
-              ═══ SCOREBOARD ═══
+              â•â•â• SCOREBOARD â•â•â•
             </div>
 
             {/* Game Info */}
             <div className={`font-mono space-y-0.5 mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'}`}>
               <div className="flex justify-between">
-                <span className="text-mc-textMuted">Turn:</span>
-                <span className="text-mc-textPrimary">{currentFrame?.turn ?? 0}</span>
+                <span className="text-sw-textMuted">Turn:</span>
+                <span className="text-sw-textPrimary">{currentFrame?.turn ?? 0}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-mc-textMuted">Alive:</span>
-                <span className="text-mc-grass">
-                  {aliveCount}<span className="text-mc-cobbleLight">/{totalBots}</span>
+                <span className="text-sw-textMuted">Alive:</span>
+                <span className="text-sw-cyan">
+                  {aliveCount}<span className="text-sw-textMuted">/{totalBots}</span>
                 </span>
               </div>
             </div>
 
             {/* Pulse Status */}
             {currentFrame?.pulse?.active && (
-              <div className={`font-mono text-mc-redstone text-center py-1 mb-2 bg-mc-redstone/10 mc-block-border animate-pulse ${isFullscreen ? 'text-sm' : 'text-[10px]'
+              <div className={`font-mono text-sw-red text-center py-1 mb-2 bg-sw-red/10 border border-sw-border animate-pulse ${isFullscreen ? 'text-sm' : 'text-[10px]'
                 }`}>
-                ⚠ PULSE ACTIVE ⚠
-                <div className={isFullscreen ? 'text-xs text-mc-redstone/70' : 'text-[9px] text-mc-redstone/70'}>
+                âš  PULSE ACTIVE âš 
+                <div className={isFullscreen ? 'text-xs text-sw-red/70' : 'text-[9px] text-sw-red/70'}>
                   radius: {Math.round(currentFrame.pulse.radius ?? 0)}
                 </div>
               </div>
             )}
 
             {/* Divider */}
-            <div className="border-t border-mc-border my-2" />
+            <div className="border-t border-sw-border my-2" />
 
             {/* Rankings */}
-            <div className={`font-pixel text-mc-textMuted mb-1.5 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>Rankings:</div>
+            <div className={`font-pixel text-sw-textMuted mb-1.5 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>Rankings:</div>
             <div className={isFullscreen ? 'space-y-2' : 'space-y-1'}>
               {sortedBots.slice(0, 16).map((bot, i) => {
                 const hpPct = Math.max(0, Math.min(100, bot.health));
@@ -1331,53 +1331,53 @@ export default function GameRenderer({ frames, results }: Props) {
                 return (
                   <div key={bot.id} className={bot.alive ? '' : 'opacity-30'}>
                     <div className="flex items-center gap-1.5">
-                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${i === 0 ? 'text-mc-gold' :
-                        i === 1 ? 'text-mc-textMuted' :
-                          i === 2 ? 'text-mc-dirt' :
-                            'text-mc-cobbleLight'
+                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${i === 0 ? 'text-sw-gold' :
+                        i === 1 ? 'text-sw-textMuted' :
+                          i === 2 ? 'text-sw-purple' :
+                            'text-sw-textMuted'
                         }`}>{i + 1}</span>
                       <span
                         className={`rounded-sm flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                         style={{ backgroundColor: rgbStr(bot.color) }}
                       />
-                      <span className={`font-mono text-mc-textPrimary truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
+                      <span className={`font-mono text-sw-textPrimary truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
                         {bot.id.length > 12 ? bot.id.slice(0, 11) + '\u2026' : bot.id}
-                        <span className={`font-mono font-bold text-mc-gold ml-1 ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>Lv{botLevel}</span>
+                        <span className={`font-mono font-bold text-sw-gold ml-1 ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>Lv{botLevel}</span>
                       </span>
-                      <span className={`font-mono text-mc-textMuted tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
+                      <span className={`font-mono text-sw-textMuted tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
                         {Math.round(bot.health)}
                       </span>
                     </div>
                     {/* HP Bar */}
                     <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-mc-stone overflow-hidden ${isFullscreen ? 'h-[5px]' : 'h-[3px]'}`}>
+                      <div className={`flex-1 bg-sw-navy overflow-hidden ${isFullscreen ? 'h-[5px]' : 'h-[3px]'}`}>
                         <div
                           className={`h-full rounded-full transition-all duration-200 ${hpColor}`}
                           style={{ width: `${hpPct}%` }}
                         />
                       </div>
                       {(bot.armor ?? 0) > 0 && (
-                        <span className={`text-sky-400 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{Math.round((bot.armor ?? 0) * 100)}%🛡</span>
+                        <span className={`text-sky-400 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{Math.round((bot.armor ?? 0) * 100)}%ðŸ›¡</span>
                       )}
                       {(bot.kills ?? 0) > 0 && (
-                        <span className={`text-red-400 font-mono ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{bot.kills}💀</span>
+                        <span className={`text-red-400 font-mono ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{bot.kills}ðŸ’€</span>
                       )}
                     </div>
                     {/* XP Bar */}
                     <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-mc-stone/50 overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
+                      <div className={`flex-1 bg-sw-navy/50 overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
                         <div
-                          className="h-full bg-mc-gold/70 transition-all duration-200"
+                          className="h-full bg-sw-gold/70 transition-all duration-200"
                           style={{ width: `${Math.min(100, (botXP / Math.max(1, botLevel < 10 ? [50,120,200,300,420,560,720,900,1100][botLevel - 1] ?? 1100 : 1100)) * 100)}%` }}
                         />
                       </div>
-                      <span className={`text-mc-gold/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>
+                      <span className={`text-sw-gold/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>
                     </div>
                     {/* Shield Bar */}
                     {bot.shieldHp > 0 && (
-                      <div className="ml-4 mt-0.5 h-[2px] bg-mc-stone overflow-hidden">
+                      <div className="ml-4 mt-0.5 h-[2px] bg-sw-navy overflow-hidden">
                         <div
-                          className="h-full bg-mc-sky/70"
+                          className="h-full bg-sw-purple/70"
                           style={{ width: `${Math.min(100, (bot.shieldHp / 30) * 100)}%` }}
                         />
                       </div>
@@ -1402,7 +1402,7 @@ export default function GameRenderer({ frames, results }: Props) {
                     {/* Stunned */}
                     {bot.stunned && bot.alive && (
                       <div className={`ml-4 text-yellow-400 font-mono animate-pulse ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
-                        ⭐ STUNNED
+                        â­ STUNNED
                       </div>
                     )}
                   </div>
@@ -1411,8 +1411,8 @@ export default function GameRenderer({ frames, results }: Props) {
             </div>
 
             {/* Legend */}
-            <div className="border-t border-mc-border my-2" />
-            <div className={`font-pixel text-mc-gold/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
+            <div className="border-t border-sw-border my-2" />
+            <div className={`font-pixel text-sw-gold/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>â”€â”€ Legend â”€â”€</div>
             <div className="space-y-0.5 mb-1">
               {[
                 ['#5a5a7a', 'Rock (breakable)'],
@@ -1426,27 +1426,27 @@ export default function GameRenderer({ frames, results }: Props) {
                     className={`rounded-[2px] border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                     style={{ backgroundColor: c }}
                   />
-                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
+                  <span className={`text-sw-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
             </div>
             <div className="space-y-0.5">
               {[
-                ['#06b6d4', '⚡ Speed'],
-                ['#ef4444', '⚔ Damage'],
-                ['#10b981', '✚ Health'],
-                ['#8b5cf6', '◇ Shield'],
-                ['#f59e0b', '◎ Magnet'],
-                ['#fbbf24', '🎁 Treasure'],
-                ['#22d3ee', '🧪 XP Bottle'],
-                ['#2ecc40', '👾 Creeper'],
+                ['#06b6d4', 'âš¡ Speed'],
+                ['#ef4444', 'âš” Damage'],
+                ['#10b981', 'âœš Health'],
+                ['#8b5cf6', 'â—‡ Shield'],
+                ['#f59e0b', 'â—Ž Magnet'],
+                ['#fbbf24', 'ðŸŽ Treasure'],
+                ['#22d3ee', 'ðŸ§ª XP Bottle'],
+                ['#2ecc40', 'ðŸ‘¾ Creeper'],
               ].map(([c, t]) => (
                 <div key={t as string} className="flex items-center gap-1">
                   <span
                     className={`rounded-full border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
                     style={{ backgroundColor: c }}
                   />
-                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
+                  <span className={`text-sw-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
             </div>
@@ -1454,30 +1454,30 @@ export default function GameRenderer({ frames, results }: Props) {
         </div>
       </div>
 
-      {/* ── Controls Bar ── */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-mc-black border-t-4 border-mc-grass">
-        <button onClick={() => stepFrame(-1)} className="text-mc-textMuted hover:text-mc-textPrimary transition-colors p-1">
+      {/* â”€â”€ Controls Bar â”€â”€ */}
+      <div className="flex items-center gap-2 px-3 py-2 bg-sw-deep border-t-4 border-sw-cyan/30">
+        <button onClick={() => stepFrame(-1)} className="text-sw-textMuted hover:text-sw-textPrimary transition-colors p-1">
           <SkipBack className="w-4 h-4" />
         </button>
-        <button onClick={togglePlay} className="text-mc-textPrimary hover:text-mc-grass transition-colors p-1">
+        <button onClick={togglePlay} className="text-sw-textPrimary hover:text-sw-cyan transition-colors p-1">
           {playing ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
         </button>
-        <button onClick={() => stepFrame(1)} className="text-mc-textMuted hover:text-mc-textPrimary transition-colors p-1">
+        <button onClick={() => stepFrame(1)} className="text-sw-textMuted hover:text-sw-textPrimary transition-colors p-1">
           <SkipForward className="w-4 h-4" />
         </button>
-        <button onClick={restart} className="text-mc-textMuted hover:text-mc-textPrimary transition-colors p-1">
+        <button onClick={restart} className="text-sw-textMuted hover:text-sw-textPrimary transition-colors p-1">
           <RotateCcw className="w-4 h-4" />
         </button>
         <button
           onClick={cycleSpeed}
-          className="text-xs font-pixel px-2 py-1 mc-block-border bg-mc-stone text-mc-grass hover:shadow-mc-glow transition-colors"
+          className="text-xs font-pixel px-2 py-1 border border-sw-border bg-sw-navy text-sw-cyan hover:shadow-sw-glow transition-colors"
         >
           {speed}x
         </button>
 
         {/* Progress bar */}
         <div
-          className="flex-1 mx-2 h-1.5 bg-mc-stone overflow-hidden cursor-pointer"
+          className="flex-1 mx-2 h-1.5 bg-sw-navy overflow-hidden cursor-pointer"
           onClick={e => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = (e.clientX - rect.left) / rect.width;
@@ -1490,12 +1490,12 @@ export default function GameRenderer({ frames, results }: Props) {
           }}
         >
           <div
-            className="h-full bg-mc-grass transition-all duration-100"
+            className="h-full bg-sw-cyan transition-all duration-100"
             style={{ width: `${(frameIndex / Math.max(1, frames.length - 1)) * 100}%` }}
           />
         </div>
 
-        <span className="text-xs text-mc-textMuted font-mono min-w-[80px] text-right">
+        <span className="text-xs text-sw-textMuted font-mono min-w-[80px] text-right">
           T{currentFrame?.turn ?? 0} | {aliveCount} alive
         </span>
       </div>
