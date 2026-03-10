@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Play, Upload, Trash2, ChevronDown, ChevronUp, FileCode,
-  Loader2, Bot, RefreshCw, Code2, Eye, Trophy,
+  Loader2, Bot, RefreshCw, Code2, Eye, Trophy, Map,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -26,6 +26,13 @@ interface GameResult {
   total_turns: number;
 }
 
+interface WaitingMapResult {
+  frames: any[];
+  botSummaries: any[];
+  total_turns: number;
+  zone: any;
+}
+
 export default function PlaygroundPage() {
   const { user, token, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -38,6 +45,9 @@ export default function PlaygroundPage() {
   const [showBots, setShowBots] = useState(false);
   const [editorLoaded, setEditorLoaded] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
+  const [waitingResult, setWaitingResult] = useState<WaitingMapResult | null>(null);
+  const [runningWaiting, setRunningWaiting] = useState(false);
+  const [activeView, setActiveView] = useState<'battle' | 'waiting'>('battle');
 
   // Load bot template
   useEffect(() => {
@@ -83,6 +93,28 @@ export default function PlaygroundPage() {
       toast.error(err.message || 'Failed to run game');
     } finally {
       setRunning(false);
+    }
+  };
+
+  const runWaitingMap = async () => {
+    if (!token || runningWaiting) return;
+    setRunningWaiting(true);
+    setWaitingResult(null);
+    setActiveView('waiting');
+    try {
+      const res = await fetch('/api/playground/waiting-map', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ code, bot_name: botName }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to run');
+      setWaitingResult(data);
+      toast.success(`Waiting phase finished — ${data.total_turns} turns!`);
+    } catch (err: any) {
+      toast.error(err.message || 'Waiting map failed');
+    } finally {
+      setRunningWaiting(false);
     }
   };
 
@@ -154,10 +186,16 @@ export default function PlaygroundPage() {
             {showEditor ? 'Hide Workspace' : 'Show Workspace'}
           </button>
 
-          <button onClick={runGame} disabled={running}
+          <button onClick={runGame} disabled={running || runningWaiting}
             className="btn-primary !px-5 !py-2 text-sm disabled:opacity-50">
             {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             {running ? 'Simulating...' : 'Simulate Battle'}
+          </button>
+
+          <button onClick={runWaitingMap} disabled={running || runningWaiting}
+            className="btn-secondary !px-5 !py-2 text-sm disabled:opacity-50 border-amber-500/30 text-amber-400 hover:bg-amber-500/10">
+            {runningWaiting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Map className="w-4 h-4" />}
+            {runningWaiting ? 'Generating...' : 'Waiting Map'}
           </button>
 
           <button onClick={submitBot} disabled={submitting}
@@ -246,14 +284,38 @@ export default function PlaygroundPage() {
 
         {/* Game Viewer */}
         <div className="flex-1 flex flex-col gap-4 min-w-0">
+          {/* View toggle + info bar */}
           <div className="flex items-center gap-4 bg-white/[0.02] px-4 py-2 rounded-xl border border-white/5">
             <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <h2 className="text-sm font-bold uppercase tracking-widest text-slate-300" style={{ fontFamily: 'var(--font-orbitron)' }}>
-                Live Battle Feed
-              </h2>
+              {gameResult && waitingResult ? (
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => setActiveView('battle')}
+                    className={`text-[10px] uppercase tracking-widest px-3 py-1 rounded-lg font-bold transition-all ${
+                      activeView === 'battle'
+                        ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                        : 'text-slate-500 hover:text-slate-300 border border-transparent'
+                    }`}
+                  >Battle</button>
+                  <button
+                    onClick={() => setActiveView('waiting')}
+                    className={`text-[10px] uppercase tracking-widest px-3 py-1 rounded-lg font-bold transition-all ${
+                      activeView === 'waiting'
+                        ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                        : 'text-slate-500 hover:text-slate-300 border border-transparent'
+                    }`}
+                  >Waiting Map</button>
+                </div>
+              ) : (
+                <>
+                  <div className={`w-2 h-2 rounded-full animate-pulse ${activeView === 'waiting' ? 'bg-amber-500' : 'bg-red-500'}`} />
+                  <h2 className="text-sm font-bold uppercase tracking-widest text-slate-300" style={{ fontFamily: 'var(--font-orbitron)' }}>
+                    {activeView === 'waiting' ? 'Waiting Map' : 'Live Battle Feed'}
+                  </h2>
+                </>
+              )}
             </div>
-            {gameResult && (
+            {activeView === 'battle' && gameResult && (
               <div className="ml-auto flex items-center gap-3">
                 <span className="text-[10px] bg-white/5 px-2 py-1 rounded font-mono text-slate-500">
                   TURNS: {gameResult.total_turns}
@@ -263,12 +325,24 @@ export default function PlaygroundPage() {
                 </span>
               </div>
             )}
+            {activeView === 'waiting' && waitingResult && (
+              <div className="ml-auto flex items-center gap-3">
+                <span className="text-[10px] bg-amber-500/10 px-2 py-1 rounded font-mono text-amber-400/70">
+                  PHASE: COLLECTION
+                </span>
+                <span className="text-[10px] bg-white/5 px-2 py-1 rounded font-mono text-slate-500">
+                  TURNS: {waitingResult.total_turns}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="game-canvas-container bg-[#02020a] relative group"
             style={{ height: '700px', maxHeight: 'calc(100vh - 250px)' }}>
-            {gameResult ? (
+            {activeView === 'battle' && gameResult ? (
               <GameRenderer frames={gameResult.frames} results={gameResult.results} />
+            ) : activeView === 'waiting' && waitingResult ? (
+              <GameRenderer frames={waitingResult.frames} results={[]} mode="waiting" />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-slate-600 gap-6">
                 <div className="p-8 rounded-full bg-white/[0.02] border border-white/5 animate-float">
@@ -291,7 +365,7 @@ export default function PlaygroundPage() {
           </div>
 
           {/* Results Table */}
-          {gameResult && gameResult.results.length > 0 && (
+          {activeView === 'battle' && gameResult && gameResult.results.length > 0 && (
             <div className="card !p-0 overflow-hidden border-white/5">
               <div className="px-6 py-4 border-b border-white/5 bg-white/[0.02] flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">Simulation Rankings</h3>
@@ -332,6 +406,62 @@ export default function PlaygroundPage() {
                           <td className="text-right px-6 py-4 text-red-400 font-bold">{r.kills}</td>
                           <td className="text-right px-6 py-4 text-orange-400/80">{r.damage_dealt}</td>
                           <td className="text-right px-6 py-4 text-cyan-400/80 font-mono">{r.survived_turns}T</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Waiting Map Summary */}
+          {activeView === 'waiting' && waitingResult && waitingResult.botSummaries.length > 0 && (
+            <div className="card !p-0 overflow-hidden border-white/5">
+              <div className="px-6 py-4 border-b border-white/5 bg-amber-500/[0.03] flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-amber-400">Resource Collection Summary</h3>
+                <Map className="w-4 h-4 text-amber-500/50" />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-[10px] uppercase tracking-widest text-slate-500 border-b border-white/5 bg-white/[0.01]">
+                      <th className="text-left px-6 py-3">Bot</th>
+                      <th className="text-right px-6 py-3">HP</th>
+                      <th className="text-right px-6 py-3">Items</th>
+                      <th className="text-right px-6 py-3">XP</th>
+                      <th className="text-right px-6 py-3">Buffs</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {waitingResult.botSummaries
+                      .sort((a: any, b: any) => b.items_collected - a.items_collected)
+                      .map((s: any, i: number) => (
+                        <tr key={s.id} className="group hover:bg-white/[0.03] transition-colors">
+                          <td className="px-6 py-4 font-[var(--font-jetbrains)] text-sm text-slate-300">
+                            <div className="flex items-center gap-3">
+                              <span className={`text-sm font-[var(--font-orbitron)] w-6 ${
+                                i === 0 ? 'text-yellow-400' : 'text-slate-600'
+                              }`}>{i + 1}</span>
+                              <span className="w-3 h-3 rounded-full shadow-[0_0_8px_rgba(255,255,255,0.2)]"
+                                style={{ backgroundColor: `rgb(${s.color?.join(',') || '200,200,200'})` }} />
+                              {s.id}
+                            </div>
+                          </td>
+                          <td className="text-right px-6 py-4 text-emerald-400 font-mono">{s.health}</td>
+                          <td className="text-right px-6 py-4 text-cyan-400 font-bold">{s.items_collected}</td>
+                          <td className="text-right px-6 py-4 text-amber-400/80 font-mono">{s.xp}</td>
+                          <td className="text-right px-6 py-4">
+                            <div className="flex gap-1 justify-end flex-wrap">
+                              {Object.entries(s.collectedBuffs || {}).map(([k, v]) => (
+                                v ? <span key={k} className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-400">
+                                  {k}:{String(v)}
+                                </span> : null
+                              ))}
+                              {Object.keys(s.collectedBuffs || {}).length === 0 && (
+                                <span className="text-slate-600 text-[10px]">—</span>
+                              )}
+                            </div>
+                          </td>
                         </tr>
                       ))}
                   </tbody>

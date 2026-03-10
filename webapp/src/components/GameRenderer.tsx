@@ -38,6 +38,7 @@ interface GameFrame {
 interface Props {
   frames: GameFrame[];
   results: any[];
+  mode?: 'battle' | 'waiting';
 }
 
 /* ───────── constants ───────── */
@@ -54,7 +55,7 @@ const OBSTACLE_COLORS: Record<string, number> = {
 
 const ITEM_COLORS: Record<string, number> = {
   speed: 0x06b6d4, damage: 0xef4444, health: 0x10b981, shield: 0x8b5cf6, magnet: 0xf59e0b,
-  treasure: 0xfbbf24, exp_bottle: 0x22d3ee,
+  treasure: 0xfbbf24, exp_bottle: 0x22d3ee, xp_boost: 0x22d3ee,
 };
 
 const BUFF_INFO: Record<string, { label: string; cls: string }> = {
@@ -204,7 +205,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results }: Props) {
+export default function GameRenderer({ frames, results, mode = 'battle' }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const stateRef = useRef({
@@ -1427,6 +1428,14 @@ export default function GameRenderer({ frames, results }: Props) {
               : <Maximize2 className="w-4 h-4" />
             }
           </button>
+
+          {/* Phase Indicator */}
+          {mode === 'waiting' && (
+            <div className="absolute top-2 left-2 z-10 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/20 backdrop-blur-sm border border-amber-500/30">
+              <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400">Waiting Phase</span>
+            </div>
+          )}
 
           {/* Event Log Overlay */}
           {displayEvents.length > 0 && (

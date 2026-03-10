@@ -49,3 +49,4 @@ trace_update.py
 
 # Screenshots
 screenshot_*.png
+.venv/

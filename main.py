@@ -1,5 +1,10 @@
 # main.py
-import pygame
+try:
+    import pygame
+except ImportError:
+    print("Error: pygame is not installed. Install it using: pip install pygame")
+    sys.exit(1)
+
 import os
 import sys
 import random
