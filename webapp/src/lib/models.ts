@@ -205,3 +205,127 @@ export async function ensureAdminUser() {
     await createUser('admin', 'admin@vibecoding.com', 'admin123', true);
   }
 }
+
+// ── Match Replay operations ─────────────────────────────────────
+export interface MatchReplayDoc {
+  _id?: ObjectId;
+  tournament_id: string;
+  match_id: string;
+  main_frames: any[];
+  spawn_frames: Record<string, any[]>;
+  results: any[];
+  created_at: Date;
+}
+
+export async function saveMatchReplay(
+  tournamentId: string,
+  matchId: string,
+  mainFrames: any[],
+  spawnFrames: Record<string, any[]>,
+  results: any[],
+) {
+  const db = await getDb();
+  // Upsert: replace if exists for this match
+  await db.collection('match_replays').updateOne(
+    { tournament_id: tournamentId, match_id: matchId },
+    {
+      $set: {
+        tournament_id: tournamentId,
+        match_id: matchId,
+        main_frames: mainFrames,
+        spawn_frames: spawnFrames,
+        results,
+        created_at: new Date(),
+      },
+    },
+    { upsert: true },
+  );
+}
+
+export async function getMatchReplay(tournamentId: string, matchId: string) {
+  const db = await getDb();
+  return db.collection<MatchReplayDoc>('match_replays').findOne({
+    tournament_id: tournamentId,
+    match_id: matchId,
+  });
+}
+
+export async function deleteMatchReplays(tournamentId: string) {
+  const db = await getDb();
+  await db.collection('match_replays').deleteMany({ tournament_id: tournamentId });
+}
+
+// ── Live Match operations (tournament spawn phase for users) ────
+export interface LiveMatchDoc {
+  _id?: ObjectId;
+  tournament_id: string;
+  match_id: string;
+  status: 'running' | 'done';
+  /** Maps botId (e.g. "username_botname") → user_id */
+  bot_user_map: Record<string, string>;
+  /** Per-bot spawn phase frames, keyed by botId */
+  spawn_frames: Record<string, any[]>;
+  /** Per-bot spawn results (placement etc), keyed by botId */
+  spawn_results: Record<string, any[]>;
+  /** Epoch ms when ALL clients should start playback simultaneously */
+  playback_start: number;
+  created_at: Date;
+  finished_at?: Date;
+}
+
+export async function createLiveMatch(
+  tournamentId: string,
+  matchId: string,
+  botUserMap: Record<string, string>,
+  spawnFrames: Record<string, any[]>,
+  spawnResults: Record<string, any[]>,
+  playbackStart: number,
+) {
+  const db = await getDb();
+  await db.collection('live_matches').updateOne(
+    { tournament_id: tournamentId, match_id: matchId },
+    {
+      $set: {
+        tournament_id: tournamentId,
+        match_id: matchId,
+        status: 'running',
+        bot_user_map: botUserMap,
+        spawn_frames: spawnFrames,
+        spawn_results: spawnResults,
+        playback_start: playbackStart,
+        created_at: new Date(),
+      },
+    },
+    { upsert: true },
+  );
+}
+
+export async function finishLiveMatch(tournamentId: string, matchId: string) {
+  const db = await getDb();
+  await db.collection('live_matches').updateOne(
+    { tournament_id: tournamentId, match_id: matchId },
+    { $set: { status: 'done', finished_at: new Date() } },
+  );
+}
+
+/** Find any active live match that a user is participating in */
+export async function findLiveMatchForUser(userId: string) {
+  const db = await getDb();
+  // Find running matches where this user's ID is in bot_user_map values
+  const docs = await db.collection<LiveMatchDoc>('live_matches')
+    .find({ status: 'running' })
+    .toArray();
+  for (const doc of docs) {
+    for (const [botId, uid] of Object.entries(doc.bot_user_map)) {
+      if (uid === userId) {
+        return { doc, botId };
+      }
+    }
+  }
+  return null;
+}
+
+export async function deleteLiveMatches(tournamentId: string) {
+  const db = await getDb();
+  await db.collection('live_matches').deleteMany({ tournament_id: tournamentId });
+}

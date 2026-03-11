@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { findUserById, findSubmissionById } from '@/lib/models';
+import { findUserById, findSubmissionById, saveMatchReplay, getMatchReplay, deleteMatchReplays, createLiveMatch, finishLiveMatch, deleteLiveMatches } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { getTournament, updateMatchResult, updateTournament } from '@/lib/tournament';
 import type { MatchResult } from '@/lib/tournament';
-import { HeadlessGame } from '@/lib/game-engine';
+import { TournamentGame } from '@/lib/game-engine';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -15,13 +15,26 @@ async function requireAdmin(req: Request) {
   return user;
 }
 
-/** POST /api/admin/tournaments/[id]/run-match — run a specific match */
+/** POST /api/admin/tournaments/[id] — run a match or get replay */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin(req);
   if (!admin) return NextResponse.json({ error: 'Admin required' }, { status: 403 });
 
   const { id: tournamentId } = await params;
   const body = await req.json();
+
+  // ── Replay retrieval ──
+  if (body.action === 'get_replay') {
+    const replay = await getMatchReplay(tournamentId, body.match_id);
+    if (!replay) return NextResponse.json({ error: 'No replay found' }, { status: 404 });
+    return NextResponse.json({
+      match_id: body.match_id,
+      frames: replay.main_frames,
+      spawn_frames: replay.spawn_frames,
+      results: replay.results,
+    });
+  }
+
   const { round_number, match_id, advance_winners_count, advance_losers_count } = body;
 
   if (round_number === undefined || !match_id) {
@@ -42,9 +55,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   try {
-    // Build code map from submissions
-    const game = new HeadlessGame();
-    const participantMap = new Map<string, { bot_name: string; username: string; submission_id: string }>();
+    // Build bot entries for TournamentGame
+    const botEntries: { code: string; botId: string }[] = [];
+    const participantMap = new Map<string, { bot_name: string; username: string; submission_id: string; user_id: string }>();
 
     for (const subId of match.participants) {
       const sub = await findSubmissionById(subId);
@@ -53,18 +66,74 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
       const user = await findUserById(sub.user_id);
       const botId = `${user?.username ?? 'unknown'}_${sub.bot_name}`;
-      game.addBotFromCode(sub.code, botId);
+      botEntries.push({ code: sub.code, botId });
       participantMap.set(botId, {
         bot_name: sub.bot_name,
         username: user?.username ?? 'unknown',
         submission_id: subId,
+        user_id: sub.user_id,
       });
     }
 
-    const gameResult = game.runFull(3);
+    // ── Phase 1: Run spawn phases for all bots ──
+    const spawnResult = TournamentGame.runSpawnPhase(botEntries);
+
+    // Build bot→userId map and per-bot spawn results for live match
+    const botUserMap: Record<string, string> = {};
+    const spawnResults: Record<string, any[]> = {};
+    for (const [botId, info] of participantMap) {
+      botUserMap[botId] = info.user_id;
+      spawnResults[botId] = [{
+        id: botId,
+        placement: 1,
+        health: 100,
+        kills: 0,
+        damage_dealt: 0,
+        pushes: 0,
+        items_collected: 0,
+        survived_turns: 0,
+        color: [100, 200, 100],
+        xp: 0,
+        level: 1,
+      }];
+    }
+
+    // Sync buffer: give polling clients time to receive data before playback begins
+    const SYNC_BUFFER_MS = 4000;
+    const playbackStart = Date.now() + SYNC_BUFFER_MS;
+
+    // Calculate max spawn frame count so arrival duration matches longest spawn replay
+    const maxSpawnFrames = Math.max(
+      1,
+      ...Object.values(spawnResult.spawnFrames).map(f => f.length),
+    );
+
+    // Store live match so user clients can poll and see their spawn phase
+    await createLiveMatch(
+      tournamentId,
+      match_id,
+      botUserMap,
+      spawnResult.spawnFrames,
+      spawnResults,
+      playbackStart,
+    );
+
+    // ── Phase 2: Run main battle ──
+    const mainBattle = TournamentGame.runMainBattle(botEntries, spawnResult.spawnStates);
+
+    // Generate arrival frames: match duration to longest spawn replay for sync
+    const arrivalFrames = mainBattle.mainFrames.length > 0
+      ? TournamentGame.generateArrivalFrames(mainBattle.mainFrames[0], spawnResult.spawnStates, maxSpawnFrames)
+      : [];
+    // Combine: arrival phase → main battle (offset turn numbers)
+    const arrivalLen = arrivalFrames.length;
+    const combinedFrames = [
+      ...arrivalFrames,
+      ...mainBattle.mainFrames.map(f => ({ ...f, turn: f.turn + arrivalLen })),
+    ];
 
     // Map game results to match results with submission IDs
-    const matchResults: MatchResult[] = gameResult.results.map(r => {
+    const matchResults: MatchResult[] = mainBattle.results.map(r => {
       const info = participantMap.get(r.id);
       return {
         bot_id: r.id,
@@ -90,23 +159,37 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const advancedLosers = matchResults.slice(winnersCount, winnersCount + losersCount).map(r => r.submission_id);
     const eliminated = matchResults.slice(winnersCount + losersCount).map(r => r.submission_id);
 
-    // Save results
+    // Save match results
     await updateMatchResult(
       tournamentId,
       round_number,
       match_id,
       matchResults,
-      gameResult.total_turns,
+      mainBattle.total_turns,
       advancedWinners,
       advancedLosers,
       eliminated,
     );
 
+    // Store replay for later viewing (with arrival frames)
+    await saveMatchReplay(
+      tournamentId,
+      match_id,
+      combinedFrames,
+      spawnResult.spawnFrames,
+      matchResults,
+    );
+
+    // Mark live match as done — users will stop seeing the modal
+    await finishLiveMatch(tournamentId, match_id);
+
     return NextResponse.json({
       match_id,
       results: matchResults,
-      frames: gameResult.frames,
-      total_turns: gameResult.total_turns,
+      frames: combinedFrames,
+      spawn_frames: spawnResult.spawnFrames,
+      total_turns: mainBattle.total_turns,
+      playback_start: playbackStart,
       advanced_winners: advancedWinners,
       advanced_losers: advancedLosers,
       eliminated,
@@ -116,7 +199,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 }
 
-/** GET /api/admin/tournaments/[id]/run-match — get tournament details */
+/** GET /api/admin/tournaments/[id] — get tournament details */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin(req);
   if (!admin) return NextResponse.json({ error: 'Admin required' }, { status: 403 });
@@ -128,7 +211,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   return NextResponse.json({ tournament });
 }
 
-/** DELETE /api/admin/tournaments/[id]/run-match — delete tournament */
+/** DELETE /api/admin/tournaments/[id] — delete tournament and replays */
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin(req);
   if (!admin) return NextResponse.json({ error: 'Admin required' }, { status: 403 });
@@ -136,5 +219,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   const { id: tournamentId } = await params;
   const { deleteTournament } = await import('@/lib/tournament');
   await deleteTournament(tournamentId);
+  await deleteMatchReplays(tournamentId);
+  await deleteLiveMatches(tournamentId);
   return NextResponse.json({ success: true });
 }

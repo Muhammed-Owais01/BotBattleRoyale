@@ -33,11 +33,14 @@ interface GameFrame {
   events?: any[];
   pulse?: { active: boolean; radius: number; cx?: number; cy?: number };
   creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
+  phase?: 'spawn' | 'battle';
+  tunnel?: { x: number; y: number };
 }
 
 interface Props {
   frames: GameFrame[];
   results: any[];
+  onComplete?: () => void;
 }
 
 /* ───────── constants ───────── */
@@ -204,7 +207,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results }: Props) {
+export default function GameRenderer({ frames, results, onComplete }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const stateRef = useRef({
@@ -831,6 +834,37 @@ export default function GameRenderer({ frames, results }: Props) {
           }
         }
 
+        /* ── tunnel portal (spawn mode) ── */
+        if (frame.tunnel) {
+          const tx = frame.tunnel.x * CELL + CELL / 2;
+          const ty = frame.tunnel.y * CELL + CELL / 2;
+          const portalGfx = new Graphics();
+          // Outer glow
+          portalGfx.circle(tx, ty, CELL * 1.8);
+          portalGfx.fill({ color: 0x8b5cf6, alpha: 0.12 });
+          portalGfx.circle(tx, ty, CELL * 1.3);
+          portalGfx.fill({ color: 0x7c3aed, alpha: 0.18 });
+          // Portal ring
+          portalGfx.circle(tx, ty, CELL * 0.9);
+          portalGfx.stroke({ color: 0xa78bfa, width: 3, alpha: 0.8 });
+          // Inner dark portal
+          portalGfx.circle(tx, ty, CELL * 0.65);
+          portalGfx.fill({ color: 0x1e1b4b, alpha: 0.9 });
+          // Swirl lines inside
+          const pulseOff = (frame.turn ?? 0) * 0.1;
+          for (let i = 0; i < 4; i++) {
+            const angle = (i / 4) * Math.PI * 2 + pulseOff;
+            const r1 = CELL * 0.15, r2 = CELL * 0.5;
+            portalGfx.moveTo(tx + Math.cos(angle) * r1, ty + Math.sin(angle) * r1);
+            portalGfx.lineTo(tx + Math.cos(angle + 0.4) * r2, ty + Math.sin(angle + 0.4) * r2);
+            portalGfx.stroke({ color: 0xc4b5fd, width: 1.5, alpha: 0.5 });
+          }
+          // Center bright dot
+          portalGfx.circle(tx, ty, 2);
+          portalGfx.fill({ color: 0xe9d5ff, alpha: 0.9 });
+          itemLayer.addChild(portalGfx);
+        }
+
         /* ── creepers (Minecraft creeper-style) ── */
         destroyContainerChildren(creeperLayer);
         if (frame.creepers) {
@@ -1295,6 +1329,7 @@ export default function GameRenderer({ frames, results }: Props) {
             state.playing = false;
             setPlaying(false);
             state.elapsed = SPEED_MS; // clamp so t=1
+            if (onComplete) onComplete();
             break;
           }
         }
@@ -1457,6 +1492,14 @@ export default function GameRenderer({ frames, results }: Props) {
 
             {/* Game Info */}
             <div className={`font-mono space-y-0.5 mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'}`}>
+              {currentFrame?.phase && (
+                <div className="flex justify-between">
+                  <span className="text-mc-textMuted">Phase:</span>
+                  <span className={currentFrame.phase === 'spawn' ? 'text-purple-400' : 'text-mc-gold'}>
+                    {currentFrame.phase === 'spawn' ? '🌀 SPAWN' : '⚔️ BATTLE'}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-mc-textMuted">Turn:</span>
                 <span className="text-mc-textPrimary">{currentFrame?.turn ?? 0}</span>

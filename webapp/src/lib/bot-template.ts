@@ -58,6 +58,15 @@ class Bot {
    *   Strategy tip: Collect health items BEFORE earning XP so you level up at full
    *   HP and get the powerful shield/buff bonuses instead of just healing!
    *
+   * TOURNAMENT SPAWN PHASE:
+   *   In tournaments, your bot first spawns in a PRIVATE map before the main battle.
+   *   gameState.phase = "spawn" (private map) or "battle" (main arena)
+   *   gameState.tunnel = { x, y }  — the tunnel exit to the main arena (spawn phase only)
+   *   Use the spawn phase to collect items, kill creepers, and level up!
+   *   The spawn map SHRINKS toward the tunnel, forcing you out eventually.
+   *   When you step on the tunnel cell, you enter the main battle with your earned XP/level/health.
+   *   Strategy: Farm XP in spawn map, then enter the main battle at a higher level!
+   *
    * Return: "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT"
    *       | "PUSH_UP" | "PUSH_DOWN" | "PUSH_LEFT" | "PUSH_RIGHT"
    *       | "STAY"
@@ -65,6 +74,47 @@ class Bot {
   takeTurn(gameState) {
     this.turnCount++;
     const me = gameState.myBot;
+
+    // --- SPAWN PHASE: collect items & head toward tunnel ---
+    if (gameState.phase === "spawn" && gameState.tunnel) {
+      // Kill adjacent creepers for XP
+      if (gameState.creepers && gameState.creepers.length > 0) {
+        for (const creeper of gameState.creepers) {
+          const cdx = creeper.position[0] - me.position[0];
+          const cdy = creeper.position[1] - me.position[1];
+          if (Math.abs(cdx) + Math.abs(cdy) === 1) {
+            if (cdx === 1) return "PUSH_RIGHT";
+            if (cdx === -1) return "PUSH_LEFT";
+            if (cdy === 1) return "PUSH_DOWN";
+            if (cdy === -1) return "PUSH_UP";
+          }
+          if (creeper.fuse >= 0 && Math.abs(cdx) + Math.abs(cdy) <= 3) {
+            if (cdx > 0) return "MOVE_LEFT";
+            if (cdx < 0) return "MOVE_RIGHT";
+            if (cdy > 0) return "MOVE_UP";
+            return "MOVE_DOWN";
+          }
+        }
+      }
+
+      // Collect nearby items first, then head to tunnel
+      let bestItem = null, bestItemDist = Infinity;
+      for (const [key, item] of Object.entries(gameState.items)) {
+        const [ix, iy] = key.split(",").map(Number);
+        const d = Math.abs(ix - me.position[0]) + Math.abs(iy - me.position[1]);
+        if (d < bestItemDist && !item.inDangerZone) { bestItemDist = d; bestItem = { x: ix, y: iy }; }
+      }
+      // Collect items if close enough, otherwise head to tunnel when ready
+      const tunnelDx = gameState.tunnel.x - me.position[0];
+      const tunnelDy = gameState.tunnel.y - me.position[1];
+      const target = (bestItem && bestItemDist < 8 && me.level < 4)
+        ? bestItem
+        : gameState.tunnel;
+      const tdx = target.x - me.position[0];
+      const tdy = target.y - me.position[1];
+      if (Math.abs(tdx) >= Math.abs(tdy)) return tdx > 0 ? "MOVE_RIGHT" : "MOVE_LEFT";
+      return tdy > 0 ? "MOVE_DOWN" : "MOVE_UP";
+    }
 
     // --- CREEPER DEFENSE: push-kill adjacent creepers for +15 XP! ---
     if (gameState.creepers && gameState.creepers.length > 0) {

@@ -154,6 +154,8 @@ export interface GameFrame {
   pulse: { active: boolean; radius: number };
   events: GameEvent[];
   creepers: CreeperFrame[];
+  phase?: 'spawn' | 'battle';
+  tunnel?: { x: number; y: number };
 }
 
 export interface BotResult {
@@ -166,6 +168,40 @@ export interface BotResult {
 
 export interface GameResult {
   frames: GameFrame[];
+  results: BotResult[];
+  total_turns: number;
+  eliminations: { turn: number; bot: string; cause: string }[];
+  botErrors?: { bot: string; turn: number; message: string }[];
+}
+
+export interface HeadlessGameConfig {
+  spawnMode?: boolean;
+  tunnelPos?: { x: number; y: number };
+  maxTurns?: number;
+  itemCount?: number;
+  treasureCount?: number;
+  expBottleCount?: number;
+  creeperCount?: number;
+  shrinkStart?: number;
+  shrinkInterval?: number;
+  noPulse?: boolean;
+}
+
+export interface SpawnPhaseResult {
+  frames: GameFrame[];
+  botXP: number;
+  botLevel: number;
+  botHealth: number;
+  botShieldHp: number;
+  botBuffs: Record<string, number>;
+  botArmorReduction: number;
+  botPushDmgMult: number;
+  exitTurn: number;
+}
+
+export interface TournamentGameResult {
+  mainFrames: GameFrame[];
+  spawnFrames: Record<string, GameFrame[]>;
   results: BotResult[];
   total_turns: number;
   eliminations: { turn: number; bot: string; cause: string }[];
@@ -408,13 +444,42 @@ export class HeadlessGame {
   private creepers: Creeper[] = [];
   private nextCreeperId = 1;
 
-  constructor() {
+  // ── Pulse burst state ──
+  private pulseWaveCount = 0;
+  private pulseBetweenTimer = 0;
+  private pulseCooldownTimer = 0;
+  private pulsePhase: 'waiting' | 'wave' | 'between' | 'cooldown' = 'waiting';
+  private pulseInitialDelay = PULSE_INTERVAL;
+
+  // ── Spawn mode state ──
+  private cfg: Required<HeadlessGameConfig>;
+  private tunnelPos: { x: number; y: number } | null = null;
+  private botExitedTunnel = false;
+  private botErrors: { bot: string; turn: number; message: string }[] = [];
+
+  constructor(config?: Partial<HeadlessGameConfig>) {
+    this.cfg = {
+      spawnMode: false,
+      tunnelPos: undefined as any,
+      maxTurns: MAX_TURNS,
+      itemCount: 15,
+      treasureCount: 3,
+      expBottleCount: 2,
+      creeperCount: CREEPER_INITIAL_COUNT,
+      shrinkStart: SHRINK_START,
+      shrinkInterval: SHRINK_INTERVAL,
+      noPulse: false,
+      ...config,
+    };
+    if (this.cfg.spawnMode && this.cfg.tunnelPos) {
+      this.tunnelPos = this.cfg.tunnelPos;
+    }
     this.generateWalls();
     this.generateObstacles();
-    this.spawnItems(15);
-    this.spawnTreasures(3);
-    this.spawnExpBottles(2);
-    this.spawnCreepers(CREEPER_INITIAL_COUNT);
+    this.spawnItems(this.cfg.itemCount);
+    this.spawnTreasures(this.cfg.treasureCount);
+    this.spawnExpBottles(this.cfg.expBottleCount);
+    this.spawnCreepers(this.cfg.creeperCount);
   }
 
   // ── Map generation ────────────────────────────────────────────
@@ -422,7 +487,15 @@ export class HeadlessGame {
 
   private generateWalls() {
     for (let x = 0; x < GRID_W; x++) { this.walls.add(this.key(x, 0)); this.walls.add(this.key(x, GRID_H - 1)); }
-    for (let y = 0; y < GRID_H; y++) { this.walls.add(this.key(0, y)); this.walls.add(this.key(GRID_W - 1, y)); }
+    for (let y = 0; y < GRID_H; y++) {
+      this.walls.add(this.key(0, y));
+      // In spawn mode, leave a 3-cell gap at the tunnel on the right wall
+      if (this.tunnelPos && y >= this.tunnelPos.y - 1 && y <= this.tunnelPos.y + 1) {
+        // Don't add right wall here — tunnel opening
+      } else {
+        this.walls.add(this.key(GRID_W - 1, y));
+      }
+    }
     // inner walls
     for (let i = 0; i < 30; i++) {
       const sx = randInt(5, GRID_W - 6), sy = randInt(5, GRID_H - 6);
@@ -633,6 +706,42 @@ export class HeadlessGame {
     }
   }
 
+  /** Add a bot with pre-existing state from spawn phase */
+  addBotFromCodeWithState(code: string, botId: string, state: {
+    xp: number; level: number; health: number; shieldHp: number;
+    buffs: Record<string, number>; armorReduction: number; pushDmgMult: number;
+  }) {
+    const brain = loadBotFromCode(code, botId);
+    const color = BOT_COLORS[this.bots.length % BOT_COLORS.length];
+    const bot = new BotWrapper(botId, brain, color);
+    [bot.x, bot.y] = this.findSpawn();
+    bot.xp = state.xp;
+    bot.level = state.level;
+    bot.health = state.health;
+    bot.shieldHp = state.shieldHp;
+    bot.buffs = { ...state.buffs };
+    bot.armorReduction = state.armorReduction;
+    bot.pushDmgMult = state.pushDmgMult;
+    this.bots.push(bot);
+  }
+
+  /** Get the first bot's current state (used after spawn phase) */
+  getBotState(): SpawnPhaseResult | null {
+    const bot = this.bots[0];
+    if (!bot) return null;
+    return {
+      frames: this.frames,
+      botXP: bot.xp,
+      botLevel: bot.level,
+      botHealth: bot.health,
+      botShieldHp: bot.shieldHp,
+      botBuffs: { ...bot.buffs },
+      botArmorReduction: bot.armorReduction,
+      botPushDmgMult: bot.pushDmgMult,
+      exitTurn: this.turn,
+    };
+  }
+
   // ── Build game state for a specific bot ───────────────────────
   private gameStateFor(bot: BotWrapper) {
     const obsObj: Record<string, any> = {};
@@ -654,6 +763,8 @@ export class HeadlessGame {
       obstacles: obsObj,
       items: itemsObj,
       pulse: { active: this.pulseActive, radius: this.pulseRadius, speed: PULSE_SPEED, damage: PULSE_BASE_DMG },
+      phase: this.cfg.spawnMode ? 'spawn' as const : 'battle' as const,
+      tunnel: this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
       myBot: {
         id: bot.id,
         position: [bot.x, bot.y],
@@ -713,9 +824,13 @@ export class HeadlessGame {
       try {
         const gs = this.gameStateFor(bot);
         let action = bot.brain.takeTurn(gs);
-        if (!VALID_ACTIONS.includes(action)) action = 'STAY';
+        if (!VALID_ACTIONS.includes(action)) {
+          this.botErrors.push({ bot: bot.id, turn: this.turn, message: `Invalid action returned: "${action}". Defaulting to STAY.` });
+          action = 'STAY';
+        }
         actions.set(bot.id, action);
-      } catch {
+      } catch (e: any) {
+        this.botErrors.push({ bot: bot.id, turn: this.turn, message: e.message || String(e) });
         actions.set(bot.id, 'STAY');
       }
     }
@@ -735,26 +850,70 @@ export class HeadlessGame {
       }
     }
 
-    // Pulse
-    if (this.turn % PULSE_INTERVAL === 0) {
-      this.pulseActive = true;
-      this.pulseRadius = 0;
-    }
-    if (this.pulseActive) {
-      this.pulseRadius += PULSE_SPEED;
-      if (this.pulseRadius > Math.max(GRID_W, GRID_H)) {
-        this.pulseActive = false;
-        this.pulseRadius = 0;
+    // Pulse — burst mechanic: 2 waves then random cooldown, repeat
+    if (!this.cfg.noPulse) {
+      switch (this.pulsePhase) {
+        case 'waiting':
+          if (this.turn >= this.pulseInitialDelay) {
+            this.pulsePhase = 'wave';
+            this.pulseActive = true;
+            this.pulseRadius = 0;
+          }
+          break;
+        case 'wave':
+          this.pulseRadius += PULSE_SPEED;
+          this.applyPulse();
+          if (this.pulseRadius > Math.max(GRID_W, GRID_H)) {
+            this.pulseActive = false;
+            this.pulseRadius = 0;
+            this.pulseWaveCount++;
+            if (this.pulseWaveCount >= 2) {
+              // Burst complete — enter random cooldown
+              this.pulseWaveCount = 0;
+              this.pulseCooldownTimer = randInt(40, 100);
+              this.pulsePhase = 'cooldown';
+            } else {
+              // Small gap between waves in burst
+              this.pulseBetweenTimer = 5;
+              this.pulsePhase = 'between';
+            }
+          }
+          break;
+        case 'between':
+          this.pulseBetweenTimer--;
+          if (this.pulseBetweenTimer <= 0) {
+            this.pulsePhase = 'wave';
+            this.pulseActive = true;
+            this.pulseRadius = 0;
+          }
+          break;
+        case 'cooldown':
+          this.pulseCooldownTimer--;
+          if (this.pulseCooldownTimer <= 0) {
+            this.pulsePhase = 'wave';
+            this.pulseActive = true;
+            this.pulseRadius = 0;
+          }
+          break;
       }
-      this.applyPulse();
     }
 
     // Shrink
-    if (this.turn >= SHRINK_START && (this.turn - SHRINK_START) % SHRINK_INTERVAL === 0) {
-      if (this.bounds.minX < Math.floor(GRID_W / 2) - 2) this.bounds.minX++;
-      if (this.bounds.maxX > Math.floor(GRID_W / 2) + 2) this.bounds.maxX--;
-      if (this.bounds.minY < Math.floor(GRID_H / 2) - 2) this.bounds.minY++;
-      if (this.bounds.maxY > Math.floor(GRID_H / 2) + 2) this.bounds.maxY--;
+    if (this.turn >= this.cfg.shrinkStart && (this.turn - this.cfg.shrinkStart) % this.cfg.shrinkInterval === 0) {
+      if (this.cfg.spawnMode && this.tunnelPos) {
+        // In spawn mode, shrink TOWARD the tunnel position
+        const tx = this.tunnelPos.x, ty = this.tunnelPos.y;
+        if (this.bounds.minX < tx - 2) this.bounds.minX++;
+        if (this.bounds.maxX > tx + 2) this.bounds.maxX--;
+        if (this.bounds.minY < ty - 2) this.bounds.minY++;
+        if (this.bounds.maxY > ty + 2) this.bounds.maxY--;
+      } else {
+        // Normal shrink toward center
+        if (this.bounds.minX < Math.floor(GRID_W / 2) - 2) this.bounds.minX++;
+        if (this.bounds.maxX > Math.floor(GRID_W / 2) + 2) this.bounds.maxX--;
+        if (this.bounds.minY < Math.floor(GRID_H / 2) - 2) this.bounds.minY++;
+        if (this.bounds.maxY > Math.floor(GRID_H / 2) + 2) this.bounds.maxY--;
+      }
     }
 
     // Zone damage
@@ -813,6 +972,13 @@ export class HeadlessGame {
       }
 
       bot.x = nx; bot.y = ny;
+
+      // Check tunnel arrival in spawn mode
+      if (this.cfg.spawnMode && this.tunnelPos &&
+          bot.x === this.tunnelPos.x && bot.y === this.tunnelPos.y) {
+        this.botExitedTunnel = true;
+        return;
+      }
 
       // Handle obstacle effects at the new position
       if (obs) {
@@ -1357,6 +1523,8 @@ export class HeadlessGame {
       creepers: this.creepers.filter(c => c.alive).map(c => ({
         id: c.id, x: c.x, y: c.y, hp: c.hp, fuse: c.fuse, alive: c.alive, state: c.state,
       })),
+      phase: this.cfg.spawnMode ? 'spawn' : 'battle',
+      tunnel: this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
     };
   }
 
@@ -1365,9 +1533,18 @@ export class HeadlessGame {
     this.botsAlive = this.bots.length;
     this.frames.push(this.captureFrame()); // initial state
 
-    while (this.turn < MAX_TURNS && this.botsAlive > 1) {
+    const maxTurns = this.cfg.maxTurns;
+    while (this.turn < maxTurns && !this.botExitedTunnel) {
+      // In spawn mode: continue while bot is alive (single bot, no botsAlive>1 check)
+      // In battle mode: continue while multiple bots alive
+      if (this.cfg.spawnMode) {
+        if (!this.bots.some(b => b.alive)) break;
+      } else {
+        if (this.botsAlive <= 1) break;
+      }
+
       this.processTurn();
-      if (this.turn % captureEvery === 0 || this.botsAlive <= 1) {
+      if (this.turn % captureEvery === 0 || this.botsAlive <= 1 || this.botExitedTunnel) {
         this.frames.push(this.captureFrame());
       }
     }
@@ -1390,6 +1567,180 @@ export class HeadlessGame {
         xp: b.xp, level: b.level,
       }));
 
-    return { frames: this.frames, results, total_turns: this.turn, eliminations: this.eliminations };
+    return { frames: this.frames, results, total_turns: this.turn, eliminations: this.eliminations, botErrors: this.botErrors.length > 0 ? this.botErrors : undefined };
+  }
+}
+
+// ── Tournament Game — Spawn Phase + Main Battle ────────────────
+const SPAWN_MAX_TURNS = 200;
+const SPAWN_SHRINK_START = 60;
+const SPAWN_SHRINK_INTERVAL = 8;
+const SPAWN_ITEM_COUNT = 10;
+const SPAWN_TREASURE_COUNT = 4;
+const SPAWN_EXP_BOTTLE_COUNT = 3;
+const SPAWN_CREEPER_COUNT = 3;
+const MAIN_MATCH_MAX_TURNS = 600;
+
+export class TournamentGame {
+  /**
+   * Run a full tournament match:
+   * 1. Each bot gets a private spawn map to level up
+   * 2. Bots transfer to main map with earned XP/level/health
+   * 3. Main battle royale plays out
+   */
+  static run(botEntries: { code: string; botId: string }[]): TournamentGameResult {
+    const spawn = TournamentGame.runSpawnPhase(botEntries);
+    const result = TournamentGame.runMainBattle(botEntries, spawn.spawnStates);
+    return {
+      mainFrames: result.mainFrames,
+      spawnFrames: spawn.spawnFrames,
+      results: result.results,
+      total_turns: result.total_turns,
+      eliminations: result.eliminations,
+    };
+  }
+
+  /** Phase 1 only: run spawn maps for all bots, return frames + states */
+  static runSpawnPhase(botEntries: { code: string; botId: string }[]): {
+    spawnFrames: Record<string, GameFrame[]>;
+    spawnStates: Record<string, SpawnPhaseResult>;
+  } {
+    const spawnFrames: Record<string, GameFrame[]> = {};
+    const spawnStates: Record<string, SpawnPhaseResult> = {};
+
+    for (const entry of botEntries) {
+      const tunnelPos = { x: GRID_W - 2, y: Math.floor(GRID_H / 2) };
+      const spawnGame = new HeadlessGame({
+        spawnMode: true,
+        tunnelPos,
+        maxTurns: SPAWN_MAX_TURNS,
+        itemCount: SPAWN_ITEM_COUNT,
+        treasureCount: SPAWN_TREASURE_COUNT,
+        expBottleCount: SPAWN_EXP_BOTTLE_COUNT,
+        creeperCount: SPAWN_CREEPER_COUNT,
+        shrinkStart: SPAWN_SHRINK_START,
+        shrinkInterval: SPAWN_SHRINK_INTERVAL,
+        noPulse: true,
+      });
+
+      spawnGame.addBotFromCode(entry.code, entry.botId);
+      spawnGame.runFull(1);
+
+      const botState = spawnGame.getBotState();
+      if (botState) {
+        spawnFrames[entry.botId] = botState.frames;
+        spawnStates[entry.botId] = botState;
+      }
+    }
+
+    return { spawnFrames, spawnStates };
+  }
+
+  /** Phase 2 only: run main battle with pre-built spawn states */
+  static runMainBattle(
+    botEntries: { code: string; botId: string }[],
+    spawnStates: Record<string, SpawnPhaseResult>,
+  ): { mainFrames: GameFrame[]; results: BotResult[]; total_turns: number; eliminations: { turn: number; bot: string; cause: string }[] } {
+    const mainGame = new HeadlessGame({
+      maxTurns: MAIN_MATCH_MAX_TURNS,
+    });
+
+    for (const entry of botEntries) {
+      const state = spawnStates[entry.botId];
+      if (state) {
+        mainGame.addBotFromCodeWithState(entry.code, entry.botId, {
+          xp: state.botXP,
+          level: state.botLevel,
+          health: state.botHealth,
+          shieldHp: state.botShieldHp,
+          buffs: state.botBuffs,
+          armorReduction: state.botArmorReduction,
+          pushDmgMult: state.botPushDmgMult,
+        });
+      } else {
+        mainGame.addBotFromCode(entry.code, entry.botId);
+      }
+    }
+
+    const mainResult = mainGame.runFull(1);
+
+    return {
+      mainFrames: mainResult.frames,
+      results: mainResult.results,
+      total_turns: mainResult.total_turns,
+      eliminations: mainResult.eliminations,
+    };
+  }
+
+  /**
+   * Generate "arrival" frames to prepend to the main battle.
+   * Shows an empty arena with bots appearing one by one based on their spawn exit turn.
+   * Bots that exit spawn earlier appear first on the main map.
+   */
+  static generateArrivalFrames(
+    templateFrame: GameFrame,
+    spawnStates: Record<string, SpawnPhaseResult>,
+    forceDuration?: number,
+  ): GameFrame[] {
+    if (!templateFrame || Object.keys(spawnStates).length === 0) return [];
+
+    // Sort bots by exit turn (earlier finishers appear first)
+    const botExits = Object.entries(spawnStates)
+      .map(([botId, state]) => ({ botId, exitTurn: state.exitTurn }))
+      .sort((a, b) => a.exitTurn - b.exitTurn);
+
+    const maxExit = Math.max(...botExits.map(b => b.exitTurn));
+    // If forceDuration provided (e.g. max spawn frame count), use it so admin
+    // arrival phase lasts exactly as long as the longest user spawn replay.
+    // Otherwise fall back to the original heuristic.
+    const arrivalDuration = forceDuration != null
+      ? Math.max(1, forceDuration)
+      : Math.max(30, Math.min(80, Math.round((maxExit - Math.min(...botExits.map(b => b.exitTurn))) / 2) + 30));
+
+    const allBotFrames = templateFrame.bots;
+    const botFrameMap = new Map(allBotFrames.map(b => [b.id, b]));
+
+    const frames: GameFrame[] = [];
+    for (let i = 0; i <= arrivalDuration; i++) {
+      // Determine which bots have "arrived" by this frame
+      const progress = maxExit > 0 ? (i / arrivalDuration) * maxExit : maxExit;
+      const arrivedBotIds = new Set(
+        botExits.filter(b => b.exitTurn <= progress).map(b => b.botId),
+      );
+
+      // Build list of visible bots: arrived bots show normally; others hidden
+      const visibleBots = allBotFrames
+        .filter(b => arrivedBotIds.has(b.id))
+        .map(b => ({ ...b }));
+
+      // Generate arrival events for bots appearing this frame
+      const events: GameEvent[] = [];
+      if (i > 0) {
+        const prevProgress = maxExit > 0 ? ((i - 1) / arrivalDuration) * maxExit : maxExit;
+        for (const be of botExits) {
+          if (be.exitTurn <= progress && be.exitTurn > prevProgress) {
+            const bf = botFrameMap.get(be.botId);
+            if (bf) {
+              events.push({ type: 'item_collect', bot: be.botId, itemType: 'portal_arrive', pos: [bf.x, bf.y] });
+            }
+          }
+        }
+      }
+
+      frames.push({
+        turn: i,
+        bots: visibleBots,
+        obstacles: { ...templateFrame.obstacles },
+        items: { ...templateFrame.items },
+        walls: [...templateFrame.walls],
+        bounds: { ...templateFrame.bounds },
+        pulse: { active: false, radius: 0 },
+        events,
+        creepers: [...templateFrame.creepers],
+        phase: 'battle',
+      });
+    }
+
+    return frames;
   }
 }

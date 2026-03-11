@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Play, Upload, Trash2, ChevronDown, ChevronUp, FileCode,
-  Bot, RefreshCw, Code2, Eye, Trophy,
+  Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -24,6 +24,7 @@ interface GameResult {
   frames: any[];
   results: any[];
   total_turns: number;
+  botErrors?: { bot: string; turn: number; message: string }[];
 }
 
 export default function PlaygroundPage() {
@@ -38,6 +39,7 @@ export default function PlaygroundPage() {
   const [showBots, setShowBots] = useState(false);
   const [editorLoaded, setEditorLoaded] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
+  const [codeError, setCodeError] = useState<{ message: string; type?: string } | null>(null);
 
   // Load bot template
   useEffect(() => {
@@ -69,6 +71,7 @@ export default function PlaygroundPage() {
     if (!token || running) return;
     setRunning(true);
     setGameResult(null);
+    setCodeError(null);
     try {
       const res = await fetch('/api/playground/run', {
         method: 'POST',
@@ -76,11 +79,22 @@ export default function PlaygroundPage() {
         body: JSON.stringify({ code, bot_name: botName }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to run');
+      if (!res.ok) {
+        setCodeError({ message: data.error || 'Failed to run', type: data.errorType });
+        toast.error('Bot has errors — see details below the arena');
+        return;
+      }
       setGameResult(data);
+      if (data.botErrors && data.botErrors.length > 0) {
+        const userErrors = data.botErrors.filter((e: any) => e.bot.includes('_bot'));
+        if (userErrors.length > 0) {
+          toast('Your bot had runtime errors during the game — check warnings below', { icon: '⚠️' });
+        }
+      }
       toast.success(`Game finished in ${data.total_turns} turns!`);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to run game');
+      setCodeError({ message: err.message || 'Failed to run game' });
+      toast.error('Failed to run game');
     } finally {
       setRunning(false);
     }
@@ -89,6 +103,7 @@ export default function PlaygroundPage() {
   const submitBot = async () => {
     if (!token || submitting) return;
     setSubmitting(true);
+    setCodeError(null);
     try {
       const res = await fetch('/api/bots', {
         method: 'POST',
@@ -96,11 +111,16 @@ export default function PlaygroundPage() {
         body: JSON.stringify({ code, bot_name: botName }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Submission failed');
+      if (!res.ok) {
+        setCodeError({ message: data.error || 'Submission failed', type: 'submission' });
+        toast.error('Bot validation failed — see details below');
+        return;
+      }
       toast.success('Bot submitted for competition!');
       fetchBots();
     } catch (err: any) {
-      toast.error(err.message || 'Submission failed');
+      setCodeError({ message: err.message || 'Submission failed' });
+      toast.error('Submission failed');
     } finally {
       setSubmitting(false);
     }
@@ -308,6 +328,52 @@ export default function PlaygroundPage() {
               </div>
             )}
           </div>
+
+          {/* Error Panel */}
+          {codeError && (
+            <div className="bg-mc-black mc-block-border overflow-hidden border-l-4 border-red-500">
+              <div className="bg-red-900/30 font-pixel text-xs text-red-400 px-3 py-2 border-b-2 border-red-500/50 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Bot Error {codeError.type ? `(${codeError.type})` : ''}</span>
+                <button onClick={() => setCodeError(null)} className="ml-auto text-red-400 hover:text-red-300 font-mono text-xs">✕</button>
+              </div>
+              <div className="px-4 py-3">
+                <pre className="font-mono text-sm text-red-300 whitespace-pre-wrap break-words">{codeError.message}</pre>
+              </div>
+            </div>
+          )}
+
+          {/* In-Game Bot Warnings */}
+          {gameResult?.botErrors && gameResult.botErrors.length > 0 && (() => {
+            const userBotId = `${user?.username}_bot`;
+            const userErrors = gameResult.botErrors!.filter(e => e.bot === userBotId);
+            if (userErrors.length === 0) return null;
+            const uniqueErrors = new Map<string, { message: string; turns: number[] }>();
+            for (const err of userErrors) {
+              const existing = uniqueErrors.get(err.message);
+              if (existing) { existing.turns.push(err.turn); }
+              else { uniqueErrors.set(err.message, { message: err.message, turns: [err.turn] }); }
+            }
+            return (
+              <div className="bg-mc-black mc-block-border overflow-hidden border-l-4 border-yellow-500">
+                <div className="bg-yellow-900/30 font-pixel text-xs text-yellow-400 px-3 py-2 border-b-2 border-yellow-500/50 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>Runtime Warnings ({userErrors.length} errors during game)</span>
+                </div>
+                <div className="px-4 py-3 space-y-2">
+                  {[...uniqueErrors.entries()].map(([msg, data]) => (
+                    <div key={msg} className="font-mono text-sm text-yellow-300">
+                      <span className="text-yellow-500">Turn{data.turns.length > 1 ? 's' : ''} {data.turns.length > 5 ? `${data.turns.slice(0, 5).join(', ')}... (+${data.turns.length - 5} more)` : data.turns.join(', ')}:</span>{' '}
+                      {msg}
+                    </div>
+                  ))}
+                  <p className="font-mono text-xs text-yellow-500/70 mt-2">
+                    Your bot defaulted to STAY on these turns. Fix the errors above to improve performance.
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Results Table */}
           {gameResult && gameResult.results.length > 0 && (

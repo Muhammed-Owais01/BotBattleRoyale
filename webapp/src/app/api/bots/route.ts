@@ -37,8 +37,11 @@ export async function POST(req: Request) {
       obstacles: {}, items: {},
       arenaBounds: { minX: 0, maxX: 59, minY: 0, maxY: 39 },
       pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
-      myBot: { id: 'test', position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0 },
+      phase: 'battle' as const,
+      tunnel: undefined,
+      myBot: { id: 'test', position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0 },
       otherBots: [],
+      creepers: [],
     };
     const action = brain.takeTurn(mockState);
     const valid = ['MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT', 'STAY'];

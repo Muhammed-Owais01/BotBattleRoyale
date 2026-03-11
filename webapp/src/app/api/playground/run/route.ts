@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
-import { HeadlessGame } from '@/lib/game-engine';
+import { HeadlessGame, loadBotFromCode } from '@/lib/game-engine';
 
 export async function POST(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -14,13 +14,57 @@ export async function POST(req: Request) {
   const { code } = await req.json();
   if (!code) return NextResponse.json({ error: 'Missing code' }, { status: 400 });
 
+  // Step 1: Validate bot code compiles and can be instantiated
+  const botId = `${user.username}_bot`;
+  try {
+    loadBotFromCode(code, botId);
+  } catch (e: any) {
+    return NextResponse.json({
+      error: `Syntax/load error in your bot code: ${e.message}`,
+      errorType: 'syntax',
+    }, { status: 400 });
+  }
+
+  // Step 2: Validate bot returns a valid action on a mock state
+  try {
+    const brain = loadBotFromCode(code, botId);
+    const mockState = {
+      turn: 1, arenaSize: [59, 39], walls: [],
+      obstacles: {}, items: {},
+      arenaBounds: { minX: 0, maxX: 59, minY: 0, maxY: 39 },
+      pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
+      phase: 'battle' as const,
+      tunnel: undefined,
+      myBot: { id: botId, position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0 },
+      otherBots: [{ id: 'test_enemy', position: [15, 15], health: 100, buffs: {}, shieldHp: 0 }],
+      creepers: [],
+    };
+    const action = brain.takeTurn(mockState);
+    const valid = ['MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT', 'STAY'];
+    if (!valid.includes(action)) {
+      return NextResponse.json({
+        error: `Your bot returned an invalid action: "${action}". Valid actions are: ${valid.join(', ')}`,
+        errorType: 'invalid_action',
+      }, { status: 400 });
+    }
+  } catch (e: any) {
+    return NextResponse.json({
+      error: `Runtime error in takeTurn(): ${e.message}`,
+      errorType: 'runtime',
+    }, { status: 400 });
+  }
+
+  // Step 3: Run the full simulation
   try {
     const game = new HeadlessGame();
-    game.addBotFromCode(code, `${user.username}_bot`);
+    game.addBotFromCode(code, botId);
     game.addDefaultBots(4);
     const result = game.runFull(2);
     return NextResponse.json(result);
   } catch (e: any) {
-    return NextResponse.json({ error: `Game failed: ${e.message}` }, { status: 500 });
+    return NextResponse.json({
+      error: `Simulation crashed: ${e.message}`,
+      errorType: 'simulation',
+    }, { status: 500 });
   }
 }

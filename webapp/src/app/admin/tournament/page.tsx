@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Shield, Users, Trophy, Play, Plus, Trash2, ChevronDown,
   ChevronUp, ArrowRight, Crown, Skull, CheckCircle, Circle, Clock,
-  Swords, UserPlus, Shuffle, Settings, ArrowLeft, Eye, RotateCcw, RefreshCw,
+  Swords, UserPlus, Shuffle, Settings, ArrowLeft, Eye, RotateCcw, RefreshCw, Timer,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -77,8 +77,46 @@ export default function TournamentPage() {
   const [newRounds, setNewRounds] = useState(3);
 
   // Match viewer state
-  const [viewingMatch, setViewingMatch] = useState<{ frames: any[]; results: any[] } | null>(null);
+  const [viewingMatch, setViewingMatch] = useState<{ frames: any[]; results: any[]; playback_start?: number } | null>(null);
   const [runningMatch, setRunningMatch] = useState<string | null>(null);
+  const [loadingReplay, setLoadingReplay] = useState<string | null>(null);
+  // Cache replays so they persist when modal is closed
+  const [replayCache, setReplayCache] = useState<Record<string, { frames: any[]; results: any[] }>>({});
+
+  // Admin playback sync: wait for playback_start before mounting GameRenderer
+  const [adminPlaybackReady, setAdminPlaybackReady] = useState(false);
+  const [adminCountdown, setAdminCountdown] = useState<number | null>(null);
+  const adminCountdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (!viewingMatch) {
+      setAdminPlaybackReady(false);
+      setAdminCountdown(null);
+      if (adminCountdownRef.current) clearInterval(adminCountdownRef.current);
+      return;
+    }
+    // No playback_start = cached replay, play immediately
+    if (!viewingMatch.playback_start) {
+      setAdminPlaybackReady(true);
+      setAdminCountdown(null);
+      return;
+    }
+    const tick = () => {
+      const remaining = viewingMatch.playback_start! - Date.now();
+      if (remaining <= 0) {
+        setAdminCountdown(0);
+        setAdminPlaybackReady(true);
+        if (adminCountdownRef.current) clearInterval(adminCountdownRef.current);
+      } else {
+        setAdminCountdown(Math.ceil(remaining / 1000));
+      }
+    };
+    tick();
+    adminCountdownRef.current = setInterval(tick, 100);
+    return () => {
+      if (adminCountdownRef.current) clearInterval(adminCountdownRef.current);
+    };
+  }, [viewingMatch]);
 
   // Round generation state
   const [genRoundNum, setGenRoundNum] = useState(1);
@@ -256,13 +294,41 @@ export default function TournamentPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      setViewingMatch({ frames: data.frames, results: data.results });
+      const matchData = { frames: data.frames, results: data.results, playback_start: data.playback_start as number | undefined };
+      setViewingMatch(matchData);
+      // Cache the replay for later
+      setReplayCache(prev => ({ ...prev, [matchId]: matchData }));
       await refreshTournament(activeTournament.id);
       toast.success(`Match completed — ${data.total_turns} turns`);
     } catch (e: any) {
       toast.error(e.message);
     }
     setRunningMatch(null);
+  };
+
+  const loadReplay = async (matchId: string) => {
+    // Check cache first
+    if (replayCache[matchId]) {
+      setViewingMatch(replayCache[matchId]);
+      return;
+    }
+    if (!token || !activeTournament) return;
+    setLoadingReplay(matchId);
+    try {
+      const res = await fetch(`/api/admin/tournaments/${activeTournament.id}`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ action: 'get_replay', match_id: matchId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No replay found');
+      const matchData = { frames: data.frames, results: data.results };
+      setViewingMatch(matchData);
+      setReplayCache(prev => ({ ...prev, [matchId]: matchData }));
+    } catch (e: any) {
+      toast.error(`Replay: ${e.message}`);
+    }
+    setLoadingReplay(null);
   };
 
   const getParticipantName = (subId: string): string => {
@@ -597,8 +663,10 @@ export default function TournamentPage() {
                 tournamentId={t.id}
                 getParticipantName={getParticipantName}
                 runningMatch={runningMatch}
+                loadingReplay={loadingReplay}
                 onRunMatch={runMatch}
                 onViewMatch={setViewingMatch}
+                onLoadReplay={loadReplay}
               />
             ))
           )}
@@ -611,15 +679,35 @@ export default function TournamentPage() {
           <div className="bg-mc-black mc-block-border overflow-hidden w-full max-w-[1200px] max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between px-4 py-3 bg-mc-black border-b-2 border-mc-grass">
               <h3 className="font-pixel text-xs text-mc-grass flex items-center gap-2">
-                <Swords className="w-4 h-4 text-mc-gold" /> Match Replay
+                <Swords className="w-4 h-4 text-mc-gold" />
+                {adminPlaybackReady ? 'Match Replay' : 'Waiting for Players...'}
               </h3>
               <button onClick={() => setViewingMatch(null)}
                 className="mc-btn mc-btn-red !py-1 !px-3 !text-xs">
                 Close (Esc)
               </button>
             </div>
+            {!adminPlaybackReady && adminCountdown != null && (
+              <div className="px-4 py-2 bg-mc-stone border-b border-mc-border">
+                <p className="font-pixel text-xs text-mc-gold flex items-center gap-2">
+                  <Timer className="w-4 h-4 animate-pulse" />
+                  Synchronized start in {adminCountdown}s — all players seeing countdown
+                </p>
+              </div>
+            )}
             <div className="flex-1 min-h-0" style={{ height: '70vh' }}>
-              <GameRenderer frames={viewingMatch.frames} results={viewingMatch.results} />
+              {adminPlaybackReady ? (
+                <GameRenderer frames={viewingMatch.frames} results={viewingMatch.results} />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-6 bg-[#1a1a2e]">
+                  <div className="font-pixel text-5xl text-mc-gold animate-bounce">
+                    {adminCountdown ?? '...'}
+                  </div>
+                  <p className="font-pixel text-sm text-mc-textMuted">
+                    Players are receiving spawn maps...
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -634,15 +722,19 @@ function RoundCard({
   tournamentId,
   getParticipantName,
   runningMatch,
+  loadingReplay,
   onRunMatch,
   onViewMatch,
+  onLoadReplay,
 }: {
   round: TournamentRound;
   tournamentId: string;
   getParticipantName: (id: string) => string;
   runningMatch: string | null;
+  loadingReplay: string | null;
   onRunMatch: (roundNumber: number, matchId: string) => void;
   onViewMatch: (data: { frames: any[]; results: any[] } | null) => void;
+  onLoadReplay: (matchId: string) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
 
@@ -692,7 +784,9 @@ function RoundCard({
               roundNumber={round.round_number}
               getParticipantName={getParticipantName}
               runningMatch={runningMatch}
+              loadingReplay={loadingReplay}
               onRun={() => onRunMatch(round.round_number, match.match_id)}
+              onReplay={() => onLoadReplay(match.match_id)}
             />
           ))}
         </div>
@@ -708,14 +802,18 @@ function MatchCard({
   roundNumber,
   getParticipantName,
   runningMatch,
+  loadingReplay,
   onRun,
+  onReplay,
 }: {
   match: TournamentMatch;
   matchIndex: number;
   roundNumber: number;
   getParticipantName: (id: string) => string;
   runningMatch: string | null;
+  loadingReplay: string | null;
   onRun: () => void;
+  onReplay: () => void;
 }) {
   const [showDetails, setShowDetails] = useState(false);
   const isRunning = runningMatch === match.match_id;
@@ -747,13 +845,26 @@ function MatchCard({
           </button>
         )}
         {match.status === 'completed' && (
-          <button
-            onClick={() => setShowDetails(!showDetails)}
-            className="font-pixel text-xs flex items-center gap-1 text-mc-textMuted hover:text-mc-textPrimary transition-colors"
-          >
-            <Eye className="w-3 h-3" />
-            {showDetails ? 'Hide' : 'Results'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onReplay}
+              disabled={loadingReplay === match.match_id}
+              className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {loadingReplay === match.match_id
+                ? <RefreshCw className="w-3 h-3 animate-spin" />
+                : <Play className="w-3 h-3" />
+              }
+              {loadingReplay === match.match_id ? 'Loading...' : 'Replay'}
+            </button>
+            <button
+              onClick={() => setShowDetails(!showDetails)}
+              className="font-pixel text-xs flex items-center gap-1 text-mc-textMuted hover:text-mc-textPrimary transition-colors"
+            >
+              <Eye className="w-3 h-3" />
+              {showDetails ? 'Hide' : 'Results'}
+            </button>
+          </div>
         )}
       </div>
 
