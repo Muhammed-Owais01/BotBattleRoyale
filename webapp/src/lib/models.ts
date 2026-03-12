@@ -302,9 +302,12 @@ export async function createLiveMatch(
 
 export async function finishLiveMatch(tournamentId: string, matchId: string) {
   const db = await getDb();
+  // Mark as done and strip heavy frame data — no longer needed for polling
   await db.collection('live_matches').updateOne(
     { tournament_id: tournamentId, match_id: matchId },
-    { $set: { status: 'done', finished_at: new Date() } },
+    {
+      $set: { status: 'done', finished_at: new Date(), spawn_frames: {}, spawn_results: {} },
+    },
   );
 }
 
@@ -328,4 +331,14 @@ export async function findLiveMatchForUser(userId: string) {
 export async function deleteLiveMatches(tournamentId: string) {
   const db = await getDb();
   await db.collection('live_matches').deleteMany({ tournament_id: tournamentId });
+}
+
+/** Delete finished live matches older than the given age (default 1 hour) */
+export async function cleanupOldLiveMatches(maxAgeMs = 60 * 60 * 1000) {
+  const db = await getDb();
+  const cutoff = new Date(Date.now() - maxAgeMs);
+  await db.collection('live_matches').deleteMany({
+    status: 'done',
+    finished_at: { $lt: cutoff },
+  });
 }

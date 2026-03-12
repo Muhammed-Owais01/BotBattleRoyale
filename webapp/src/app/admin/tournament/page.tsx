@@ -224,6 +224,22 @@ export default function TournamentPage() {
     toast.success('Tournament deleted');
   };
 
+  const handlePurgeData = async () => {
+    if (!token) return;
+    if (!confirm('Purge all finished live matches and old replay data? This cannot be undone.')) return;
+    try {
+      const res = await fetch('/api/admin/tournaments', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ action: 'purge_data' }),
+      });
+      const data = await res.json();
+      toast.success(`Purged ${data.purged.live_matches_deleted} live matches`);
+    } catch {
+      toast.error('Purge failed');
+    }
+  };
+
   const addAllActive = async () => {
     if (!token || !activeTournament) return;
     const res = await fetch('/api/admin/tournaments', {
@@ -364,6 +380,12 @@ export default function TournamentPage() {
           <h1 className="font-pixel text-2xl text-mc-gold mc-gold-shadow">
             Tournament Manager
           </h1>
+          <button
+            onClick={handlePurgeData}
+            className="ml-auto mc-btn text-xs flex items-center gap-1 bg-mc-stone hover:bg-red-900/40 text-mc-textMuted hover:text-red-400 transition-colors"
+          >
+            <Trash2 className="w-3 h-3" /> Purge Old Data
+          </button>
         </div>
 
         {/* Create Tournament */}

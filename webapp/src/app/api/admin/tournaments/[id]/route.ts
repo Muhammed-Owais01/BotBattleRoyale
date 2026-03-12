@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { findUserById, findSubmissionById, saveMatchReplay, getMatchReplay, deleteMatchReplays, createLiveMatch, finishLiveMatch, deleteLiveMatches } from '@/lib/models';
+import { findUserById, findSubmissionById, saveMatchReplay, getMatchReplay, deleteMatchReplays, createLiveMatch, finishLiveMatch, deleteLiveMatches, cleanupOldLiveMatches } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { getTournament, updateMatchResult, updateTournament } from '@/lib/tournament';
 import type { MatchResult } from '@/lib/tournament';
-import { TournamentGame } from '@/lib/game-engine';
+import { TournamentGame, compactFrames } from '@/lib/game-engine';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -55,6 +55,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   try {
+    // Cleanup old finished live matches to prevent DB bloat
+    await cleanupOldLiveMatches();
+
     // Build bot entries for TournamentGame
     const botEntries: { code: string; botId: string }[] = [];
     const participantMap = new Map<string, { bot_name: string; username: string; submission_id: string; user_id: string }>();
@@ -127,10 +130,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       : [];
     // Combine: arrival phase → main battle (offset turn numbers)
     const arrivalLen = arrivalFrames.length;
-    const combinedFrames = [
+    const combinedFrames = compactFrames([
       ...arrivalFrames,
       ...mainBattle.mainFrames.map(f => ({ ...f, turn: f.turn + arrivalLen })),
-    ];
+    ]);
 
     // Map game results to match results with submission IDs
     const matchResults: MatchResult[] = mainBattle.results.map(r => {

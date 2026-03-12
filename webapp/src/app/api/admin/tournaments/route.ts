@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { findUserById, getActiveSubmissions, findSubmissionById } from '@/lib/models';
+import { findUserById, getActiveSubmissions, findSubmissionById, cleanupOldLiveMatches } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
+import { getDb } from '@/lib/db';
 import {
   createTournament,
   getAllTournaments,
@@ -127,6 +128,24 @@ export async function POST(req: Request) {
 
     const updated = await updateTournament(tournament_id, { rounds });
     return NextResponse.json({ tournament: updated });
+  }
+
+  if (action === 'purge_data') {
+    const db = await getDb();
+    // Delete ALL finished live matches
+    const liveResult = await db.collection('live_matches').deleteMany({ status: 'done' });
+    // Optionally delete all match_replays for a specific tournament
+    const { tournament_id } = body;
+    let replayResult = { deletedCount: 0 };
+    if (tournament_id) {
+      replayResult = await db.collection('match_replays').deleteMany({ tournament_id });
+    }
+    return NextResponse.json({
+      purged: {
+        live_matches_deleted: liveResult.deletedCount,
+        match_replays_deleted: replayResult.deletedCount,
+      },
+    });
   }
 
   return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

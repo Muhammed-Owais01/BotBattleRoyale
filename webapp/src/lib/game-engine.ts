@@ -174,6 +174,17 @@ export interface GameResult {
   botErrors?: { bot: string; turn: number; message: string }[];
 }
 
+/**
+ * Strip walls from all frames except the first one.
+ * Walls are static and never change during a match — the renderer
+ * already reads them only from frame[0].  This typically saves 50%+
+ * of frame storage.
+ */
+export function compactFrames(frames: GameFrame[]): GameFrame[] {
+  if (frames.length <= 1) return frames;
+  return frames.map((f, i) => (i === 0 ? f : { ...f, walls: [] }));
+}
+
 export interface HeadlessGameConfig {
   spawnMode?: boolean;
   tunnelPos?: { x: number; y: number };
@@ -1624,11 +1635,11 @@ export class TournamentGame {
       });
 
       spawnGame.addBotFromCode(entry.code, entry.botId);
-      spawnGame.runFull(1);
+      spawnGame.runFull(2);
 
       const botState = spawnGame.getBotState();
       if (botState) {
-        spawnFrames[entry.botId] = botState.frames;
+        spawnFrames[entry.botId] = compactFrames(botState.frames);
         spawnStates[entry.botId] = botState;
       }
     }
@@ -1662,10 +1673,10 @@ export class TournamentGame {
       }
     }
 
-    const mainResult = mainGame.runFull(1);
+    const mainResult = mainGame.runFull(2);
 
     return {
-      mainFrames: mainResult.frames,
+      mainFrames: compactFrames(mainResult.frames),
       results: mainResult.results,
       total_turns: mainResult.total_turns,
       eliminations: mainResult.eliminations,
