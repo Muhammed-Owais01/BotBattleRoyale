@@ -2,8 +2,9 @@
 
 import { useRef, useEffect, useState } from 'react';
 import {
-  Application, Container, Graphics, Text, TextStyle,
+  Application, Container, Graphics, Sprite, Text, TextStyle,
 } from 'pixi.js';
+import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X } from 'lucide-react';
 
 /* ───────── types ───────── */
@@ -44,19 +45,19 @@ interface Props {
 }
 
 /* ───────── constants ───────── */
-const CELL = 18;
+const CELL = 32;
 const GRID_W = 59;
 const GRID_H = 39;
-const BG = 0x050510;
-const WALL_COLOR = 0x3b3b6e;
+const BG = 0x1a0505;
+const WALL_COLOR = 0x2d1a1a;
 const SPEED_MS = 120;
 
 const OBSTACLE_COLORS: Record<string, number> = {
-  rock: 0x5a5a7a, pit: 0x1a0a2e, ramp: 0x2a6a4a, mud: 0x5a4a2a, ice: 0x6ac8e8,
+  rock: 0x6a5040, pit: 0xcc4400, ramp: 0x8a8a8a, mud: 0x3b2a1a, ice: 0x6ac8e8,
 };
 
 const ITEM_COLORS: Record<string, number> = {
-  speed: 0x06b6d4, damage: 0xef4444, health: 0x10b981, shield: 0x8b5cf6, magnet: 0xf59e0b,
+  speed: 0x06b6d4, damage: 0xb91c1c, health: 0x10b981, shield: 0x8b5cf6, magnet: 0xf59e0b,
   treasure: 0xfbbf24, exp_bottle: 0x22d3ee,
 };
 
@@ -258,6 +259,8 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
 
       if (destroyed) { app.destroy(); return; }
 
+      await loadTextures();
+
       appRef.current = app;
       el.innerHTML = '';
       el.appendChild(app.canvas as HTMLCanvasElement);
@@ -283,7 +286,7 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
       worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
       app.stage.addChild(worldContainer);
 
-      /* ── organic background (no visible grid) ── */
+      /* ── netherrack tiled background with soul_sand scatter ── */
       const bgGfx = new Graphics();
 
       // Deterministic noise helper
@@ -292,43 +295,53 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
         return v - Math.floor(v);
       };
 
-      // Solid dark base
+      // Solid dark base (fallback)
       bgGfx.rect(0, 0, GRID_W * CELL, GRID_H * CELL);
       bgGfx.fill(BG);
+      bgLayer.addChild(bgGfx);
 
-      // Subtle terrain variation — organic color patches (no grid alignment)
-      for (let px = 0; px < GRID_W * CELL; px += 6) {
-        for (let py = 0; py < GRID_H * CELL; py += 6) {
-          const n = noise2d(px * 0.017, py * 0.021);
-          const n2 = noise2d(px * 0.009 + 50, py * 0.013 + 80);
-          if (n > 0.55) {
-            bgGfx.circle(px + n2 * 4, py + n * 4, 3 + n2 * 3);
-            bgGfx.fill({ color: 0x0a0a20, alpha: 0.3 + n2 * 0.15 });
-          }
-          if (n > 0.78) {
-            bgGfx.circle(px + n * 3, py + n2 * 3, 2);
-            bgGfx.fill({ color: 0x12123a, alpha: 0.2 });
+      // Tile background with netherrack + soul_sand & glowstone scatter
+      const netherTex = getTexture('netherrack');
+      const soulSandTex = getTexture('soul_sand');
+      const glowstoneTex = getTexture('glowstone');
+
+      if (netherTex) {
+        const bgTileContainer = new Container();
+        for (let gx = 0; gx < GRID_W; gx++) {
+          for (let gy = 0; gy < GRID_H; gy++) {
+            const sp = new Sprite(netherTex);
+            sp.x = gx * CELL;
+            sp.y = gy * CELL;
+            sp.width = CELL;
+            sp.height = CELL;
+            sp.alpha = 0.72;
+            bgTileContainer.addChild(sp);
+
+            const n = noise2d(gx * 7.31, gy * 13.17);
+            // ~12% chance for soul_sand scatter overlay
+            if (soulSandTex && n > 0.88) {
+              const scatter = new Sprite(soulSandTex);
+              scatter.x = gx * CELL;
+              scatter.y = gy * CELL;
+              scatter.width = CELL;
+              scatter.height = CELL;
+              scatter.alpha = 0.5;
+              bgTileContainer.addChild(scatter);
+            }
+            // ~5% chance for glowstone scatter (warm highlights)
+            else if (glowstoneTex && n > 0.03 && n < 0.08) {
+              const glow = new Sprite(glowstoneTex);
+              glow.x = gx * CELL;
+              glow.y = gy * CELL;
+              glow.width = CELL;
+              glow.height = CELL;
+              glow.alpha = 0.45;
+              bgTileContainer.addChild(glow);
+            }
           }
         }
+        bgLayer.addChild(bgTileContainer);
       }
-
-      // Sparse subtle ground markings (scratches / scuff marks — not aligned to grid)
-      for (let i = 0; i < 60; i++) {
-        const sx = noise2d(i + 1, 0.3) * GRID_W * CELL;
-        const sy = noise2d(0.3, i + 1) * GRID_H * CELL;
-        const angle = noise2d(i, i) * Math.PI * 2;
-        const len = 8 + noise2d(i * 3, 7) * 20;
-        bgGfx.moveTo(sx, sy);
-        bgGfx.lineTo(sx + Math.cos(angle) * len, sy + Math.sin(angle) * len);
-        bgGfx.stroke({ color: 0x1a1a3e, width: 0.5, alpha: 0.15 });
-      }
-
-      // Faint vignette glow at center
-      const vcx = GRID_W * CELL / 2, vcy = GRID_H * CELL / 2;
-      bgGfx.circle(vcx, vcy, GRID_W * CELL * 0.4);
-      bgGfx.fill({ color: 0x0c0c2a, alpha: 0.15 });
-
-      bgLayer.addChild(bgGfx);
 
       /* ── walls (border + inner — organic rounded look) ── */
       const wallGfx = new Graphics();
@@ -340,61 +353,31 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
       for (let x = 0; x < GRID_W; x++) { wallSet.add(`${x},0`); wallSet.add(`${x},${GRID_H - 1}`); }
       for (let y = 0; y < GRID_H; y++) { wallSet.add(`0,${y}`); wallSet.add(`${GRID_W - 1},${y}`); }
 
-      // Noise helper for wall variation
-      const wrand = (x: number, y: number, s: number) => {
-        const v = Math.sin(x * 127.1 + y * 311.7 + s * 73.13) * 43758.5453;
-        return v - Math.floor(v);
-      };
+      // Wall bodies (texture sprites)
+      bgLayer.addChild(wallGfx);
+      const wallSpriteContainer = new Container();
+      const blackstoneTex = getTexture('blackstone');
+      const netherBrickTex = getTexture('cracked_stone_bricks');
 
-      // First pass: soft glow halos behind walls
       for (const key of wallSet) {
         const [wx, wy] = key.split(',').map(Number);
         const isBorder = wx === 0 || wx === GRID_W - 1 || wy === 0 || wy === GRID_H - 1;
-        if (isBorder) continue;
-        const cx = wx * CELL + CELL / 2, cy = wy * CELL + CELL / 2;
-        wallGfx.circle(cx, cy, CELL * 0.75);
-        wallGfx.fill({ color: 0x2a2a60, alpha: 0.12 });
-      }
+        const tex = isBorder ? blackstoneTex : netherBrickTex;
 
-      // Second pass: wall bodies
-      for (const key of wallSet) {
-        const [wx, wy] = key.split(',').map(Number);
-        const isBorder = wx === 0 || wx === GRID_W - 1 || wy === 0 || wy === GRID_H - 1;
-        const cx = wx * CELL + CELL / 2, cy = wy * CELL + CELL / 2;
-
-        if (isBorder) {
-          // Border walls: solid with slight color variation
-          const shade = wrand(wx, wy, 0) > 0.5 ? 0x3b3b6e : 0x353568;
+        if (tex) {
+          const s = new Sprite(tex);
+          s.x = wx * CELL;
+          s.y = wy * CELL;
+          s.width = CELL;
+          s.height = CELL;
+          wallSpriteContainer.addChild(s);
+        } else {
+          const shade = isBorder ? 0x2d1a1a : 0x4a2a2a;
           wallGfx.roundRect(wx * CELL + 0.5, wy * CELL + 0.5, CELL - 1, CELL - 1, 2);
           wallGfx.fill(shade);
-        } else {
-          // Inner walls: organic rounded blob style
-          const r = CELL * (0.52 + wrand(wx, wy, 1) * 0.12);
-          const jx = (wrand(wx, wy, 2) - 0.5) * 2;
-          const jy = (wrand(wx, wy, 3) - 0.5) * 2;
-
-          // Main body
-          wallGfx.circle(cx + jx, cy + jy, r);
-          wallGfx.fill(0x4a4a7e);
-
-          // Highlight (top-left)
-          wallGfx.circle(cx + jx - 2, cy + jy - 2, r * 0.6);
-          wallGfx.fill({ color: 0x6a6a9e, alpha: 0.2 });
-
-          // Dark crevice (bottom-right)
-          wallGfx.circle(cx + jx + 1.5, cy + jy + 1.5, r * 0.55);
-          wallGfx.fill({ color: 0x2a2a5a, alpha: 0.15 });
-
-          // Texture dots
-          for (let d = 0; d < 2; d++) {
-            const da = wrand(wx, wy, d + 10) * Math.PI * 2;
-            const dd = r * 0.3 * wrand(wx, wy, d + 20);
-            wallGfx.circle(cx + jx + Math.cos(da) * dd, cy + jy + Math.sin(da) * dd, 1);
-            wallGfx.fill({ color: 0x3a3a6a, alpha: 0.4 });
-          }
         }
       }
-      bgLayer.addChild(wallGfx);
+      bgLayer.addChild(wallSpriteContainer);
 
       /* ── ambient layer (floating dust motes — created once, animated in ticker) ── */
       const ambientLayer = new Container();
@@ -405,7 +388,7 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
         const g = new Graphics();
         const sz = 1 + Math.random() * 1.5;
         g.circle(0, 0, sz);
-        g.fill({ color: 0x4f46e5, alpha: 0.15 + Math.random() * 0.1 });
+        g.fill({ color: 0xd4440a, alpha: 0.15 + Math.random() * 0.1 });
         const mx = Math.random() * GRID_W * CELL;
         const my = Math.random() * GRID_H * CELL;
         g.x = mx; g.y = my;
@@ -442,25 +425,25 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
           const b = frame.bounds;
           // top
           dg.rect(0, 0, GRID_W * CELL, b.minY * CELL);
-          dg.fill({ color: 0xff0000, alpha: 0.08 });
+          dg.fill({ color: 0x8b0000, alpha: 0.12 });
           // bottom
           dg.rect(0, (b.maxY + 1) * CELL, GRID_W * CELL, (GRID_H - b.maxY - 1) * CELL);
-          dg.fill({ color: 0xff0000, alpha: 0.08 });
+          dg.fill({ color: 0x8b0000, alpha: 0.12 });
           // left
           dg.rect(0, b.minY * CELL, b.minX * CELL, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0xff0000, alpha: 0.08 });
+          dg.fill({ color: 0x8b0000, alpha: 0.12 });
           // right
           dg.rect((b.maxX + 1) * CELL, b.minY * CELL, (GRID_W - b.maxX - 1) * CELL, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0xff0000, alpha: 0.08 });
+          dg.fill({ color: 0x8b0000, alpha: 0.12 });
           // zone border lines
           dg.rect(b.minX * CELL, b.minY * CELL, (b.maxX - b.minX + 1) * CELL, 1);
-          dg.fill({ color: 0xff4444, alpha: 0.4 });
+          dg.fill({ color: 0xaa2222, alpha: 0.5 });
           dg.rect(b.minX * CELL, (b.maxY + 1) * CELL - 1, (b.maxX - b.minX + 1) * CELL, 1);
-          dg.fill({ color: 0xff4444, alpha: 0.4 });
+          dg.fill({ color: 0xaa2222, alpha: 0.5 });
           dg.rect(b.minX * CELL, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0xff4444, alpha: 0.4 });
+          dg.fill({ color: 0xaa2222, alpha: 0.5 });
           dg.rect((b.maxX + 1) * CELL - 1, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0xff4444, alpha: 0.4 });
+          dg.fill({ color: 0xaa2222, alpha: 0.5 });
           dangerLayer.addChild(dg);
         }
 
@@ -495,241 +478,146 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
             clusters.push({ type: obs.type, cells, obs });
           }
 
+          // Pre-fetch obstacle textures (Nether palette)
+          const mudTex = getTexture('mud');
+          const iceTex = getTexture('blue_ice');
+          const graniteTex = getTexture('basalt_top');
+          const lavaTex = getTexture('lava');
+
           for (const cluster of clusters) {
-            const g = new Graphics();
             const half = CELL / 2;
 
             if (cluster.type === 'mud') {
-              // ── MUD: Organic brown blobs with puddles ──
-              // Base layer: opaque overlapping circles → merged blob shape
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.2;
-                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.2;
-                // Main blob circle (opaque so overlaps merge seamlessly)
-                g.circle(px + jx, py + jy, CELL * 0.62);
-                g.fill(0x4a3a1a);
-                // Outer splatter blobs for irregular edges
-                for (let s = 0; s < 4; s++) {
-                  const a = srand(cx, cy, s + 10) * Math.PI * 2;
-                  const d = CELL * (0.3 + srand(cx, cy, s + 20) * 0.35);
-                  const r = CELL * (0.12 + srand(cx, cy, s + 30) * 0.18);
-                  g.circle(px + Math.cos(a) * d, py + Math.sin(a) * d, r);
-                  g.fill(0x4a3a1a);
+              // ── MUD: Texture sprites (soul_soil) ──
+              if (mudTex) {
+                for (const [cx, cy] of cluster.cells) {
+                  const sp = new Sprite(mudTex);
+                  sp.x = cx * CELL; sp.y = cy * CELL;
+                  sp.width = CELL; sp.height = CELL;
+                  obstacleLayer.addChild(sp);
                 }
-              }
-              // Darker interior variation
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 3) - 0.5) * CELL * 0.35;
-                const jy = (srand(cx, cy, 4) - 0.5) * CELL * 0.35;
-                g.ellipse(px + jx, py + jy, CELL * 0.32, CELL * 0.24);
-                g.fill({ color: 0x3a2510, alpha: 0.6 });
-              }
-              // Wet puddle highlights
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 5) - 0.5) * CELL * 0.3;
-                const jy = (srand(cx, cy, 6) - 0.5) * CELL * 0.3;
-                // Dark puddle
-                g.ellipse(px + jx, py + jy, CELL * 0.2, CELL * 0.14);
-                g.fill({ color: 0x1a1005, alpha: 0.45 });
-                // Ripple ring
-                g.circle(px + jx, py + jy, CELL * 0.13);
-                g.stroke({ color: 0x7a6a3a, width: 0.6, alpha: 0.35 });
-                // Small specks around puddle
-                for (let s = 0; s < 2; s++) {
-                  const sa = srand(cx, cy, s + 40) * Math.PI * 2;
-                  const sd = CELL * 0.22;
-                  g.circle(px + jx + Math.cos(sa) * sd, py + jy + Math.sin(sa) * sd, 1);
-                  g.fill({ color: 0x6a5a2a, alpha: 0.5 });
+              } else {
+                const g = new Graphics();
+                for (const [cx, cy] of cluster.cells) {
+                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
+                  g.fill(0x3b2a1a);
                 }
+                obstacleLayer.addChild(g);
               }
 
             } else if (cluster.type === 'ice') {
-              // ── ICE: Frozen patches with soft glow edges ──
-              // Base icy blobs (opaque, merge seamlessly)
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.15;
-                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.15;
-                // Outer glow
-                g.circle(px + jx, py + jy, CELL * 0.72);
-                g.fill({ color: 0x3a8aaa, alpha: 0.25 });
-                // Main ice body
-                g.circle(px + jx, py + jy, CELL * 0.58);
-                g.fill(0x5ab8d8);
-                // Edge splatters for irregular shape
-                for (let s = 0; s < 3; s++) {
-                  const a = srand(cx, cy, s + 10) * Math.PI * 2;
-                  const d = CELL * (0.28 + srand(cx, cy, s + 20) * 0.3);
-                  const r = CELL * (0.1 + srand(cx, cy, s + 30) * 0.15);
-                  g.circle(px + Math.cos(a) * d, py + Math.sin(a) * d, r);
+              // ── ICE: Texture sprites ──
+              if (iceTex) {
+                for (const [cx, cy] of cluster.cells) {
+                  const sp = new Sprite(iceTex);
+                  sp.x = cx * CELL; sp.y = cy * CELL;
+                  sp.width = CELL; sp.height = CELL;
+                  obstacleLayer.addChild(sp);
+                }
+              } else {
+                const g = new Graphics();
+                for (const [cx, cy] of cluster.cells) {
+                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
                   g.fill(0x5ab8d8);
                 }
-              }
-              // Highlights — bright patches on surface
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const hx = (srand(cx, cy, 3) - 0.5) * CELL * 0.25;
-                const hy = (srand(cx, cy, 4) - 0.5) * CELL * 0.25;
-                g.ellipse(px + hx - CELL * 0.1, py + hy - CELL * 0.12, CELL * 0.18, CELL * 0.1);
-                g.fill({ color: 0xffffff, alpha: 0.3 });
-              }
-              // Crystalline crack lines across cluster
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const a1 = srand(cx, cy, 5) * Math.PI * 2;
-                const a2 = a1 + 1.2 + srand(cx, cy, 6) * 1.5;
-                const r1 = CELL * 0.3;
-                g.moveTo(px + Math.cos(a1) * r1, py + Math.sin(a1) * r1);
-                g.lineTo(px, py);
-                g.lineTo(px + Math.cos(a2) * r1, py + Math.sin(a2) * r1);
-                g.stroke({ color: 0xffffff, width: 0.5, alpha: 0.2 });
-                // Sparkle dot
-                g.circle(px + (srand(cx, cy, 7) - 0.5) * CELL * 0.3, py + (srand(cx, cy, 8) - 0.5) * CELL * 0.3, 1.2);
-                g.fill({ color: 0xffffff, alpha: 0.45 });
+                obstacleLayer.addChild(g);
               }
 
             } else if (cluster.type === 'pit') {
-              // ── PIT: Dark abyssal voids with glow rim ──
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.1;
-                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.1;
-                // Outer purple glow haze
-                g.circle(px + jx, py + jy, CELL * 0.7);
-                g.fill({ color: 0x1a0a30, alpha: 0.5 });
-              }
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.1;
-                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.1;
-                // Dark void circle
-                g.circle(px + jx, py + jy, CELL * 0.52);
-                g.fill(0x050010);
-                // Deepest center
-                g.circle(px + jx, py + jy, CELL * 0.3);
-                g.fill(0x020008);
-              }
-              // Glow rim on each cell
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.1;
-                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.1;
-                g.circle(px + jx, py + jy, CELL * 0.48);
-                g.stroke({ color: 0x7a3acc, width: 1.3, alpha: 0.35 });
-                // Central glow spec
-                g.circle(px + jx, py + jy, 1.5);
-                g.fill({ color: 0xaa66ff, alpha: 0.25 });
+              // ── PIT: Lava texture ──
+              if (lavaTex) {
+                for (const [cx, cy] of cluster.cells) {
+                  const sp = new Sprite(lavaTex);
+                  sp.x = cx * CELL; sp.y = cy * CELL;
+                  sp.width = CELL; sp.height = CELL;
+                  obstacleLayer.addChild(sp);
+                }
+              } else {
+                const g = new Graphics();
+                for (const [cx, cy] of cluster.cells) {
+                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
+                  g.fill(0xcc4400);
+                }
+                obstacleLayer.addChild(g);
               }
 
             } else if (cluster.type === 'ramp') {
-              // ── RAMP: Organic raised green mound with direction indicator ──
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.12;
-                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.12;
-                // Green mound blob
-                g.circle(px + jx, py + jy, CELL * 0.58);
-                g.fill(0x1a5a3a);
-                for (let s = 0; s < 2; s++) {
-                  const a = srand(cx, cy, s + 10) * Math.PI * 2;
-                  const d = CELL * 0.25;
-                  g.circle(px + Math.cos(a) * d, py + Math.sin(a) * d, CELL * 0.18);
-                  g.fill(0x1a5a3a);
+              // ── RAMP: Polished blackstone texture with direction arrow overlay ──
+              const rampTex = getTexture('polished_blackstone');
+              if (rampTex) {
+                for (const [cx, cy] of cluster.cells) {
+                  const sp = new Sprite(rampTex);
+                  sp.x = cx * CELL; sp.y = cy * CELL;
+                  sp.width = CELL; sp.height = CELL;
+                  obstacleLayer.addChild(sp);
                 }
               }
-              // Lighter raised center
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                g.circle(px, py, CELL * 0.35);
-                g.fill({ color: 0x2a7a4a, alpha: 0.5 });
-              }
-              // Direction arrows per cell
+              // Direction arrows per cell (overlay on top of texture)
+              const arrowGfx = new Graphics();
               const dir = cluster.obs.direction || 'UP';
               for (const [cx, cy] of cluster.cells) {
                 const mx = cx * CELL + half, my = cy * CELL + half;
                 const a = CELL * 0.22;
                 if (dir === 'UP') {
-                  g.moveTo(mx - a, my + a * 0.5); g.lineTo(mx, my - a * 0.6); g.lineTo(mx + a, my + a * 0.5);
+                  arrowGfx.moveTo(mx - a, my + a * 0.5); arrowGfx.lineTo(mx, my - a * 0.6); arrowGfx.lineTo(mx + a, my + a * 0.5);
                 } else if (dir === 'DOWN') {
-                  g.moveTo(mx - a, my - a * 0.5); g.lineTo(mx, my + a * 0.6); g.lineTo(mx + a, my - a * 0.5);
+                  arrowGfx.moveTo(mx - a, my - a * 0.5); arrowGfx.lineTo(mx, my + a * 0.6); arrowGfx.lineTo(mx + a, my - a * 0.5);
                 } else if (dir === 'LEFT') {
-                  g.moveTo(mx + a * 0.5, my - a); g.lineTo(mx - a * 0.6, my); g.lineTo(mx + a * 0.5, my + a);
+                  arrowGfx.moveTo(mx + a * 0.5, my - a); arrowGfx.lineTo(mx - a * 0.6, my); arrowGfx.lineTo(mx + a * 0.5, my + a);
                 } else {
-                  g.moveTo(mx - a * 0.5, my - a); g.lineTo(mx + a * 0.6, my); g.lineTo(mx - a * 0.5, my + a);
+                  arrowGfx.moveTo(mx - a * 0.5, my - a); arrowGfx.lineTo(mx + a * 0.6, my); arrowGfx.lineTo(mx - a * 0.5, my + a);
                 }
-                g.stroke({ color: 0xffffff, width: 1.2, alpha: 0.45 });
+                arrowGfx.stroke({ color: 0xffffff, width: 2, alpha: 0.7 });
               }
+              obstacleLayer.addChild(arrowGfx);
 
             } else {
-              // ── ROCK: Irregular stone shapes with cracks ──
-              // First pass: big irregular blobs per cell
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                const jx = (srand(cx, cy, 0) - 0.5) * CELL * 0.15;
-                const jy = (srand(cx, cy, 1) - 0.5) * CELL * 0.15;
-                // Draw rock as irregular polygon (6-8 vertices)
-                const verts = 6 + Math.floor(srand(cx, cy, 2) * 3);
-                const baseR = CELL * 0.52;
-                g.moveTo(
-                  px + jx + Math.cos(0) * (baseR + (srand(cx, cy, 100) - 0.5) * CELL * 0.2),
-                  py + jy + Math.sin(0) * (baseR + (srand(cx, cy, 101) - 0.5) * CELL * 0.2),
-                );
-                for (let v = 1; v <= verts; v++) {
-                  const angle = (v / verts) * Math.PI * 2;
-                  const rr = baseR + (srand(cx, cy, v + 50) - 0.5) * CELL * 0.25;
-                  g.lineTo(px + jx + Math.cos(angle) * rr, py + jy + Math.sin(angle) * rr);
+              // ── ROCK: Texture sprites with crack overlay ──
+              if (graniteTex) {
+                for (const [cx, cy] of cluster.cells) {
+                  const sp = new Sprite(graniteTex);
+                  sp.x = cx * CELL; sp.y = cy * CELL;
+                  sp.width = CELL; sp.height = CELL;
+                  obstacleLayer.addChild(sp);
                 }
-                g.closePath();
-                g.fill(0x5a5a7a);
-              }
-              // Highlight edges on top-left
-              for (const [cx, cy] of cluster.cells) {
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                g.ellipse(px - CELL * 0.1, py - CELL * 0.12, CELL * 0.22, CELL * 0.16);
-                g.fill({ color: 0x7a7a9a, alpha: 0.35 });
-              }
-              // Cracks based on HP
-              for (const [cx, cy] of cluster.cells) {
-                const cellObs = obsMap[`${cx},${cy}`];
-                if (!cellObs || cellObs.hp === undefined) continue;
-                const px = cx * CELL + half;
-                const py = cy * CELL + half;
-                if (cellObs.hp < 30) {
-                  const a1 = srand(cx, cy, 80) * Math.PI * 2;
-                  const a2 = a1 + 1.5 + srand(cx, cy, 81);
-                  g.moveTo(px + Math.cos(a1) * CELL * 0.35, py + Math.sin(a1) * CELL * 0.35);
-                  g.lineTo(px, py);
-                  g.lineTo(px + Math.cos(a2) * CELL * 0.35, py + Math.sin(a2) * CELL * 0.35);
-                  g.stroke({ color: 0x2a2a4a, width: 1.3, alpha: 0.8 });
+                // Crack overlay for damaged rocks
+                const crackGfx = new Graphics();
+                let hasCracks = false;
+                for (const [cx, cy] of cluster.cells) {
+                  const cellObs = obsMap[`${cx},${cy}`];
+                  if (!cellObs || cellObs.hp === undefined) continue;
+                  const px = cx * CELL + half;
+                  const py = cy * CELL + half;
+                  if (cellObs.hp < 30) {
+                    hasCracks = true;
+                    const a1 = srand(cx, cy, 80) * Math.PI * 2;
+                    const a2 = a1 + 1.5 + srand(cx, cy, 81);
+                    crackGfx.moveTo(px + Math.cos(a1) * CELL * 0.35, py + Math.sin(a1) * CELL * 0.35);
+                    crackGfx.lineTo(px, py);
+                    crackGfx.lineTo(px + Math.cos(a2) * CELL * 0.35, py + Math.sin(a2) * CELL * 0.35);
+                    crackGfx.stroke({ color: 0x3a2020, width: 1.3, alpha: 0.8 });
+                  }
+                  if (cellObs.hp < 15) {
+                    hasCracks = true;
+                    const a3 = srand(cx, cy, 82) * Math.PI * 2;
+                    crackGfx.moveTo(px, py);
+                    crackGfx.lineTo(px + Math.cos(a3) * CELL * 0.4, py + Math.sin(a3) * CELL * 0.4);
+                    crackGfx.stroke({ color: 0x2a1515, width: 1.6, alpha: 0.9 });
+                    crackGfx.circle(px + (srand(cx, cy, 83) - 0.5) * CELL * 0.3, py + (srand(cx, cy, 84) - 0.5) * CELL * 0.3, 1.3);
+                    crackGfx.fill({ color: 0x6a4a3a, alpha: 0.6 });
+                  }
                 }
-                if (cellObs.hp < 15) {
-                  const a3 = srand(cx, cy, 82) * Math.PI * 2;
-                  g.moveTo(px, py);
-                  g.lineTo(px + Math.cos(a3) * CELL * 0.4, py + Math.sin(a3) * CELL * 0.4);
-                  g.stroke({ color: 0x1a1a3a, width: 1.6, alpha: 0.9 });
-                  // Debris chips
-                  g.circle(px + (srand(cx, cy, 83) - 0.5) * CELL * 0.3, py + (srand(cx, cy, 84) - 0.5) * CELL * 0.3, 1.3);
-                  g.fill({ color: 0x4a4a6a, alpha: 0.6 });
+                if (hasCracks) obstacleLayer.addChild(crackGfx);
+                else crackGfx.destroy();
+              } else {
+                const g = new Graphics();
+                for (const [cx, cy] of cluster.cells) {
+                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
+                  g.fill(0x5a4a3a);
                 }
+                obstacleLayer.addChild(g);
               }
             }
-            obstacleLayer.addChild(g);
           }
         }
 
@@ -742,90 +630,35 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
             const iy = parseInt(yStr) * CELL + CELL / 2;
             const color = ITEM_COLORS[item.type] ?? 0xffffff;
             const g = new Graphics();
-            const s = CELL / 3; // scale factor for icons
 
             // Glow circle
             g.circle(ix, iy, CELL / 2 + 2);
             g.fill({ color, alpha: 0.15 });
 
-            if (item.type === 'speed') {
-              g.moveTo(ix + s * 0.3, iy - s);
-              g.lineTo(ix - s * 0.3, iy - s * 0.15);
-              g.lineTo(ix + s * 0.3, iy);
-              g.lineTo(ix - s * 0.3, iy + s);
-              g.stroke({ color, width: 2 });
-            } else if (item.type === 'damage') {
-              g.moveTo(ix - s, iy - s);
-              g.lineTo(ix + s, iy + s);
-              g.stroke({ color, width: 2 });
-              g.moveTo(ix + s, iy - s);
-              g.lineTo(ix - s, iy + s);
-              g.stroke({ color, width: 2 });
-            } else if (item.type === 'health') {
-              const t = s * 0.35;
-              g.rect(ix - t, iy - s, t * 2, s * 2);
-              g.fill(color);
-              g.rect(ix - s, iy - t, s * 2, t * 2);
-              g.fill(color);
-            } else if (item.type === 'shield') {
-              g.circle(ix, iy, s);
-              g.stroke({ color, width: 2 });
-              g.circle(ix, iy, s * 0.35);
-              g.fill(color);
-            } else if (item.type === 'magnet') {
-              g.moveTo(ix - s, iy + s);
-              g.lineTo(ix - s, iy - s * 0.3);
-              g.lineTo(ix - s * 0.3, iy - s);
-              g.lineTo(ix + s * 0.3, iy - s);
-              g.lineTo(ix + s, iy - s * 0.3);
-              g.lineTo(ix + s, iy + s);
-              g.stroke({ color, width: 2 });
-            } else if (item.type === 'treasure') {
-              // Treasure chest icon — golden box with lid
-              const bw = s * 1.4, bh = s * 0.9;
-              // Chest body
-              g.rect(ix - bw / 2, iy - bh / 4, bw, bh);
-              g.fill(0xb8860b);
-              // Chest lid (trapezoid top)
-              g.moveTo(ix - bw / 2 - 1, iy - bh / 4);
-              g.lineTo(ix - bw / 2 + 1, iy - bh / 4 - bh * 0.5);
-              g.lineTo(ix + bw / 2 - 1, iy - bh / 4 - bh * 0.5);
-              g.lineTo(ix + bw / 2 + 1, iy - bh / 4);
-              g.closePath();
-              g.fill(0xdaa520);
-              // Lock / clasp in center
-              g.circle(ix, iy + bh * 0.15, s * 0.2);
-              g.fill(0xffd700);
-              // Sparkle particles
-              g.circle(ix - s * 0.5, iy - s * 0.8, 1.2);
-              g.fill({ color: 0xfff8dc, alpha: 0.8 });
-              g.circle(ix + s * 0.6, iy - s * 0.6, 1);
-              g.fill({ color: 0xfff8dc, alpha: 0.6 });
-              // Outer golden glow
-              g.circle(ix, iy, CELL / 2 + 3);
-              g.stroke({ color: 0xfbbf24, width: 1.5, alpha: 0.3 });
-            } else if (item.type === 'exp_bottle') {
-              // EXP bottle icon — potion bottle shape
-              const bw = s * 0.5, bh = s * 1.2;
-              // Bottle body (rounded rect)
-              g.roundRect(ix - bw / 2, iy - bh / 4, bw, bh, 2);
-              g.fill(0x06b6d4);
-              // Bottle neck
-              g.rect(ix - bw / 4, iy - bh / 4 - bh * 0.3, bw / 2, bh * 0.35);
-              g.fill(0x0891b2);
-              // Cork
-              g.roundRect(ix - bw / 3, iy - bh / 4 - bh * 0.35, bw * 0.66, bh * 0.12, 1);
-              g.fill(0x92400e);
-              // Liquid shimmer inside bottle
-              g.roundRect(ix - bw / 2 + 1, iy + bh * 0.15, bw - 2, bh * 0.4, 1);
-              g.fill({ color: 0x67e8f9, alpha: 0.6 });
-              // XP label star
-              g.star(ix, iy + bh * 0.05, 4, s * 0.2, s * 0.1);
-              g.fill(0xffffff);
-              // Cyan glow
-              g.circle(ix, iy, CELL / 2 + 3);
-              g.stroke({ color: 0x22d3ee, width: 1.5, alpha: 0.3 });
+            // Sprite lookup for item types
+            const ITEM_TEXTURE_MAP: Record<string, string> = {
+              speed: 'sugar',
+              damage: 'iron_sword',
+              health: 'cooked_beef',
+              shield: 'iron_chestplate',
+              magnet: 'compass_12',
+              treasure: 'gold_ingot',
+              exp_bottle: 'experience_bottle',
+            };
+
+            const texKey = ITEM_TEXTURE_MAP[item.type];
+            const itemTex = texKey ? getTexture(texKey) : null;
+
+            if (itemTex) {
+              // Slightly oversized so items pop; sword gets extra scale
+              const scale = item.type === 'damage' ? 1.5 : 1.25;
+              const sz = CELL * scale;
+              const sp = new Sprite(itemTex);
+              sp.width = sz; sp.height = sz;
+              sp.x = ix - sz / 2; sp.y = iy - sz / 2;
+              itemLayer.addChild(sp);
             } else {
+              // Fallback: generic star icon
               g.star(ix, iy, 4, CELL / 4, CELL / 6);
               g.fill(color);
             }
@@ -955,7 +788,7 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
           pg.circle(cx, cy, r - 4);
           pg.stroke({ color: 0x818cf8, width: 1, alpha: 0.3 });
           pg.circle(cx, cy, r + 3);
-          pg.stroke({ color: 0x4f46e5, width: 1, alpha: 0.15 });
+          pg.stroke({ color: 0xd4440a, width: 1, alpha: 0.15 });
           pulseLayer.addChild(pg);
         }
 
@@ -1119,7 +952,7 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
           // Buff aura
           if (bot.buffs) {
             let auraColor = -1;
-            if (bot.buffs.damage && bot.buffs.damage > 0) auraColor = 0xef4444;
+            if (bot.buffs.damage && bot.buffs.damage > 0) auraColor = 0xb91c1c;
             else if (bot.buffs.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
             else if (bot.buffs.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
             if (auraColor >= 0) {
