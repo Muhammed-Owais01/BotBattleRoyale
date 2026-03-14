@@ -9,7 +9,10 @@ let cachedDb: Db | null = null;
 export async function getDb(): Promise<Db> {
   if (cachedDb) return cachedDb;
 
-  const client = new MongoClient(MONGO_URI);
+  const client = new MongoClient(MONGO_URI, {
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 5000,
+  });
   await client.connect();
   cachedClient = client;
   cachedDb = client.db(DB_NAME);

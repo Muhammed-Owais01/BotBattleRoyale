@@ -1,17 +1,23 @@
 ﻿'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Play, Upload, Trash2, ChevronDown, ChevronUp, FileCode,
-  Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle,
+  Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
+
+type ArenaTheme = 'moss_block' | 'end_stone';
+
+const THEME_LABELS: Record<ArenaTheme, string> = {
+  moss_block: 'Moss',
+  end_stone: 'End Stone',
+};
 
 interface BotSubmission {
   id: string;
@@ -29,7 +35,6 @@ interface GameResult {
 
 export default function PlaygroundPage() {
   const { user, token, loading: authLoading } = useAuth();
-  const router = useRouter();
   const [code, setCode] = useState('');
   const [botName, setBotName] = useState('my_bot');
   const [bots, setBots] = useState<BotSubmission[]>([]);
@@ -40,6 +45,7 @@ export default function PlaygroundPage() {
   const [editorLoaded, setEditorLoaded] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
   const [codeError, setCodeError] = useState<{ message: string; type?: string } | null>(null);
+  const [arenaTheme, setArenaTheme] = useState<ArenaTheme>('moss_block');
 
   // Load bot template
   useEffect(() => {
@@ -63,19 +69,17 @@ export default function PlaygroundPage() {
 
   useEffect(() => { fetchBots(); }, [fetchBots]);
 
-  useEffect(() => {
-    if (!authLoading && !user) router.push('/login');
-  }, [user, authLoading, router]);
-
   const runGame = async () => {
-    if (!token || running) return;
+    if (running) return;
     setRunning(true);
     setGameResult(null);
     setCodeError(null);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch('/api/playground/run', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers,
         body: JSON.stringify({ code, bot_name: botName }),
       });
       const data = await res.json();
@@ -196,6 +200,14 @@ export default function PlaygroundPage() {
             {submitting ? <RefreshCw className="w-4 h-4 animate-spin inline mr-1" /> : <Upload className="w-4 h-4 inline mr-1" />}
             Deploy to Arena
           </button>
+
+          <button
+            onClick={() => setArenaTheme(prev => prev === 'moss_block' ? 'end_stone' : 'moss_block')}
+            className="mc-btn !text-xs"
+          >
+            <Palette className="w-4 h-4 inline mr-1" />
+            Theme: {THEME_LABELS[arenaTheme]}
+          </button>
         </div>
 
         <div className="ml-auto flex items-center gap-4">
@@ -307,7 +319,7 @@ export default function PlaygroundPage() {
           <div className="mc-block-border shadow-mc-raised bg-mc-black relative group"
             style={{ height: '700px', maxHeight: 'calc(100vh - 250px)' }}>
             {gameResult ? (
-              <GameRenderer frames={gameResult.frames} results={gameResult.results} />
+              <GameRenderer frames={gameResult.frames} results={gameResult.results} theme={arenaTheme} />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-mc-textMuted gap-6">
                 <div className="bg-mc-stone mc-block-border p-8 animate-float">

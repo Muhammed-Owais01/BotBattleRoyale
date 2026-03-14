@@ -38,10 +38,44 @@ interface GameFrame {
   tunnel?: { x: number; y: number };
 }
 
+export type ArenaTheme = 'moss_block' | 'end_stone';
+
+interface ThemeConfig {
+  bgTex: string;       // primary tile texture key
+  scatterTex1: string; // scatter overlay 1
+  scatterTex2: string; // scatter overlay 2 (warm highlights)
+  bgFallback: number;  // solid color fallback
+  tileAlpha: number;
+  scatter1Alpha: number;
+  scatter2Alpha: number;
+}
+
+const THEMES: Record<ArenaTheme, ThemeConfig> = {
+  moss_block: {
+    bgTex: 'moss_block',
+    scatterTex1: 'soul_sand',
+    scatterTex2: 'glowstone',
+    bgFallback: 0x1a2e0a,
+    tileAlpha: 0.75,
+    scatter1Alpha: 0.4,
+    scatter2Alpha: 0.35,
+  },
+  end_stone: {
+    bgTex: 'end_stone',
+    scatterTex1: 'soul_soil',
+    scatterTex2: 'glowstone',
+    bgFallback: 0x2a2a1a,
+    tileAlpha: 0.78,
+    scatter1Alpha: 0.35,
+    scatter2Alpha: 0.3,
+  },
+};
+
 interface Props {
   frames: GameFrame[];
   results: any[];
   onComplete?: () => void;
+  theme?: ArenaTheme;
 }
 
 /* ───────── constants ───────── */
@@ -208,7 +242,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block' }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const stateRef = useRef({
@@ -286,7 +320,7 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
       worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
       app.stage.addChild(worldContainer);
 
-      /* ── netherrack tiled background with soul_sand scatter ── */
+      /* ── themed tiled background ── */
       const bgGfx = new Graphics();
 
       // Deterministic noise helper
@@ -295,47 +329,49 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
         return v - Math.floor(v);
       };
 
+      const themeConfig = THEMES[theme];
+
       // Solid dark base (fallback)
       bgGfx.rect(0, 0, GRID_W * CELL, GRID_H * CELL);
-      bgGfx.fill(BG);
+      bgGfx.fill(themeConfig.bgFallback);
       bgLayer.addChild(bgGfx);
 
-      // Tile background with netherrack + soul_sand & glowstone scatter
-      const netherTex = getTexture('netherrack');
-      const soulSandTex = getTexture('soul_sand');
-      const glowstoneTex = getTexture('glowstone');
+      // Tile background with themed texture + scatter
+      const bgBaseTex = getTexture(themeConfig.bgTex);
+      const scatter1Tex = getTexture(themeConfig.scatterTex1);
+      const scatter2Tex = getTexture(themeConfig.scatterTex2);
 
-      if (netherTex) {
+      if (bgBaseTex) {
         const bgTileContainer = new Container();
         for (let gx = 0; gx < GRID_W; gx++) {
           for (let gy = 0; gy < GRID_H; gy++) {
-            const sp = new Sprite(netherTex);
+            const sp = new Sprite(bgBaseTex);
             sp.x = gx * CELL;
             sp.y = gy * CELL;
             sp.width = CELL;
             sp.height = CELL;
-            sp.alpha = 0.72;
+            sp.alpha = themeConfig.tileAlpha;
             bgTileContainer.addChild(sp);
 
             const n = noise2d(gx * 7.31, gy * 13.17);
-            // ~12% chance for soul_sand scatter overlay
-            if (soulSandTex && n > 0.88) {
-              const scatter = new Sprite(soulSandTex);
+            // ~12% chance for scatter overlay 1
+            if (scatter1Tex && n > 0.88) {
+              const scatter = new Sprite(scatter1Tex);
               scatter.x = gx * CELL;
               scatter.y = gy * CELL;
               scatter.width = CELL;
               scatter.height = CELL;
-              scatter.alpha = 0.5;
+              scatter.alpha = themeConfig.scatter1Alpha;
               bgTileContainer.addChild(scatter);
             }
-            // ~5% chance for glowstone scatter (warm highlights)
-            else if (glowstoneTex && n > 0.03 && n < 0.08) {
-              const glow = new Sprite(glowstoneTex);
+            // ~5% chance for scatter overlay 2 (highlights)
+            else if (scatter2Tex && n > 0.03 && n < 0.08) {
+              const glow = new Sprite(scatter2Tex);
               glow.x = gx * CELL;
               glow.y = gy * CELL;
               glow.width = CELL;
               glow.height = CELL;
-              glow.alpha = 0.45;
+              glow.alpha = themeConfig.scatter2Alpha;
               bgTileContainer.addChild(glow);
             }
           }
@@ -1188,7 +1224,7 @@ export default function GameRenderer({ frames, results, onComplete }: Props) {
       stateRef.current.blastMarks = [];
       stateRef.current.lastStaticFrame = -1;
     };
-  }, [frames]);
+  }, [frames, theme]);
 
   /* ── sync state refs ── */
   useEffect(() => { stateRef.current.playing = playing; }, [playing]);
