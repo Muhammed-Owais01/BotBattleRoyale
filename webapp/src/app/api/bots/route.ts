@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { findUserById, getUserSubmissions, createSubmission, deactivateUserBots, submissionToDict } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { loadBotFromCode } from '@/lib/game-engine';
+import { getActiveCompetition } from '@/lib/tournament';
 
 async function getUser(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -23,6 +24,15 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  // Check if submissions are locked for an active competition
+  const activeComp = await getActiveCompetition();
+  if (activeComp?.submissions_locked) {
+    return NextResponse.json(
+      { error: 'Submissions are locked for the current competition round. Please wait for the next coding phase.' },
+      { status: 423 },
+    );
+  }
 
   const { code, bot_name } = await req.json();
   if (!code || !bot_name) {

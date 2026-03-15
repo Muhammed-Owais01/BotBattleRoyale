@@ -8,6 +8,7 @@ import {
   Shield, Users, Trophy, Play, Plus, Trash2, ChevronDown,
   ChevronUp, ArrowRight, Crown, Skull, CheckCircle, Circle, Clock,
   Swords, UserPlus, Shuffle, Settings, ArrowLeft, Eye, RotateCcw, RefreshCw, Timer,
+  Lock, Unlock, ArrowRightCircle, MoveRight, GripVertical, X, Edit3, Save,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -17,6 +18,7 @@ interface Participant {
   submission_id: string;
   bot_name: string;
   username: string;
+  user_id: string;
   bracket: string;
 }
 
@@ -53,6 +55,14 @@ interface TournamentRound {
   advance_losers_count: number;
 }
 
+interface RoundConfig {
+  round_number: number;
+  coding_time_minutes: number;
+  target_playback_seconds: number;
+  winners_per_match: number;
+  losers_per_match: number;
+}
+
 interface Tournament {
   id: string;
   name: string;
@@ -61,6 +71,12 @@ interface Tournament {
   config: { players_per_match: number; total_rounds: number };
   participants: Participant[];
   rounds: TournamentRound[];
+  competition_phase?: string;
+  coding_deadline?: number | null;
+  submissions_locked?: boolean;
+  carried_levels?: Record<string, any>;
+  round_configs?: RoundConfig[];
+  auto_submitted?: string[];
 }
 
 export default function TournamentPage() {
@@ -74,19 +90,38 @@ export default function TournamentPage() {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPPM, setNewPPM] = useState(10);
-  const [newRounds, setNewRounds] = useState(3);
+
+  // Round config state for creation
+  const [roundConfigs, setRoundConfigs] = useState<RoundConfig[]>([
+    { round_number: 1, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 5 },
+    { round_number: 2, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 0 },
+    { round_number: 3, coding_time_minutes: 25, target_playback_seconds: 180, winners_per_match: 10, losers_per_match: 0 },
+  ]);
 
   // Match viewer state
   const [viewingMatch, setViewingMatch] = useState<{ frames: any[]; results: any[]; playback_start?: number } | null>(null);
   const [runningMatch, setRunningMatch] = useState<string | null>(null);
   const [loadingReplay, setLoadingReplay] = useState<string | null>(null);
-  // Cache replays so they persist when modal is closed
   const [replayCache, setReplayCache] = useState<Record<string, { frames: any[]; results: any[] }>>({});
 
-  // Admin playback sync: wait for playback_start before mounting GameRenderer
+  // Admin playback sync
   const [adminPlaybackReady, setAdminPlaybackReady] = useState(false);
   const [adminCountdown, setAdminCountdown] = useState<number | null>(null);
   const adminCountdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Competition flow state
+  const [codingTimeLeft, setCodingTimeLeft] = useState<string>('');
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  // Move participant state
+  const [movingParticipant, setMovingParticipant] = useState<{ subId: string; fromMatchId: string } | null>(null);
+
+  // Adding participant to match state
+  const [addingToMatch, setAddingToMatch] = useState<string | null>(null); // match_id
+
+  // Edit round config state
+  const [editingConfig, setEditingConfig] = useState(false);
+  const [editConfigs, setEditConfigs] = useState<RoundConfig[]>([]);
 
   useEffect(() => {
     if (!viewingMatch) {
@@ -95,7 +130,6 @@ export default function TournamentPage() {
       if (adminCountdownRef.current) clearInterval(adminCountdownRef.current);
       return;
     }
-    // No playback_start = cached replay, play immediately
     if (!viewingMatch.playback_start) {
       setAdminPlaybackReady(true);
       setAdminCountdown(null);
@@ -118,14 +152,26 @@ export default function TournamentPage() {
     };
   }, [viewingMatch]);
 
-  // Round generation state
-  const [genRoundNum, setGenRoundNum] = useState(1);
-  const [genBracket, setGenBracket] = useState<string>('initial');
-  const [genWinners, setGenWinners] = useState(4);
-  const [genLosers, setGenLosers] = useState(3);
-  const [genPPM, setGenPPM] = useState(10);
-  const [genName, setGenName] = useState('');
-  const [showGenRound, setShowGenRound] = useState(false);
+  // Coding phase countdown timer
+  useEffect(() => {
+    if (!activeTournament?.coding_deadline) {
+      setCodingTimeLeft('');
+      return;
+    }
+    const update = () => {
+      const remaining = (activeTournament.coding_deadline ?? 0) - Date.now();
+      if (remaining <= 0) {
+        setCodingTimeLeft('00:00');
+      } else {
+        const m = Math.floor(remaining / 60000);
+        const s = Math.floor((remaining % 60000) / 1000);
+        setCodingTimeLeft(`${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`);
+      }
+    };
+    update();
+    const interval = setInterval(update, 500);
+    return () => clearInterval(interval);
+  }, [activeTournament?.coding_deadline]);
 
   const headers = useCallback(() => ({
     Authorization: `Bearer ${token}`,
@@ -185,6 +231,16 @@ export default function TournamentPage() {
     } catch {}
   };
 
+  // Periodic refresh during active competition phases
+  useEffect(() => {
+    if (!activeTournament) return;
+    const phase = activeTournament.competition_phase;
+    if (!phase || phase === 'setup' || phase === 'completed') return;
+    const interval = setInterval(() => refreshTournament(activeTournament.id), 5000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTournament?.id, activeTournament?.competition_phase]);
+
   const handleCreate = async () => {
     if (!token || !newName.trim()) return;
     setCreating(true);
@@ -196,7 +252,8 @@ export default function TournamentPage() {
           action: 'create',
           name: newName,
           players_per_match: newPPM,
-          total_rounds: newRounds,
+          total_rounds: 3,
+          round_configs: roundConfigs,
         }),
       });
       if (res.ok) {
@@ -204,7 +261,7 @@ export default function TournamentPage() {
         setTournaments(prev => [data.tournament, ...prev]);
         setActiveTournament(data.tournament);
         setNewName('');
-        toast.success('Tournament created!');
+        toast.success('Competition created!');
       }
     } catch (e: any) {
       toast.error(e.message);
@@ -214,34 +271,19 @@ export default function TournamentPage() {
 
   const handleDelete = async (id: string) => {
     if (!token) return;
-    if (!confirm('Delete this tournament?')) return;
+    if (!confirm('Delete this competition?')) return;
     await fetch(`/api/admin/tournaments/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
     setTournaments(prev => prev.filter(t => t.id !== id));
     if (activeTournament?.id === id) setActiveTournament(null);
-    toast.success('Tournament deleted');
-  };
-
-  const handlePurgeData = async () => {
-    if (!token) return;
-    if (!confirm('Purge all finished live matches and old replay data? This cannot be undone.')) return;
-    try {
-      const res = await fetch('/api/admin/tournaments', {
-        method: 'POST',
-        headers: headers(),
-        body: JSON.stringify({ action: 'purge_data' }),
-      });
-      const data = await res.json();
-      toast.success(`Purged ${data.purged.live_matches_deleted} live matches`);
-    } catch {
-      toast.error('Purge failed');
-    }
+    toast.success('Competition deleted');
   };
 
   const addAllActive = async () => {
     if (!token || !activeTournament) return;
+    setActionLoading('add_all');
     const res = await fetch('/api/admin/tournaments', {
       method: 'POST',
       headers: headers(),
@@ -254,6 +296,7 @@ export default function TournamentPage() {
       await refreshTournament(activeTournament.id);
       toast.success('All active bots added');
     }
+    setActionLoading(null);
   };
 
   const removeParticipant = async (subId: string) => {
@@ -270,27 +313,83 @@ export default function TournamentPage() {
     await refreshTournament(activeTournament.id);
   };
 
-  const generateRound = async () => {
+  // ── Competition Flow Actions ──
+
+  const doAction = async (action: string, extra: Record<string, any> = {}) => {
     if (!token || !activeTournament) return;
-    const res = await fetch('/api/admin/tournaments', {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({
-        action: 'generate_round',
-        tournament_id: activeTournament.id,
-        round_number: genRoundNum,
-        bracket: genBracket,
-        advance_winners: genWinners,
-        advance_losers: genLosers,
-        players_per_match: genPPM,
-        round_name: genName || undefined,
-      }),
-    });
-    if (res.ok) {
-      await refreshTournament(activeTournament.id);
-      setShowGenRound(false);
-      toast.success(`Round ${genRoundNum} generated`);
+    setActionLoading(action);
+    try {
+      const res = await fetch('/api/admin/tournaments', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          action,
+          tournament_id: activeTournament.id,
+          ...extra,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      if (data.tournament) {
+        setActiveTournament(data.tournament);
+        setTournaments(prev => prev.map(t => t.id === activeTournament.id ? data.tournament : t));
+      }
+      if (data.auto_submitted?.length > 0) {
+        toast.success(`Default code auto-submitted for: ${data.auto_submitted.join(', ')}`);
+      }
+      return data;
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setActionLoading(null);
     }
+  };
+
+  const startCoding = (roundNumber: number) => doAction('start_coding_phase', { round_number: roundNumber });
+  const lockSubs = () => doAction('lock_submissions');
+  const startMatches = (roundNumber: number) => doAction('start_matches_phase', { round_number: roundNumber });
+  const autoGenMatches = (roundNumber: number) => doAction('auto_generate_matches', { round_number: roundNumber });
+  const advancePhase = () => doAction('advance_phase');
+  const refreshParticipants = async () => {
+    const data = await doAction('refresh_participants');
+    if (data?.refreshed !== undefined) {
+      toast.success(`Refreshed — ${data.refreshed} submission(s) updated`);
+    }
+  };
+
+  // Manual match management
+  const createMatch = (roundNumber: number) => doAction('create_match', { round_number: roundNumber });
+  const deleteMatchAction = (roundNumber: number, matchId: string) => {
+    if (!confirm('Delete this match?')) return;
+    doAction('delete_match', { round_number: roundNumber, match_id: matchId });
+  };
+  const addToMatchAction = (roundNumber: number, matchId: string, submissionId: string) => {
+    doAction('add_to_match', { round_number: roundNumber, match_id: matchId, submission_id: submissionId });
+    setAddingToMatch(null);
+  };
+  const removeFromMatchAction = (roundNumber: number, matchId: string, submissionId: string) => {
+    doAction('remove_from_match', { round_number: roundNumber, match_id: matchId, submission_id: submissionId });
+  };
+  const resetMatchAction = async (roundNumber: number, matchId: string) => {
+    if (!confirm('Reset this match to pending? This will clear results.')) return;
+    await doAction('reset_match', { round_number: roundNumber, match_id: matchId });
+  };
+  const saveRoundConfigs = async () => {
+    await doAction('update_round_config', { round_configs: editConfigs });
+    setEditingConfig(false);
+    toast.success('Round config updated');
+  };
+
+  const moveParticipant = async (subId: string, fromMatchId: string, toMatchId: string) => {
+    const phase = activeTournament?.competition_phase ?? '';
+    const roundNumber = phase.includes('1') ? 1 : phase.includes('2') ? 2 : 3;
+    await doAction('move_participant', {
+      round_number: roundNumber,
+      submission_id: subId,
+      from_match_id: fromMatchId,
+      to_match_id: toMatchId,
+    });
+    setMovingParticipant(null);
   };
 
   const runMatch = async (roundNumber: number, matchId: string, advW?: number, advL?: number) => {
@@ -312,7 +411,6 @@ export default function TournamentPage() {
       if (!res.ok) throw new Error(data.error);
       const matchData = { frames: data.frames, results: data.results, playback_start: data.playback_start as number | undefined };
       setViewingMatch(matchData);
-      // Cache the replay for later
       setReplayCache(prev => ({ ...prev, [matchId]: matchData }));
       await refreshTournament(activeTournament.id);
       toast.success(`Match completed — ${data.total_turns} turns`);
@@ -323,7 +421,6 @@ export default function TournamentPage() {
   };
 
   const loadReplay = async (matchId: string) => {
-    // Check cache first
     if (replayCache[matchId]) {
       setViewingMatch(replayCache[matchId]);
       return;
@@ -378,76 +475,110 @@ export default function TournamentPage() {
             <Trophy className="w-6 h-6 text-mc-gold" />
           </div>
           <h1 className="font-pixel text-2xl text-mc-gold mc-gold-shadow">
-            Tournament Manager
+            Competition Manager
           </h1>
-          <button
-            onClick={handlePurgeData}
-            className="ml-auto mc-btn text-xs flex items-center gap-1 bg-mc-stone hover:bg-red-900/40 text-mc-textMuted hover:text-red-400 transition-colors"
-          >
-            <Trash2 className="w-3 h-3" /> Purge Old Data
-          </button>
         </div>
 
-        {/* Create Tournament */}
+        {/* Create Competition */}
         <div className="bg-mc-cobble mc-block-border p-6 mb-6">
-          <h2 className="font-pixel text-sm text-mc-textPrimary mb-3 flex items-center gap-2">
-            <Plus className="w-4 h-4 text-mc-grass" /> Create Tournament
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-4 flex items-center gap-2">
+            <Plus className="w-4 h-4 text-mc-grass" /> Create Competition
           </h2>
-          <div className="flex flex-wrap gap-3 items-end">
+          <div className="flex flex-wrap gap-3 items-end mb-4">
             <div>
               <label className="block font-pixel text-xs text-mc-textMuted mb-1">Name</label>
               <input
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
                 className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-3 py-2 w-64 focus:outline-none focus:shadow-mc-glow"
-                placeholder="e.g. BotBattle Championship 2025"
+                placeholder="e.g. BotBattle Championship"
               />
             </div>
             <div>
               <label className="block font-pixel text-xs text-mc-textMuted mb-1">Players/Match</label>
               <input
-                type="number" min={2} max={20} value={newPPM}
+                type="number" min={2} max={50} value={newPPM}
                 onChange={e => setNewPPM(Number(e.target.value))}
                 className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-3 py-2 w-24 focus:outline-none focus:shadow-mc-glow"
               />
             </div>
-            <div>
-              <label className="block font-pixel text-xs text-mc-textMuted mb-1">Rounds</label>
-              <input
-                type="number" min={1} max={10} value={newRounds}
-                onChange={e => setNewRounds(Number(e.target.value))}
-                className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-3 py-2 w-20 focus:outline-none focus:shadow-mc-glow"
-              />
-            </div>
-            <button
-              onClick={handleCreate}
-              disabled={creating || !newName.trim()}
-              className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50"
-            >
-              {creating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-              Create
-            </button>
           </div>
+
+          {/* Round Configs */}
+          <h3 className="font-pixel text-xs text-mc-textMuted mb-2">Round Configuration</h3>
+          <div className="space-y-2 mb-4">
+            {roundConfigs.map((rc, i) => (
+              <div key={rc.round_number} className="bg-mc-stone mc-block-border p-3 grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+                <div className="font-pixel text-xs text-mc-grass">Round {rc.round_number}</div>
+                <div>
+                  <label className="block text-xs text-mc-textMuted mb-0.5">Code Time (min)</label>
+                  <input type="number" min={1} max={60} value={rc.coding_time_minutes}
+                    onChange={e => {
+                      const v = [...roundConfigs];
+                      v[i] = { ...v[i], coding_time_minutes: Number(e.target.value) };
+                      setRoundConfigs(v);
+                    }}
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs text-mc-textMuted mb-0.5">Match Time (sec)</label>
+                  <input type="number" min={30} max={600} value={rc.target_playback_seconds}
+                    onChange={e => {
+                      const v = [...roundConfigs];
+                      v[i] = { ...v[i], target_playback_seconds: Number(e.target.value) };
+                      setRoundConfigs(v);
+                    }}
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs text-mc-textMuted mb-0.5">Winners/Match</label>
+                  <input type="number" min={1} max={50} value={rc.winners_per_match}
+                    onChange={e => {
+                      const v = [...roundConfigs];
+                      v[i] = { ...v[i], winners_per_match: Number(e.target.value) };
+                      setRoundConfigs(v);
+                    }}
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs text-mc-textMuted mb-0.5">Losers/Match</label>
+                  <input type="number" min={0} max={50} value={rc.losers_per_match}
+                    onChange={e => {
+                      const v = [...roundConfigs];
+                      v[i] = { ...v[i], losers_per_match: Number(e.target.value) };
+                      setRoundConfigs(v);
+                    }}
+                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <button
+            onClick={handleCreate}
+            disabled={creating || !newName.trim()}
+            className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50"
+          >
+            {creating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            Create Competition
+          </button>
         </div>
 
-        {/* Tournament List */}
+        {/* Competition List */}
         {loading ? (
           <div className="flex flex-col items-center gap-4 py-12">
             <div className="font-pixel text-mc-grass text-sm animate-pulse">Loading...</div>
-            <div className="w-64 h-4 bg-mc-black mc-block-border overflow-hidden">
-              <div className="h-full bg-mc-grass" style={{ animation: 'mcLoad 1.5s steps(8) infinite', width: '60%' }} />
-            </div>
           </div>
         ) : tournaments.length === 0 ? (
           <div className="bg-mc-cobble mc-block-border text-center py-12 text-mc-textMuted">
             <Trophy className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p className="font-mono">No tournaments yet. Create one above.</p>
+            <p className="font-mono">No competitions yet. Create one above.</p>
           </div>
         ) : (
           <div className="space-y-3">
             {tournaments.map(t => (
               <div key={t.id} className="bg-mc-stone mc-block-border p-4 flex items-center gap-4 hover:shadow-mc-glow transition-all cursor-pointer"
-                onClick={() => setActiveTournament(t)}>
+                onClick={() => { setActiveTournament(t); refreshTournament(t.id); }}>
                 <Trophy className={`w-5 h-5 flex-shrink-0 ${
                   t.status === 'completed' ? 'text-mc-gold' :
                   t.status === 'in_progress' ? 'text-mc-grass' : 'text-mc-textMuted'
@@ -456,15 +587,14 @@ export default function TournamentPage() {
                   <div className="font-pixel text-xs text-mc-textPrimary">{t.name}</div>
                   <div className="text-xs text-mc-textMuted font-mono flex gap-3">
                     <span>{t.participants?.length ?? 0} participants</span>
-                    <span>{t.rounds?.length ?? 0} rounds</span>
-                    <span>{new Date(t.created_at).toLocaleDateString()}</span>
+                    <span>{t.competition_phase?.replace(/_/g, ' ') ?? 'setup'}</span>
                   </div>
                 </div>
                 <span className={`font-pixel text-xs px-2 py-0.5 mc-block-border ${
-                  t.status === 'completed' ? 'bg-mc-black text-mc-grass' :
+                  t.competition_phase === 'completed' ? 'bg-mc-black text-mc-grass' :
                   t.status === 'in_progress' ? 'bg-mc-black text-mc-gold' :
                   'bg-mc-black text-mc-textMuted'
-                }`}>{t.status.replace('_', ' ').toUpperCase()}</span>
+                }`}>{(t.competition_phase ?? 'setup').replace(/_/g, ' ').toUpperCase()}</span>
                 <button
                   onClick={e => { e.stopPropagation(); handleDelete(t.id); }}
                   className="mc-btn mc-btn-red !py-1 !px-2"
@@ -479,19 +609,26 @@ export default function TournamentPage() {
     );
   }
 
-  // ─── Active Tournament Detail View ────────────────────────
+  // ─── Active Competition Detail View ────────────────────────
   const t = activeTournament;
+  const phase = t.competition_phase ?? 'setup';
+  const currentRound = phase.includes('1') ? 1 : phase.includes('2') ? 2 : phase.includes('3') ? 3 : 0;
+  const isCoding = phase.endsWith('_coding');
+  const isMatches = phase.endsWith('_matches');
   const bracketCounts = {
     pending: t.participants.filter(p => p.bracket === 'pending').length,
     winners: t.participants.filter(p => p.bracket === 'winners').length,
     losers: t.participants.filter(p => p.bracket === 'losers').length,
     eliminated: t.participants.filter(p => p.bracket === 'eliminated').length,
   };
+  const currentRoundConfig = t.round_configs?.find(rc => rc.round_number === currentRound);
+  const currentRoundObj = t.rounds.find(r => r.round_number === currentRound);
+  const allMatchesDone = currentRoundObj?.matches.every(m => m.status === 'completed') ?? false;
 
   return (
     <div className="max-w-[1600px] mx-auto px-4 py-6 font-mono">
       {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
+      <div className="flex items-center gap-3 mb-4">
         <button
           onClick={() => { setActiveTournament(null); setViewingMatch(null); }}
           className="text-mc-textMuted hover:text-mc-textPrimary transition-colors"
@@ -504,11 +641,9 @@ export default function TournamentPage() {
         <h1 className="font-pixel text-lg text-mc-gold mc-gold-shadow flex-1">
           {t.name}
         </h1>
-        <span className={`font-pixel text-xs px-2 py-1 mc-block-border ${
-          t.status === 'completed' ? 'bg-mc-black text-mc-grass' :
-          t.status === 'in_progress' ? 'bg-mc-black text-mc-gold' :
-          'bg-mc-black text-mc-textMuted'
-        }`}>{t.status.replace('_', ' ').toUpperCase()}</span>
+        <span className={`font-pixel text-xs px-2 py-1 mc-block-border bg-mc-black ${
+          phase === 'completed' ? 'text-mc-grass' : 'text-mc-gold'
+        }`}>{phase.replace(/_/g, ' ').toUpperCase()}</span>
         <button
           onClick={() => refreshTournament(t.id)}
           className="mc-block-border bg-mc-stone p-2 text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all"
@@ -517,183 +652,509 @@ export default function TournamentPage() {
         </button>
       </div>
 
-      {/* Bracket Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div className="bg-mc-cobble mc-block-border p-3 text-center">
-          <div className="font-pixel text-xs text-mc-textMuted mb-1">Pending</div>
-          <div className="text-2xl font-pixel text-mc-textPrimary">{bracketCounts.pending}</div>
-        </div>
-        <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-gold">
-          <div className="font-pixel text-xs text-mc-gold mb-1 flex items-center justify-center gap-1">
-            <Crown className="w-3 h-3" /> Winners
-          </div>
-          <div className="text-2xl font-pixel text-mc-gold">{bracketCounts.winners}</div>
-        </div>
-        <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-dirt">
-          <div className="font-pixel text-xs text-mc-dirt mb-1">Losers Bracket</div>
-          <div className="text-2xl font-pixel text-mc-dirt">{bracketCounts.losers}</div>
-        </div>
-        <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-redstone">
-          <div className="font-pixel text-xs text-mc-redstone mb-1 flex items-center justify-center gap-1">
-            <Skull className="w-3 h-3" /> Eliminated
-          </div>
-          <div className="text-2xl font-pixel text-mc-redstone">{bracketCounts.eliminated}</div>
+      {/* ── Phase Progress Bar ── */}
+      <div className="bg-mc-cobble mc-block-border p-3 mb-4">
+        <div className="flex items-center gap-1 text-xs font-pixel">
+          {['setup', 'R1 Code', 'R1 Match', 'R2 Code', 'R2 Match', 'R3 Code', 'R3 Match', 'Done'].map((label, i) => {
+            const phases = ['setup', 'round_1_coding', 'round_1_matches', 'round_2_coding', 'round_2_matches', 'round_3_coding', 'round_3_matches', 'completed'];
+            const idx = phases.indexOf(phase);
+            const isActive = i === idx;
+            const isDone = i < idx;
+            return (
+              <div key={label} className="flex items-center gap-1">
+                {i > 0 && <ArrowRight className={`w-3 h-3 ${isDone ? 'text-mc-grass' : 'text-mc-cobbleLight'}`} />}
+                <span className={`px-1.5 py-0.5 mc-block-border ${
+                  isActive ? 'bg-mc-gold text-mc-black' :
+                  isDone ? 'bg-mc-grass/20 text-mc-grass' :
+                  'bg-mc-black text-mc-cobbleLight'
+                }`}>{label}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ─── Left Column: Participants ─── */}
-        <div className="lg:col-span-1">
+      {/* ── SETUP PHASE ── */}
+      {phase === 'setup' && (
+        <div className="space-y-4">
+          {/* Participants */}
           <div className="bg-mc-cobble mc-block-border overflow-hidden">
             <div className="px-4 py-3 bg-mc-black border-b-2 border-mc-grass flex items-center justify-between">
               <h2 className="font-pixel text-xs text-mc-grass flex items-center gap-2">
-                <Users className="w-4 h-4 text-mc-grass" />
-                Participants ({t.participants.length})
+                <Users className="w-4 h-4" /> Participants ({t.participants.length})
               </h2>
-              <button
-                onClick={addAllActive}
-                className="mc-btn !py-1 !px-2 !text-xs flex items-center gap-1"
-              >
-                <UserPlus className="w-3 h-3" /> Add All Active
+              <button onClick={addAllActive} disabled={actionLoading === 'add_all'}
+                className="mc-btn !py-1 !px-2 !text-xs flex items-center gap-1">
+                {actionLoading === 'add_all' ? <RefreshCw className="w-3 h-3 animate-spin" /> : <UserPlus className="w-3 h-3" />}
+                Add All Active
               </button>
             </div>
-            <div className="max-h-[500px] overflow-y-auto">
+            <div className="max-h-[400px] overflow-y-auto">
               {t.participants.length === 0 ? (
-                <div className="px-4 py-8 text-center text-mc-textMuted text-sm font-mono">
+                <div className="px-4 py-8 text-center text-mc-textMuted text-sm">
                   No participants. Click &quot;Add All Active&quot; to import active bots.
                 </div>
               ) : (
-                <div>
-                  {t.participants.map((p, i) => (
-                    <div key={p.submission_id} className={`px-3 py-2 flex items-center gap-2 hover:bg-mc-grass hover:bg-opacity-10 transition-colors ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
-                      <span className={`w-2 h-2 ${
-                        p.bracket === 'winners' ? 'bg-mc-gold' :
-                        p.bracket === 'losers' ? 'bg-mc-dirt' :
-                        p.bracket === 'eliminated' ? 'bg-mc-redstone' :
-                        'bg-mc-textMuted'
-                      }`} />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-mono text-mc-textPrimary truncate">{p.bot_name}</div>
-                        <div className="text-xs text-mc-textMuted">{p.username}</div>
-                      </div>
-                      <span className={`font-pixel text-xs px-1 py-0.5 mc-block-border ${
-                        p.bracket === 'winners' ? 'bg-mc-black text-mc-gold' :
-                        p.bracket === 'losers' ? 'bg-mc-black text-mc-dirt' :
-                        p.bracket === 'eliminated' ? 'bg-mc-black text-mc-redstone' :
-                        'bg-mc-black text-mc-textMuted'
-                      }`}>{p.bracket}</span>
-                      {t.status === 'setup' && (
-                        <button onClick={() => removeParticipant(p.submission_id)}
-                          className="text-mc-cobbleLight hover:text-mc-redstone transition-colors">
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
+                t.participants.map((p, i) => (
+                  <div key={p.submission_id} className={`px-3 py-2 flex items-center gap-2 ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
+                    <span className="w-2 h-2 bg-mc-textMuted" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-mono text-mc-textPrimary truncate">{p.bot_name}</div>
+                      <div className="text-xs text-mc-textMuted">{p.username}</div>
                     </div>
-                  ))}
-                </div>
+                    <button onClick={() => removeParticipant(p.submission_id)}
+                      className="text-mc-cobbleLight hover:text-mc-redstone transition-colors">
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))
               )}
             </div>
           </div>
-        </div>
 
-        {/* ─── Right Column: Rounds & Matches ─── */}
-        <div className="lg:col-span-2 space-y-4">
-          {/* Generate Round Button */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowGenRound(!showGenRound)}
-              className="mc-btn mc-btn-gold flex items-center gap-2"
-            >
-              <Shuffle className="w-4 h-4" />
-              Generate Round
-            </button>
+          {/* Round Config Summary (editable) */}
+          <div className="bg-mc-cobble mc-block-border p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-pixel text-xs text-mc-textMuted flex items-center gap-2">
+                <Settings className="w-3 h-3" /> Round Configuration
+              </h3>
+              {!editingConfig ? (
+                <button onClick={() => { setEditConfigs(t.round_configs ?? roundConfigs); setEditingConfig(true); }}
+                  className="mc-btn !py-1 !px-2 !text-xs flex items-center gap-1">
+                  <Edit3 className="w-3 h-3" /> Edit
+                </button>
+              ) : (
+                <div className="flex gap-2">
+                  <button onClick={() => setEditingConfig(false)}
+                    className="mc-btn mc-btn-red !py-1 !px-2 !text-xs">Cancel</button>
+                  <button onClick={saveRoundConfigs} disabled={!!actionLoading}
+                    className="mc-btn mc-btn-gold !py-1 !px-2 !text-xs flex items-center gap-1">
+                    <Save className="w-3 h-3" /> Save
+                  </button>
+                </div>
+              )}
+            </div>
+            {!editingConfig ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                {(t.round_configs ?? roundConfigs).map(rc => (
+                  <div key={rc.round_number} className="bg-mc-stone mc-block-border p-2 text-xs">
+                    <div className="font-pixel text-mc-grass mb-1">Round {rc.round_number}</div>
+                    <div className="text-mc-textMuted">
+                      Code: {rc.coding_time_minutes}min · Match: {rc.target_playback_seconds}s · W:{rc.winners_per_match} L:{rc.losers_per_match}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {editConfigs.map((rc, i) => (
+                  <div key={rc.round_number} className="bg-mc-stone mc-block-border p-3 grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+                    <div className="font-pixel text-xs text-mc-grass">Round {rc.round_number}</div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Code Time (min)</label>
+                      <input type="number" min={1} max={60} value={rc.coding_time_minutes}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], coding_time_minutes: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Match Time (sec)</label>
+                      <input type="number" min={30} max={600} value={rc.target_playback_seconds}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], target_playback_seconds: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Winners/Match</label>
+                      <input type="number" min={1} max={50} value={rc.winners_per_match}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], winners_per_match: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Losers/Match</label>
+                      <input type="number" min={0} max={50} value={rc.losers_per_match}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], losers_per_match: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Generate Round Form */}
-          {showGenRound && (
-            <div className="bg-mc-cobble mc-block-border p-6">
-              <h3 className="font-pixel text-sm text-mc-grass mb-3 flex items-center gap-2">
-                <Settings className="w-4 h-4 text-mc-grass" /> Round Configuration
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">
-                <div>
-                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Round #</label>
-                  <input type="number" min={1} value={genRoundNum}
-                    onChange={e => setGenRoundNum(Number(e.target.value))}
-                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
-                </div>
-                <div>
-                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Bracket</label>
-                  <select value={genBracket} onChange={e => setGenBracket(e.target.value)}
-                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow">
-                    <option value="initial">Initial (All)</option>
-                    <option value="winners">Winners</option>
-                    <option value="losers">Losers</option>
-                    <option value="final">Final</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Players/Match</label>
-                  <input type="number" min={2} max={20} value={genPPM}
-                    onChange={e => setGenPPM(Number(e.target.value))}
-                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
-                </div>
-                <div>
-                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Advance to Winners</label>
-                  <input type="number" min={0} max={20} value={genWinners}
-                    onChange={e => setGenWinners(Number(e.target.value))}
-                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
-                </div>
-                <div>
-                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Advance to Losers</label>
-                  <input type="number" min={0} max={20} value={genLosers}
-                    onChange={e => setGenLosers(Number(e.target.value))}
-                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow" />
-                </div>
-                <div>
-                  <label className="block font-pixel text-xs text-mc-textMuted mb-1">Round Name (opt)</label>
-                  <input value={genName} onChange={e => setGenName(e.target.value)}
-                    className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-1.5 w-full focus:outline-none focus:shadow-mc-glow"
-                    placeholder="e.g. Round 1 - Heats" />
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={generateRound}
-                  className="mc-btn mc-btn-gold flex items-center gap-2">
-                  <Shuffle className="w-4 h-4" /> Generate
+          {/* Start Competition Button */}
+          {t.participants.length >= 2 && (
+            <button
+              onClick={() => startCoding(1)}
+              disabled={!!actionLoading}
+              className="mc-btn mc-btn-gold w-full flex items-center justify-center gap-2 py-3 text-sm disabled:opacity-50"
+            >
+              {actionLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              Start Competition — Begin Round 1 Coding
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ── CODING PHASE ── */}
+      {isCoding && (
+        <div className="space-y-4">
+          {/* Big Timer */}
+          <div className="bg-mc-black mc-block-border p-8 text-center">
+            <div className="font-pixel text-xs text-mc-textMuted mb-2">Round {currentRound} — Coding Phase</div>
+            <div className={`font-pixel text-6xl mb-4 ${
+              codingTimeLeft === '00:00' ? 'text-mc-redstone animate-pulse' : 'text-mc-gold'
+            }`}>
+              {codingTimeLeft || '--:--'}
+            </div>
+            <div className="flex justify-center gap-3">
+              <button onClick={lockSubs} disabled={!!actionLoading || t.submissions_locked === true}
+                className="mc-btn mc-btn-red flex items-center gap-2 disabled:opacity-50">
+                {actionLoading === 'lock_submissions' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+                {t.submissions_locked ? 'Submissions Locked' : 'Lock Submissions Now'}
+              </button>
+              {t.submissions_locked && (
+                <button onClick={() => startMatches(currentRound)} disabled={!!actionLoading}
+                  className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50">
+                  {actionLoading === 'start_matches_phase' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ArrowRightCircle className="w-4 h-4" />}
+                  Proceed to Matches
                 </button>
-                <button onClick={() => setShowGenRound(false)}
-                  className="mc-btn mc-btn-red">Cancel</button>
-              </div>
-              <p className="font-mono text-xs text-mc-textMuted mt-2">
-                This will shuffle qualifying participants into matches of {genPPM}.
-                Top {genWinners} per match → Winners. Next {genLosers} → Losers. Rest → Eliminated.
+              )}
+            </div>
+            {codingTimeLeft === '00:00' && !t.submissions_locked && (
+              <p className="font-pixel text-xs text-mc-redstone mt-3 animate-pulse">
+                Time is up! Lock submissions to proceed.
               </p>
+            )}
+          </div>
+
+          {/* Submission Tracker */}
+          <div className="bg-mc-cobble mc-block-border p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-pixel text-xs text-mc-textMuted flex items-center gap-2">
+                <Users className="w-3 h-3" /> Participants ({t.participants.filter(p => p.bracket !== 'eliminated').length})
+              </h3>
+              <div className="flex gap-2">
+                <button onClick={refreshParticipants} disabled={!!actionLoading}
+                  className="mc-btn !py-1 !px-2 !text-xs flex items-center gap-1 disabled:opacity-50">
+                  <RefreshCw className={`w-3 h-3 ${actionLoading === 'refresh_participants' ? 'animate-spin' : ''}`} />
+                  Refresh Submissions
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-mc-textMuted mb-2">Players are writing and submitting code. Click &quot;Refresh Submissions&quot; to see latest submissions.</p>
+            <div className="max-h-[300px] overflow-y-auto">
+              {t.participants.filter(p => p.bracket !== 'eliminated').map((p, i) => (
+                <div key={p.submission_id} className={`px-3 py-1.5 flex items-center gap-2 ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
+                  <span className="w-2 h-2 bg-mc-textMuted" />
+                  <div className="flex-1 min-w-0">
+                    <span className="text-xs font-mono text-mc-textPrimary truncate">{p.username}/{p.bot_name}</span>
+                  </div>
+                  <button onClick={() => removeParticipant(p.submission_id)}
+                    className="text-mc-cobbleLight hover:text-mc-redstone transition-colors" title="Remove from competition">
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MATCHES PHASE ── */}
+      {isMatches && (
+        <div className="space-y-4">
+          {/* Bracket Summary */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="bg-mc-cobble mc-block-border p-3 text-center">
+              <div className="font-pixel text-xs text-mc-textMuted mb-1">Pending</div>
+              <div className="text-2xl font-pixel text-mc-textPrimary">{bracketCounts.pending}</div>
+            </div>
+            <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-gold">
+              <div className="font-pixel text-xs text-mc-gold mb-1 flex items-center justify-center gap-1">
+                <Crown className="w-3 h-3" /> Winners
+              </div>
+              <div className="text-2xl font-pixel text-mc-gold">{bracketCounts.winners}</div>
+            </div>
+            <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-dirt">
+              <div className="font-pixel text-xs text-mc-dirt mb-1">Losers</div>
+              <div className="text-2xl font-pixel text-mc-dirt">{bracketCounts.losers}</div>
+            </div>
+            <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-redstone">
+              <div className="font-pixel text-xs text-mc-redstone mb-1 flex items-center justify-center gap-1">
+                <Skull className="w-3 h-3" /> Eliminated
+              </div>
+              <div className="text-2xl font-pixel text-mc-redstone">{bracketCounts.eliminated}</div>
+            </div>
+          </div>
+
+          {/* Auto Generate + Match Controls */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {!currentRoundObj && (
+              <button onClick={() => autoGenMatches(currentRound)} disabled={!!actionLoading}
+                className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50">
+                {actionLoading === 'auto_generate_matches' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}
+                Auto-Generate Round {currentRound} Matches
+              </button>
+            )}
+            {currentRoundObj && !allMatchesDone && (
+              <>
+                <button onClick={() => autoGenMatches(currentRound)} disabled={!!actionLoading}
+                  className="mc-btn flex items-center gap-2 disabled:opacity-50">
+                  {actionLoading === 'auto_generate_matches' ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Shuffle className="w-3 h-3" />}
+                  Regenerate Matches
+                </button>
+                <button onClick={() => createMatch(currentRound)} disabled={!!actionLoading}
+                  className="mc-btn flex items-center gap-2 disabled:opacity-50">
+                  <Plus className="w-3 h-3" /> Add Empty Match
+                </button>
+              </>
+            )}
+            {allMatchesDone && currentRound < 3 && (
+              <button onClick={() => startCoding(currentRound + 1)} disabled={!!actionLoading}
+                className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50">
+                {actionLoading === 'start_coding_phase' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ArrowRightCircle className="w-4 h-4" />}
+                Start Round {currentRound + 1} Coding
+              </button>
+            )}
+            {allMatchesDone && currentRound === 3 && (
+              <button onClick={advancePhase} disabled={!!actionLoading}
+                className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50">
+                {actionLoading === 'advance_phase' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Trophy className="w-4 h-4" />}
+                Complete Competition
+              </button>
+            )}
+          </div>
+
+          {/* Participants not in any match (unassigned pool) */}
+          {currentRoundObj && (() => {
+            const assignedIds = new Set(currentRoundObj.matches.flatMap(m => m.participants));
+            const unassigned = t.participants.filter(p =>
+              p.bracket !== 'eliminated' && !assignedIds.has(p.submission_id)
+            );
+            if (unassigned.length === 0) return null;
+            return (
+              <div className="bg-mc-stone mc-block-border p-3">
+                <h3 className="font-pixel text-xs text-mc-textMuted mb-2 flex items-center gap-2">
+                  <Users className="w-3 h-3" /> Unassigned Participants ({unassigned.length})
+                </h3>
+                <p className="text-xs text-mc-textMuted mb-2">These participants are not in any match. Use &quot;+ Add&quot; on a match to assign them.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {unassigned.map(p => (
+                    <span key={p.submission_id} className="font-mono text-xs px-1.5 py-0.5 mc-block-border bg-mc-black text-mc-textMuted">
+                      {p.username}/{p.bot_name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Matches */}
+          {currentRoundObj ? (
+            <div className="space-y-3">
+              {currentRoundObj.matches.map((match, mi) => (
+                <CompMatchCard
+                  key={match.match_id}
+                  match={match}
+                  matchIndex={mi}
+                  roundNumber={currentRound}
+                  allMatches={currentRoundObj.matches}
+                  participants={t.participants}
+                  getParticipantName={getParticipantName}
+                  runningMatch={runningMatch}
+                  loadingReplay={loadingReplay}
+                  movingParticipant={movingParticipant}
+                  addingToMatch={addingToMatch}
+                  actionLoading={actionLoading}
+                  onRun={() => runMatch(currentRound, match.match_id,
+                    currentRoundConfig?.winners_per_match,
+                    currentRoundConfig?.losers_per_match)}
+                  onReplay={() => loadReplay(match.match_id)}
+                  onStartMove={(subId) => setMovingParticipant({ subId, fromMatchId: match.match_id })}
+                  onConfirmMove={(toMatchId) => movingParticipant && moveParticipant(movingParticipant.subId, movingParticipant.fromMatchId, toMatchId)}
+                  onCancelMove={() => setMovingParticipant(null)}
+                  onDeleteMatch={() => deleteMatchAction(currentRound, match.match_id)}
+                  onResetMatch={() => resetMatchAction(currentRound, match.match_id)}
+                  onRemoveFromMatch={(subId) => removeFromMatchAction(currentRound, match.match_id, subId)}
+                  onToggleAddToMatch={() => setAddingToMatch(addingToMatch === match.match_id ? null : match.match_id)}
+                  onAddToMatch={(subId) => addToMatchAction(currentRound, match.match_id, subId)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="bg-mc-cobble mc-block-border text-center py-8 text-mc-textMuted text-sm">
+              No matches generated. Click &quot;Auto-Generate&quot; to create matches.
             </div>
           )}
 
-          {/* Rounds */}
-          {t.rounds.length === 0 ? (
-            <div className="bg-mc-cobble mc-block-border text-center py-8 text-mc-textMuted text-sm font-mono">
-              No rounds yet. Generate a round to start the tournament.
+          {/* Carried Levels Info */}
+          {t.carried_levels && Object.keys(t.carried_levels).length > 0 && (
+            <div className="bg-mc-stone mc-block-border p-3">
+              <h3 className="font-pixel text-xs text-mc-textMuted mb-2">Carried Levels from Previous Round</h3>
+              <div className="flex flex-wrap gap-1">
+                {Object.entries(t.carried_levels).map(([subId, lvl]: [string, any]) => (
+                  <span key={subId} className="text-xs font-mono px-1.5 py-0.5 mc-block-border bg-mc-black text-mc-gold">
+                    {getParticipantName(subId)}: Lv{lvl.level} ({lvl.xp}xp)
+                  </span>
+                ))}
+              </div>
             </div>
-          ) : (
-            t.rounds.map(round => (
-              <RoundCard
-                key={`${round.round_number}-${round.bracket}`}
-                round={round}
-                tournamentId={t.id}
-                getParticipantName={getParticipantName}
-                runningMatch={runningMatch}
-                loadingReplay={loadingReplay}
-                onRunMatch={runMatch}
-                onViewMatch={setViewingMatch}
-                onLoadReplay={loadReplay}
-              />
-            ))
           )}
+
+          {/* Round Config (editable in matches phase too) */}
+          <div className="bg-mc-cobble mc-block-border p-3">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-pixel text-xs text-mc-textMuted flex items-center gap-2">
+                <Settings className="w-3 h-3" /> Round Config
+              </h3>
+              {!editingConfig ? (
+                <button onClick={() => { setEditConfigs(t.round_configs ?? roundConfigs); setEditingConfig(true); }}
+                  className="mc-btn !py-0.5 !px-2 !text-xs flex items-center gap-1">
+                  <Edit3 className="w-3 h-3" /> Edit
+                </button>
+              ) : (
+                <div className="flex gap-2">
+                  <button onClick={() => setEditingConfig(false)}
+                    className="mc-btn mc-btn-red !py-0.5 !px-2 !text-xs">Cancel</button>
+                  <button onClick={saveRoundConfigs} disabled={!!actionLoading}
+                    className="mc-btn mc-btn-gold !py-0.5 !px-2 !text-xs flex items-center gap-1">
+                    <Save className="w-3 h-3" /> Save
+                  </button>
+                </div>
+              )}
+            </div>
+            {!editingConfig ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                {(t.round_configs ?? []).map(rc => (
+                  <div key={rc.round_number} className="bg-mc-stone mc-block-border p-2 text-xs">
+                    <span className="font-pixel text-mc-grass">R{rc.round_number}</span>
+                    <span className="text-mc-textMuted ml-2">Code:{rc.coding_time_minutes}m · Match:{rc.target_playback_seconds}s · W:{rc.winners_per_match} L:{rc.losers_per_match}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {editConfigs.map((rc, i) => (
+                  <div key={rc.round_number} className="bg-mc-stone mc-block-border p-2 grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+                    <div className="font-pixel text-xs text-mc-grass">Round {rc.round_number}</div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Code (min)</label>
+                      <input type="number" min={1} max={60} value={rc.coding_time_minutes}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], coding_time_minutes: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Match (sec)</label>
+                      <input type="number" min={30} max={600} value={rc.target_playback_seconds}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], target_playback_seconds: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Win/Match</label>
+                      <input type="number" min={1} max={50} value={rc.winners_per_match}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], winners_per_match: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-mc-textMuted mb-0.5">Lose/Match</label>
+                      <input type="number" min={0} max={50} value={rc.losers_per_match}
+                        onChange={e => { const v = [...editConfigs]; v[i] = { ...v[i], losers_per_match: Number(e.target.value) }; setEditConfigs(v); }}
+                        className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1 w-full focus:outline-none" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* All Participants List (with remove in any phase) */}
+          <div className="bg-mc-cobble mc-block-border overflow-hidden">
+            <button onClick={() => {}} className="w-full px-4 py-2 bg-mc-black border-b-2 border-mc-grass flex items-center justify-between cursor-default">
+              <h3 className="font-pixel text-xs text-mc-grass flex items-center gap-2">
+                <Users className="w-3 h-3" /> All Participants ({t.participants.length})
+              </h3>
+              <div className="flex gap-2">
+                <button onClick={refreshParticipants} disabled={!!actionLoading}
+                  className="mc-btn !py-0.5 !px-2 !text-xs flex items-center gap-1 disabled:opacity-50">
+                  <RefreshCw className={`w-3 h-3 ${actionLoading === 'refresh_participants' ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+              </div>
+            </button>
+            <div className="max-h-[300px] overflow-y-auto">
+              {t.participants.map((p, i) => (
+                <div key={p.submission_id} className={`px-3 py-1.5 flex items-center gap-2 ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
+                  <span className={`w-2 h-2 ${
+                    p.bracket === 'winners' ? 'bg-mc-gold' :
+                    p.bracket === 'losers' ? 'bg-mc-dirt' :
+                    p.bracket === 'eliminated' ? 'bg-mc-redstone' :
+                    'bg-mc-textMuted'
+                  }`} />
+                  <div className="flex-1 min-w-0">
+                    <span className="text-xs font-mono text-mc-textPrimary truncate">{p.username}/{p.bot_name}</span>
+                  </div>
+                  <span className={`font-pixel text-xs ${
+                    p.bracket === 'winners' ? 'text-mc-gold' :
+                    p.bracket === 'losers' ? 'text-mc-dirt' :
+                    p.bracket === 'eliminated' ? 'text-mc-redstone' :
+                    'text-mc-textMuted'
+                  }`}>{p.bracket}</span>
+                  {p.bracket !== 'eliminated' && (
+                    <button onClick={() => removeParticipant(p.submission_id)}
+                      className="text-mc-cobbleLight hover:text-mc-redstone transition-colors" title="Remove from competition">
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* ── COMPLETED PHASE ── */}
+      {phase === 'completed' && (
+        <div className="space-y-4">
+          <div className="bg-mc-black mc-block-border p-8 text-center">
+            <Trophy className="w-16 h-16 text-mc-gold mx-auto mb-4" />
+            <div className="font-pixel text-2xl text-mc-gold mc-gold-shadow mb-2">Competition Complete!</div>
+            <p className="text-mc-textMuted text-sm">All rounds have been played.</p>
+          </div>
+
+          {/* Final Bracket Summary */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-gold">
+              <div className="font-pixel text-xs text-mc-gold mb-1">Winners</div>
+              <div className="text-2xl font-pixel text-mc-gold">{bracketCounts.winners}</div>
+            </div>
+            <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-dirt">
+              <div className="font-pixel text-xs text-mc-dirt mb-1">Losers</div>
+              <div className="text-2xl font-pixel text-mc-dirt">{bracketCounts.losers}</div>
+            </div>
+            <div className="bg-mc-cobble mc-block-border p-3 text-center border-l-4 border-l-mc-redstone">
+              <div className="font-pixel text-xs text-mc-redstone mb-1">Eliminated</div>
+              <div className="text-2xl font-pixel text-mc-redstone">{bracketCounts.eliminated}</div>
+            </div>
+            <div className="bg-mc-cobble mc-block-border p-3 text-center">
+              <div className="font-pixel text-xs text-mc-textMuted mb-1">Total</div>
+              <div className="text-2xl font-pixel text-mc-textPrimary">{t.participants.length}</div>
+            </div>
+          </div>
+
+          {/* All Rounds Replays */}
+          {t.rounds.map(round => (
+            <RoundCard
+              key={`${round.round_number}-${round.bracket}`}
+              round={round}
+              tournamentId={t.id}
+              getParticipantName={getParticipantName}
+              runningMatch={runningMatch}
+              loadingReplay={loadingReplay}
+              onRunMatch={runMatch}
+              onLoadReplay={loadReplay}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Match Viewer Modal */}
       {viewingMatch && (
@@ -738,111 +1199,69 @@ export default function TournamentPage() {
   );
 }
 
-/* ─── Round Card Component ─────────────────────────────── */
-function RoundCard({
-  round,
-  tournamentId,
-  getParticipantName,
-  runningMatch,
-  loadingReplay,
-  onRunMatch,
-  onViewMatch,
-  onLoadReplay,
-}: {
-  round: TournamentRound;
-  tournamentId: string;
-  getParticipantName: (id: string) => string;
-  runningMatch: string | null;
-  loadingReplay: string | null;
-  onRunMatch: (roundNumber: number, matchId: string) => void;
-  onViewMatch: (data: { frames: any[]; results: any[] } | null) => void;
-  onLoadReplay: (matchId: string) => void;
-}) {
-  const [expanded, setExpanded] = useState(true);
-
-  const statusIcon = round.status === 'completed'
-    ? <CheckCircle className="w-4 h-4 text-mc-grass" />
-    : round.status === 'in_progress'
-    ? <Clock className="w-4 h-4 text-mc-gold" />
-    : <Circle className="w-4 h-4 text-mc-cobbleLight" />;
-
-  const bracketColor = round.bracket === 'winners' ? 'text-mc-gold' :
-    round.bracket === 'losers' ? 'text-mc-dirt' :
-    round.bracket === 'final' ? 'text-mc-redstone' :
-    'text-mc-textMuted';
-
-  return (
-    <div className={`bg-mc-cobble mc-block-border overflow-hidden border-l-4 ${
-      round.bracket === 'winners' ? 'border-l-mc-gold' :
-      round.bracket === 'losers' ? 'border-l-mc-dirt' :
-      round.bracket === 'final' ? 'border-l-mc-redstone' :
-      'border-l-mc-cobbleLight'
-    }`}>
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full px-4 py-3 flex items-center gap-3 hover:bg-mc-stone transition-colors"
-      >
-        {statusIcon}
-        <div className="flex-1 text-left">
-          <div className="font-pixel text-xs text-mc-textPrimary">{round.name}</div>
-          <div className="text-xs text-mc-textMuted font-mono">
-            {round.matches.length} match{round.matches.length !== 1 ? 'es' : ''}
-            {' · '}Advance: {round.advance_winners_count}W / {round.advance_losers_count}L
-          </div>
-        </div>
-        <span className={`font-pixel text-xs px-2 py-0.5 mc-block-border bg-mc-black ${bracketColor}`}>
-          {round.bracket.toUpperCase()}
-        </span>
-        {expanded ? <ChevronUp className="w-4 h-4 text-mc-textMuted" /> : <ChevronDown className="w-4 h-4 text-mc-textMuted" />}
-      </button>
-
-      {expanded && (
-        <div className="border-t-2 border-mc-border">
-          {round.matches.map((match, mi) => (
-            <MatchCard
-              key={match.match_id}
-              match={match}
-              matchIndex={mi}
-              roundNumber={round.round_number}
-              getParticipantName={getParticipantName}
-              runningMatch={runningMatch}
-              loadingReplay={loadingReplay}
-              onRun={() => onRunMatch(round.round_number, match.match_id)}
-              onReplay={() => onLoadReplay(match.match_id)}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ─── Match Card Component ─────────────────────────────── */
-function MatchCard({
+/* ─── Competition Match Card (with full manual control) ─────────── */
+function CompMatchCard({
   match,
   matchIndex,
   roundNumber,
+  allMatches,
+  participants,
   getParticipantName,
   runningMatch,
   loadingReplay,
+  movingParticipant,
+  addingToMatch,
+  actionLoading,
   onRun,
   onReplay,
+  onStartMove,
+  onConfirmMove,
+  onCancelMove,
+  onDeleteMatch,
+  onResetMatch,
+  onRemoveFromMatch,
+  onToggleAddToMatch,
+  onAddToMatch,
 }: {
   match: TournamentMatch;
   matchIndex: number;
   roundNumber: number;
+  allMatches: TournamentMatch[];
+  participants: Participant[];
   getParticipantName: (id: string) => string;
   runningMatch: string | null;
   loadingReplay: string | null;
+  movingParticipant: { subId: string; fromMatchId: string } | null;
+  addingToMatch: string | null;
+  actionLoading: string | null;
   onRun: () => void;
   onReplay: () => void;
+  onStartMove: (subId: string) => void;
+  onConfirmMove: (toMatchId: string) => void;
+  onCancelMove: () => void;
+  onDeleteMatch: () => void;
+  onResetMatch: () => void;
+  onRemoveFromMatch: (subId: string) => void;
+  onToggleAddToMatch: () => void;
+  onAddToMatch: (subId: string) => void;
 }) {
   const [showDetails, setShowDetails] = useState(false);
   const isRunning = runningMatch === match.match_id;
+  const isFromMatch = movingParticipant?.fromMatchId === match.match_id;
+  const canReceive = movingParticipant && !isFromMatch && match.status === 'pending';
+  const isAddingHere = addingToMatch === match.match_id;
+
+  // Participants available to add (not in this match, not eliminated)
+  const availableToAdd = participants.filter(p =>
+    p.bracket !== 'eliminated' &&
+    !match.participants.includes(p.submission_id)
+  );
 
   return (
-    <div className="px-4 py-3 border-b border-mc-border last:border-b-0">
-      <div className="flex items-center gap-3 mb-2">
+    <div className={`bg-mc-cobble mc-block-border overflow-hidden ${
+      canReceive ? 'ring-2 ring-mc-gold' : ''
+    }`}>
+      <div className="px-4 py-3 flex items-center gap-3">
         <span className="font-pixel text-xs text-mc-cobbleLight">Match {matchIndex + 1}</span>
         <span className="text-xs text-mc-textMuted font-mono">
           [{match.participants.length} bots]
@@ -853,66 +1272,130 @@ function MatchCard({
           {match.status}
         </span>
         <div className="flex-1" />
-        {match.status === 'pending' && (
-          <button
-            onClick={onRun}
-            disabled={isRunning}
-            className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1.5 disabled:opacity-50"
-          >
-            {isRunning
-              ? <RefreshCw className="w-3 h-3 animate-spin" />
-              : <Play className="w-3 h-3" />
-            }
-            {isRunning ? 'Running...' : 'Run Match'}
+
+        {/* Move target button */}
+        {canReceive && (
+          <button onClick={() => onConfirmMove(match.match_id)}
+            className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1">
+            <MoveRight className="w-3 h-3" /> Move Here
           </button>
         )}
-        {match.status === 'completed' && (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onReplay}
-              disabled={loadingReplay === match.match_id}
-              className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1.5 disabled:opacity-50"
-            >
-              {loadingReplay === match.match_id
-                ? <RefreshCw className="w-3 h-3 animate-spin" />
-                : <Play className="w-3 h-3" />
-              }
-              {loadingReplay === match.match_id ? 'Loading...' : 'Replay'}
+
+        {/* Pending match actions */}
+        {match.status === 'pending' && !movingParticipant && (
+          <div className="flex items-center gap-1.5">
+            <button onClick={onToggleAddToMatch}
+              className={`mc-btn !py-1 !px-2 !text-xs flex items-center gap-1 ${isAddingHere ? 'mc-btn-red' : ''}`}
+              title={isAddingHere ? 'Cancel adding' : 'Add participant to match'}>
+              {isAddingHere ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+              {isAddingHere ? 'Cancel' : 'Add'}
             </button>
             <button
-              onClick={() => setShowDetails(!showDetails)}
-              className="font-pixel text-xs flex items-center gap-1 text-mc-textMuted hover:text-mc-textPrimary transition-colors"
+              onClick={onRun}
+              disabled={isRunning || match.participants.length < 2}
+              className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1.5 disabled:opacity-50"
+              title={match.participants.length < 2 ? 'Need at least 2 participants' : 'Run match'}
             >
-              <Eye className="w-3 h-3" />
-              {showDetails ? 'Hide' : 'Results'}
+              {isRunning ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+              {isRunning ? 'Running...' : 'Run'}
+            </button>
+            <button onClick={onDeleteMatch}
+              className="mc-btn mc-btn-red !py-1 !px-2 !text-xs" title="Delete match">
+              <Trash2 className="w-3 h-3" />
             </button>
           </div>
         )}
+
+        {/* Completed match actions */}
+        {match.status === 'completed' && (
+          <div className="flex items-center gap-1.5">
+            <button onClick={onReplay}
+              disabled={loadingReplay === match.match_id}
+              className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1.5 disabled:opacity-50">
+              {loadingReplay === match.match_id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+              Replay
+            </button>
+            <button onClick={onResetMatch}
+              className="mc-btn !py-1 !px-2 !text-xs flex items-center gap-1" title="Reset match to re-run">
+              <RotateCcw className="w-3 h-3" /> Re-run
+            </button>
+            <button onClick={() => setShowDetails(!showDetails)}
+              className="font-pixel text-xs flex items-center gap-1 text-mc-textMuted hover:text-mc-textPrimary">
+              <Eye className="w-3 h-3" /> {showDetails ? 'Hide' : 'Results'}
+            </button>
+          </div>
+        )}
+
+        {isFromMatch && (
+          <button onClick={onCancelMove}
+            className="mc-btn mc-btn-red !py-1 !px-2 !text-xs">Cancel Move</button>
+        )}
       </div>
 
-      {/* Participant Pills */}
-      <div className="flex flex-wrap gap-1.5 mb-1">
+      {/* Add participant dropdown */}
+      {isAddingHere && match.status === 'pending' && (
+        <div className="px-4 pb-2 border-t border-mc-border pt-2">
+          <div className="text-xs text-mc-textMuted mb-1.5 font-pixel">Select participant to add:</div>
+          <div className="flex flex-wrap gap-1.5 max-h-[150px] overflow-y-auto">
+            {availableToAdd.length === 0 ? (
+              <span className="text-xs text-mc-textMuted italic">All participants are already in this match</span>
+            ) : (
+              availableToAdd.map(p => (
+                <button key={p.submission_id} onClick={() => onAddToMatch(p.submission_id)}
+                  className="font-mono text-xs px-2 py-1 mc-block-border bg-mc-black text-mc-textPrimary hover:text-mc-gold hover:shadow-mc-glow transition-all flex items-center gap-1">
+                  <Plus className="w-2.5 h-2.5 text-mc-grass" />
+                  {p.username}/{p.bot_name}
+                  <span className={`font-pixel text-xs ml-1 ${
+                    p.bracket === 'winners' ? 'text-mc-gold' :
+                    p.bracket === 'losers' ? 'text-mc-dirt' : 'text-mc-textMuted'
+                  }`}>({p.bracket})</span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Participant Pills with move + remove buttons */}
+      <div className="px-4 pb-3 flex flex-wrap gap-1.5">
         {match.participants.map(subId => {
           const name = getParticipantName(subId);
           const isWinner = match.advanced_winners?.includes(subId);
           const isLoser = match.advanced_losers?.includes(subId);
           const isElim = match.eliminated?.includes(subId);
+          const isBeingMoved = movingParticipant?.subId === subId;
           return (
-            <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border ${
+            <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border flex items-center gap-1 ${
+              isBeingMoved ? 'bg-mc-gold text-mc-black' :
               isWinner ? 'bg-mc-black text-mc-gold' :
               isLoser ? 'bg-mc-black text-mc-dirt' :
               isElim ? 'bg-mc-black text-mc-redstone line-through' :
               'bg-mc-black text-mc-textMuted'
             }`}>
+              {match.status === 'pending' && !movingParticipant && (
+                <button onClick={() => onStartMove(subId)}
+                  className="hover:text-mc-gold transition-colors" title="Move to another match">
+                  <GripVertical className="w-3 h-3" />
+                </button>
+              )}
               {name}
+              {match.status === 'pending' && !movingParticipant && (
+                <button onClick={() => onRemoveFromMatch(subId)}
+                  className="hover:text-mc-redstone transition-colors ml-0.5" title="Remove from match">
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </span>
           );
         })}
+        {match.participants.length === 0 && (
+          <span className="text-xs text-mc-textMuted italic">Empty match — add participants using the + Add button</span>
+        )}
       </div>
 
       {/* Results Detail */}
       {showDetails && match.results && (
-        <div className="mt-2 bg-mc-stone mc-block-border overflow-hidden">
+        <div className="border-t-2 border-mc-border">
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-mc-black font-pixel text-xs text-mc-gold border-b-2 border-mc-grass">
@@ -960,6 +1443,93 @@ function MatchCard({
               Completed in {match.total_turns} turns
             </div>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ─── Round Card (for completed view) ─────────────────────── */
+function RoundCard({
+  round,
+  tournamentId,
+  getParticipantName,
+  runningMatch,
+  loadingReplay,
+  onRunMatch,
+  onLoadReplay,
+}: {
+  round: TournamentRound;
+  tournamentId: string;
+  getParticipantName: (id: string) => string;
+  runningMatch: string | null;
+  loadingReplay: string | null;
+  onRunMatch: (roundNumber: number, matchId: string) => void;
+  onLoadReplay: (matchId: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const bracketColor = round.bracket === 'winners' ? 'text-mc-gold' :
+    round.bracket === 'losers' ? 'text-mc-dirt' :
+    round.bracket === 'final' ? 'text-mc-redstone' : 'text-mc-textMuted';
+
+  return (
+    <div className={`bg-mc-cobble mc-block-border overflow-hidden border-l-4 ${
+      round.bracket === 'winners' ? 'border-l-mc-gold' :
+      round.bracket === 'losers' ? 'border-l-mc-dirt' :
+      round.bracket === 'final' ? 'border-l-mc-redstone' : 'border-l-mc-cobbleLight'
+    }`}>
+      <button onClick={() => setExpanded(!expanded)}
+        className="w-full px-4 py-3 flex items-center gap-3 hover:bg-mc-stone transition-colors">
+        {round.status === 'completed'
+          ? <CheckCircle className="w-4 h-4 text-mc-grass" />
+          : <Circle className="w-4 h-4 text-mc-cobbleLight" />
+        }
+        <div className="flex-1 text-left">
+          <div className="font-pixel text-xs text-mc-textPrimary">{round.name}</div>
+          <div className="text-xs text-mc-textMuted font-mono">
+            {round.matches.length} match{round.matches.length !== 1 ? 'es' : ''}
+            {' · '}W:{round.advance_winners_count} / L:{round.advance_losers_count}
+          </div>
+        </div>
+        <span className={`font-pixel text-xs px-2 py-0.5 mc-block-border bg-mc-black ${bracketColor}`}>
+          {round.bracket.toUpperCase()}
+        </span>
+        {expanded ? <ChevronUp className="w-4 h-4 text-mc-textMuted" /> : <ChevronDown className="w-4 h-4 text-mc-textMuted" />}
+      </button>
+      {expanded && (
+        <div className="border-t-2 border-mc-border">
+          {round.matches.map((match, mi) => (
+            <div key={match.match_id} className="px-4 py-3 border-b border-mc-border last:border-b-0">
+              <div className="flex items-center gap-3 mb-2">
+                <span className="font-pixel text-xs text-mc-cobbleLight">Match {mi + 1}</span>
+                <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${
+                  match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
+                }`}>{match.status}</span>
+                <div className="flex-1" />
+                {match.status === 'completed' && (
+                  <button onClick={() => onLoadReplay(match.match_id)}
+                    disabled={loadingReplay === match.match_id}
+                    className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1 disabled:opacity-50">
+                    {loadingReplay === match.match_id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                    Replay
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {match.participants.map(subId => {
+                  const isW = match.advanced_winners?.includes(subId);
+                  const isL = match.advanced_losers?.includes(subId);
+                  return (
+                    <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border ${
+                      isW ? 'bg-mc-black text-mc-gold' :
+                      isL ? 'bg-mc-black text-mc-dirt' :
+                      'bg-mc-black text-mc-redstone line-through'
+                    }`}>{getParticipantName(subId)}</span>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

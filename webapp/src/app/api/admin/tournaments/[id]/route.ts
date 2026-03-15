@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { findUserById, findSubmissionById, saveMatchReplay, getMatchReplay, deleteMatchReplays, createLiveMatch, finishLiveMatch, deleteLiveMatches, cleanupOldLiveMatches } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
-import { getTournament, updateMatchResult, updateTournament } from '@/lib/tournament';
-import type { MatchResult } from '@/lib/tournament';
-import { TournamentGame, compactFrames } from '@/lib/game-engine';
+import { getTournament, updateMatchResult, saveCarriedLevels } from '@/lib/tournament';
+import type { MatchResult, CarriedLevel } from '@/lib/tournament';
+import { TournamentGame, compactFrames, getLevelBonuses, playbackSecondsToMaxTurns } from '@/lib/game-engine';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -61,6 +61,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Build bot entries for TournamentGame
     const botEntries: { code: string; botId: string }[] = [];
     const participantMap = new Map<string, { bot_name: string; username: string; submission_id: string; user_id: string }>();
+    // Map botId → submissionId for carried levels lookup
+    const botIdToSubId: Record<string, string> = {};
 
     for (const subId of match.participants) {
       const sub = await findSubmissionById(subId);
@@ -76,10 +78,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         submission_id: subId,
         user_id: sub.user_id,
       });
+      botIdToSubId[botId] = subId;
     }
 
-    // ── Phase 1: Run spawn phases for all bots ──
-    const spawnResult = TournamentGame.runSpawnPhase(botEntries);
+    // ── Build carried levels map (botId-keyed) for spawn phase ──
+    const carriedLevels: Record<string, { xp: number; level: number; armorReduction: number; pushDmgMult: number }> | undefined =
+      tournament.carried_levels && Object.keys(tournament.carried_levels).length > 0
+        ? Object.fromEntries(
+            botEntries
+              .filter(e => tournament.carried_levels![botIdToSubId[e.botId]])
+              .map(e => [e.botId, tournament.carried_levels![botIdToSubId[e.botId]]])
+          )
+        : undefined;
+
+    // ── Determine max turns from round config ──
+    const roundConfig = tournament.round_configs?.find(rc => rc.round_number === round_number);
+    const maxTurns = roundConfig?.target_playback_seconds
+      ? playbackSecondsToMaxTurns(roundConfig.target_playback_seconds)
+      : undefined;
+
+    // ── Phase 1: Run spawn phases for all bots (with carried levels) ──
+    const spawnResult = TournamentGame.runSpawnPhase(botEntries, carriedLevels);
 
     // Build bot→userId map and per-bot spawn results for live match
     const botUserMap: Record<string, string> = {};
@@ -121,8 +140,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       playbackStart,
     );
 
-    // ── Phase 2: Run main battle ──
-    const mainBattle = TournamentGame.runMainBattle(botEntries, spawnResult.spawnStates);
+    // ── Phase 2: Run main battle (with configurable max turns) ──
+    const mainBattle = TournamentGame.runMainBattle(botEntries, spawnResult.spawnStates, maxTurns);
 
     // Generate arrival frames: match duration to longest spawn replay for sync
     const arrivalFrames = mainBattle.mainFrames.length > 0
@@ -173,6 +192,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       advancedLosers,
       eliminated,
     );
+
+    // ── Save carried levels for next round ──
+    // Extract xp/level from game results and derive armor/pushDmg from level
+    const newCarriedLevels: Record<string, CarriedLevel> = {};
+    for (const r of mainBattle.results) {
+      const info = participantMap.get(r.id);
+      if (info) {
+        const bonuses = getLevelBonuses(r.level);
+        newCarriedLevels[info.submission_id] = {
+          xp: r.xp,
+          level: r.level,
+          armorReduction: bonuses.armorReduction,
+          pushDmgMult: bonuses.pushDmgMult,
+        };
+      }
+    }
+    await saveCarriedLevels(tournamentId, newCarriedLevels);
 
     // Store replay for later viewing (with arrival frames)
     await saveMatchReplay(

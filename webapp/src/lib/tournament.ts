@@ -3,10 +3,33 @@ import { getDb } from './db';
 
 /* ── Types ──────────────────────────────────────────────────── */
 
+export type CompetitionPhase =
+  | 'setup'
+  | 'round_1_coding' | 'round_1_matches'
+  | 'round_2_coding' | 'round_2_matches'
+  | 'round_3_coding' | 'round_3_matches'
+  | 'completed';
+
+export interface RoundConfig {
+  round_number: number;
+  coding_time_minutes: number;      // 20, 20, 25
+  target_playback_seconds: number;  // e.g. 120 for 2 min
+  winners_per_match: number;        // how many advance to winners from each match
+  losers_per_match: number;         // how many go to losers bracket from each match
+}
+
+export interface CarriedLevel {
+  xp: number;
+  level: number;
+  armorReduction: number;
+  pushDmgMult: number;
+}
+
 export interface TournamentParticipant {
   submission_id: string;
   bot_name: string;
   username: string;
+  user_id: string;
   /** Current bracket: 'winners' | 'losers' | 'eliminated' | 'pending' (initial) */
   bracket: 'winners' | 'losers' | 'eliminated' | 'pending';
 }
@@ -64,6 +87,17 @@ export interface TournamentDoc {
   rounds: TournamentRound[];
   /** Final standings after tournament completion */
   final_standings?: { submission_id: string; bot_name: string; username: string; rank: number }[];
+
+  /* ── Competition flow fields ─────────────────────────────── */
+  competition_phase?: CompetitionPhase;
+  coding_deadline?: number | null;    // epoch ms — when coding phase ends
+  submissions_locked?: boolean;
+  /** Level carry-forward data keyed by submission_id */
+  carried_levels?: Record<string, CarriedLevel>;
+  /** Per-round configuration */
+  round_configs?: RoundConfig[];
+  /** Submission IDs that were auto-submitted with default code */
+  auto_submitted?: string[];
 }
 
 /* ── Helpers ──────────────────────────────────────────────── */
@@ -139,6 +173,7 @@ export async function addParticipants(
   submissionIds: string[],
   botNames: string[],
   usernames: string[],
+  userIds?: string[],
 ) {
   const tournament = await getTournament(tournamentId);
   if (!tournament) throw new Error('Tournament not found');
@@ -151,6 +186,7 @@ export async function addParticipants(
         submission_id: submissionIds[i],
         bot_name: botNames[i],
         username: usernames[i],
+        user_id: userIds?.[i] ?? '',
         bracket: 'pending',
       });
     }
@@ -181,8 +217,12 @@ export function generateRound(
   advanceLosers: number,
   roundName?: string,
 ): TournamentRound {
-  // Shuffle participants for random grouping
-  const shuffled = [...participants].sort(() => Math.random() - 0.5);
+  // Fisher-Yates shuffle for uniform randomness
+  const shuffled = [...participants];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
   const matches: TournamentMatch[] = [];
 
   // Split into groups of playersPerMatch
@@ -264,4 +304,326 @@ export async function updateMatchResult(
     participants: tournament.participants,
     status: 'in_progress',
   });
+}
+
+/* ── Competition Flow Helpers ────────────────────────────── */
+
+const PHASE_ORDER: CompetitionPhase[] = [
+  'setup',
+  'round_1_coding', 'round_1_matches',
+  'round_2_coding', 'round_2_matches',
+  'round_3_coding', 'round_3_matches',
+  'completed',
+];
+
+export function phaseRoundNumber(phase: CompetitionPhase): number {
+  if (phase.startsWith('round_1')) return 1;
+  if (phase.startsWith('round_2')) return 2;
+  if (phase.startsWith('round_3')) return 3;
+  return 0;
+}
+
+export function nextPhase(current: CompetitionPhase): CompetitionPhase {
+  const idx = PHASE_ORDER.indexOf(current);
+  return idx >= 0 && idx < PHASE_ORDER.length - 1 ? PHASE_ORDER[idx + 1] : 'completed';
+}
+
+/** Start a coding phase for the given round */
+export async function startCodingPhase(tournamentId: string, roundNumber: number) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const roundConfig = tournament.round_configs?.find(rc => rc.round_number === roundNumber);
+  const codingMinutes = roundConfig?.coding_time_minutes ?? 20;
+  const deadline = Date.now() + codingMinutes * 60 * 1000;
+
+  const phase = `round_${roundNumber}_coding` as CompetitionPhase;
+
+  return updateTournament(tournamentId, {
+    competition_phase: phase,
+    coding_deadline: deadline,
+    submissions_locked: false,
+    status: 'in_progress',
+  });
+}
+
+/** Lock submissions — called when timer expires or admin locks early */
+export async function lockSubmissions(tournamentId: string) {
+  return updateTournament(tournamentId, {
+    submissions_locked: true,
+  });
+}
+
+/** Transition to matches phase for current round */
+export async function startMatchesPhase(tournamentId: string, roundNumber: number) {
+  const phase = `round_${roundNumber}_matches` as CompetitionPhase;
+  return updateTournament(tournamentId, {
+    competition_phase: phase,
+    coding_deadline: null,
+    submissions_locked: true,
+  });
+}
+
+/** Auto-generate matches for a round based on brackets */
+export async function autoGenerateRoundMatches(
+  tournamentId: string,
+  roundNumber: number,
+) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const roundConfig = tournament.round_configs?.find(rc => rc.round_number === roundNumber);
+  const winnersPerMatch = roundConfig?.winners_per_match ?? 5;
+  const losersPerMatch = roundConfig?.losers_per_match ?? 5;
+  const ppm = tournament.config.players_per_match;
+
+  const rounds: TournamentRound[] = tournament.rounds.filter(r => r.round_number !== roundNumber);
+
+  if (roundNumber === 1) {
+    // Round 1: all pending participants split into groups
+    const pendingIds = tournament.participants
+      .filter(p => p.bracket === 'pending')
+      .map(p => p.submission_id);
+    const round = generateRound(pendingIds, ppm, 1, 'initial', winnersPerMatch, losersPerMatch, 'Round 1');
+    rounds.push(round);
+  } else if (roundNumber === 2) {
+    // Round 2: separate winners and losers bracket matches
+    const winnerIds = tournament.participants
+      .filter(p => p.bracket === 'winners')
+      .map(p => p.submission_id);
+    const loserIds = tournament.participants
+      .filter(p => p.bracket === 'losers')
+      .map(p => p.submission_id);
+
+    // Combine into a single round with all matches
+    const winnerMatches = winnerIds.length >= 2
+      ? generateRound(winnerIds, ppm, 2, 'winners', winnersPerMatch, 0, 'Round 2 - Winners').matches
+      : [];
+    const loserMatches = loserIds.length >= 2
+      ? generateRound(loserIds, ppm, 2, 'losers', winnersPerMatch, 0, 'Round 2 - Losers').matches
+      : [];
+
+    rounds.push({
+      round_number: 2,
+      name: 'Round 2',
+      bracket: 'winners', // primary bracket label
+      matches: [...winnerMatches, ...loserMatches],
+      status: 'setup',
+      advance_winners_count: winnersPerMatch,
+      advance_losers_count: losersPerMatch,
+    });
+  } else if (roundNumber === 3) {
+    // Round 3: all remaining non-eliminated into a single match
+    const finalIds = tournament.participants
+      .filter(p => p.bracket === 'winners' || p.bracket === 'losers')
+      .map(p => p.submission_id);
+    const round = generateRound(finalIds, finalIds.length, 3, 'final', finalIds.length, 0, 'Grand Final');
+    rounds.push(round);
+  }
+
+  rounds.sort((a, b) => a.round_number - b.round_number);
+  return updateTournament(tournamentId, { rounds });
+}
+
+/** Move a participant from one match to another within a round */
+export async function moveParticipantBetweenMatches(
+  tournamentId: string,
+  roundNumber: number,
+  submissionId: string,
+  fromMatchId: string,
+  toMatchId: string,
+) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const round = tournament.rounds.find(r => r.round_number === roundNumber);
+  if (!round) throw new Error('Round not found');
+
+  const fromMatch = round.matches.find(m => m.match_id === fromMatchId);
+  const toMatch = round.matches.find(m => m.match_id === toMatchId);
+  if (!fromMatch || !toMatch) throw new Error('Match not found');
+  if (fromMatch.status === 'completed' || toMatch.status === 'completed') {
+    throw new Error('Cannot move participants in completed matches');
+  }
+
+  fromMatch.participants = fromMatch.participants.filter(id => id !== submissionId);
+  if (!toMatch.participants.includes(submissionId)) {
+    toMatch.participants.push(submissionId);
+  }
+
+  // Remove empty matches
+  round.matches = round.matches.filter(m => m.participants.length > 0);
+
+  return updateTournament(tournamentId, { rounds: tournament.rounds });
+}
+
+/** Save carried levels from match results */
+export async function saveCarriedLevels(
+  tournamentId: string,
+  levelData: Record<string, CarriedLevel>,
+) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const carried = { ...(tournament.carried_levels ?? {}), ...levelData };
+  return updateTournament(tournamentId, { carried_levels: carried });
+}
+
+/** Advance to the next phase */
+export async function advancePhase(tournamentId: string) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const current = tournament.competition_phase ?? 'setup';
+  const next = nextPhase(current);
+
+  const update: Partial<TournamentDoc> = {
+    competition_phase: next,
+    coding_deadline: null,
+    submissions_locked: false,
+  };
+
+  if (next === 'completed') {
+    update.status = 'completed';
+  }
+
+  return updateTournament(tournamentId, update);
+}
+
+/** Create an empty match in a round */
+export async function createEmptyMatch(tournamentId: string, roundNumber: number) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const round = tournament.rounds.find(r => r.round_number === roundNumber);
+  if (!round) throw new Error('Round not found');
+
+  const newMatch: TournamentMatch = {
+    match_id: genMatchId(),
+    participants: [],
+    status: 'pending',
+  };
+  round.matches.push(newMatch);
+  return updateTournament(tournamentId, { rounds: tournament.rounds });
+}
+
+/** Delete a match from a round (only pending matches) */
+export async function deleteMatch(tournamentId: string, roundNumber: number, matchId: string) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const round = tournament.rounds.find(r => r.round_number === roundNumber);
+  if (!round) throw new Error('Round not found');
+
+  const match = round.matches.find(m => m.match_id === matchId);
+  if (!match) throw new Error('Match not found');
+  if (match.status === 'completed') throw new Error('Cannot delete a completed match');
+
+  round.matches = round.matches.filter(m => m.match_id !== matchId);
+  return updateTournament(tournamentId, { rounds: tournament.rounds });
+}
+
+/** Add a participant to a specific match */
+export async function addToMatch(
+  tournamentId: string,
+  roundNumber: number,
+  matchId: string,
+  submissionId: string,
+) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const round = tournament.rounds.find(r => r.round_number === roundNumber);
+  if (!round) throw new Error('Round not found');
+
+  const match = round.matches.find(m => m.match_id === matchId);
+  if (!match) throw new Error('Match not found');
+  if (match.status === 'completed') throw new Error('Cannot modify a completed match');
+  if (match.participants.includes(submissionId)) throw new Error('Participant already in match');
+
+  // Remove from any other match in this round first
+  for (const m of round.matches) {
+    if (m.match_id !== matchId) {
+      m.participants = m.participants.filter(id => id !== submissionId);
+    }
+  }
+
+  match.participants.push(submissionId);
+  // Clean up empty matches (except the target)
+  round.matches = round.matches.filter(m => m.participants.length > 0 || m.match_id === matchId);
+  return updateTournament(tournamentId, { rounds: tournament.rounds });
+}
+
+/** Remove a participant from a match (without moving to another) */
+export async function removeFromMatch(
+  tournamentId: string,
+  roundNumber: number,
+  matchId: string,
+  submissionId: string,
+) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const round = tournament.rounds.find(r => r.round_number === roundNumber);
+  if (!round) throw new Error('Round not found');
+
+  const match = round.matches.find(m => m.match_id === matchId);
+  if (!match) throw new Error('Match not found');
+  if (match.status === 'completed') throw new Error('Cannot modify a completed match');
+
+  match.participants = match.participants.filter(id => id !== submissionId);
+  return updateTournament(tournamentId, { rounds: tournament.rounds });
+}
+
+/** Reset a completed match back to pending (to re-run it) */
+export async function resetMatch(tournamentId: string, roundNumber: number, matchId: string) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const round = tournament.rounds.find(r => r.round_number === roundNumber);
+  if (!round) throw new Error('Round not found');
+
+  const match = round.matches.find(m => m.match_id === matchId);
+  if (!match) throw new Error('Match not found');
+
+  match.status = 'pending';
+  match.results = undefined;
+  match.total_turns = undefined;
+  match.advanced_winners = undefined;
+  match.advanced_losers = undefined;
+  match.eliminated = undefined;
+
+  // Recalculate round status
+  round.status = round.matches.every(m => m.status === 'completed') ? 'completed' : 'in_progress';
+
+  return updateTournament(tournamentId, { rounds: tournament.rounds });
+}
+
+/** Remove participant from tournament AND clean up match references */
+export async function removeParticipantFull(tournamentId: string, submissionId: string) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  // Remove from participants list
+  const participants = tournament.participants.filter(p => p.submission_id !== submissionId);
+
+  // Remove from any match in any round
+  for (const round of tournament.rounds) {
+    for (const match of round.matches) {
+      if (match.status === 'pending') {
+        match.participants = match.participants.filter(id => id !== submissionId);
+      }
+    }
+  }
+
+  return updateTournament(tournamentId, { participants, rounds: tournament.rounds });
+}
+
+/** Find the active competition (one that is not setup or completed) */
+export async function getActiveCompetition() {
+  const db = await getDb();
+  const doc = await db.collection<TournamentDoc>('tournaments').findOne({
+    competition_phase: { $exists: true, $nin: ['setup', 'completed'] as any[] },
+  });
+  return doc ? idStr(doc) : null;
 }

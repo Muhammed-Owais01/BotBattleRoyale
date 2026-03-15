@@ -93,6 +93,12 @@ const XP_LEVELS: XPLevel[] = [
   { level: 10, xpRequired: 1100, armorBonus: 0.45, damageBonus: 0.65 },
 ];
 
+/** Get armor & push damage bonuses for a given level */
+export function getLevelBonuses(level: number): { armorReduction: number; pushDmgMult: number } {
+  const entry = XP_LEVELS.find(l => l.level === level) ?? XP_LEVELS[0];
+  return { armorReduction: entry.armorBonus, pushDmgMult: 1.0 + entry.damageBonus };
+}
+
 type Dir = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 type Action = `MOVE_${Dir}` | `PUSH_${Dir}` | 'STAY';
 const VALID_ACTIONS: Action[] = [
@@ -1592,6 +1598,15 @@ const SPAWN_EXP_BOTTLE_COUNT = 3;
 const SPAWN_CREEPER_COUNT = 3;
 const MAIN_MATCH_MAX_TURNS = 600;
 
+/**
+ * Convert a target playback duration (seconds) to a max-turns value.
+ * The GameRenderer plays at ~10 FPS and we capture every 2 turns,
+ * so 1 second ≈ 20 turns of simulation.
+ */
+export function playbackSecondsToMaxTurns(seconds: number): number {
+  return Math.max(100, Math.round(seconds * 20));
+}
+
 export class TournamentGame {
   /**
    * Run a full tournament match:
@@ -1612,7 +1627,10 @@ export class TournamentGame {
   }
 
   /** Phase 1 only: run spawn maps for all bots, return frames + states */
-  static runSpawnPhase(botEntries: { code: string; botId: string }[]): {
+  static runSpawnPhase(
+    botEntries: { code: string; botId: string }[],
+    carriedLevels?: Record<string, { xp: number; level: number; armorReduction: number; pushDmgMult: number }>,
+  ): {
     spawnFrames: Record<string, GameFrame[]>;
     spawnStates: Record<string, SpawnPhaseResult>;
   } {
@@ -1634,7 +1652,21 @@ export class TournamentGame {
         noPulse: true,
       });
 
-      spawnGame.addBotFromCode(entry.code, entry.botId);
+      // If carried levels exist for this bot, add with state so spawn starts at carried level
+      const carried = carriedLevels?.[entry.botId];
+      if (carried) {
+        spawnGame.addBotFromCodeWithState(entry.code, entry.botId, {
+          xp: carried.xp,
+          level: carried.level,
+          health: START_HP,   // health resets between rounds
+          shieldHp: 0,        // shield resets between rounds
+          buffs: {},           // buffs reset between rounds
+          armorReduction: carried.armorReduction,
+          pushDmgMult: carried.pushDmgMult,
+        });
+      } else {
+        spawnGame.addBotFromCode(entry.code, entry.botId);
+      }
       spawnGame.runFull(2);
 
       const botState = spawnGame.getBotState();
@@ -1651,9 +1683,10 @@ export class TournamentGame {
   static runMainBattle(
     botEntries: { code: string; botId: string }[],
     spawnStates: Record<string, SpawnPhaseResult>,
+    maxTurns?: number,
   ): { mainFrames: GameFrame[]; results: BotResult[]; total_turns: number; eliminations: { turn: number; bot: string; cause: string }[] } {
     const mainGame = new HeadlessGame({
-      maxTurns: MAIN_MATCH_MAX_TURNS,
+      maxTurns: maxTurns ?? MAIN_MATCH_MAX_TURNS,
     });
 
     for (const entry of botEntries) {

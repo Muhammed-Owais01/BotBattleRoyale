@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { findUserById, getActiveSubmissions, findSubmissionById, cleanupOldLiveMatches } from '@/lib/models';
+import { findUserById, getActiveSubmissions, findSubmissionById, cleanupOldLiveMatches, createSubmission, deactivateUserBots } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import {
@@ -9,7 +9,23 @@ import {
   removeParticipant,
   generateRound,
   updateTournament,
+  getTournament,
+  startCodingPhase,
+  lockSubmissions,
+  startMatchesPhase,
+  autoGenerateRoundMatches,
+  moveParticipantBetweenMatches,
+  advancePhase,
+  phaseRoundNumber,
+  createEmptyMatch,
+  deleteMatch,
+  addToMatch,
+  removeFromMatch,
+  resetMatch,
+  removeParticipantFull,
 } from '@/lib/tournament';
+import type { RoundConfig } from '@/lib/tournament';
+import { BOT_TEMPLATE } from '@/lib/bot-template';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -39,10 +55,33 @@ export async function POST(req: Request) {
   const { action } = body;
 
   if (action === 'create') {
-    const { name, players_per_match = 10, total_rounds = 3 } = body;
+    const { name, players_per_match = 10, total_rounds = 3, round_configs } = body;
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });
     const tournament = await createTournament(name, players_per_match, total_rounds);
-    return NextResponse.json({ tournament }, { status: 201 });
+    // Save round configs if provided
+    if (round_configs) {
+      await updateTournament(tournament.id, {
+        round_configs,
+        competition_phase: 'setup',
+        submissions_locked: false,
+        carried_levels: {},
+      });
+    } else {
+      // Default round configs
+      const defaultConfigs: RoundConfig[] = [
+        { round_number: 1, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 5 },
+        { round_number: 2, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 0 },
+        { round_number: 3, coding_time_minutes: 25, target_playback_seconds: 180, winners_per_match: 10, losers_per_match: 0 },
+      ];
+      await updateTournament(tournament.id, {
+        round_configs: defaultConfigs,
+        competition_phase: 'setup',
+        submissions_locked: false,
+        carried_levels: {},
+      });
+    }
+    const updated = await getTournament(tournament.id);
+    return NextResponse.json({ tournament: updated }, { status: 201 });
   }
 
   if (action === 'add_participants') {
@@ -52,18 +91,21 @@ export async function POST(req: Request) {
     }
     const botNames: string[] = [];
     const usernames: string[] = [];
+    const userIds: string[] = [];
     for (const sid of submission_ids) {
       const sub = await findSubmissionById(sid);
       if (sub) {
         botNames.push(sub.bot_name);
         const user = await findUserById(sub.user_id);
         usernames.push(user?.username ?? 'unknown');
+        userIds.push(sub.user_id);
       } else {
         botNames.push('unknown');
         usernames.push('unknown');
+        userIds.push('');
       }
     }
-    const tournament = await addParticipants(tournament_id, submission_ids, botNames, usernames);
+    const tournament = await addParticipants(tournament_id, submission_ids, botNames, usernames, userIds);
     return NextResponse.json({ tournament });
   }
 
@@ -74,7 +116,8 @@ export async function POST(req: Request) {
     const ids = active.map(s => s.id);
     const names = active.map(s => s.bot_name);
     const users = active.map(s => s.username ?? 'unknown');
-    const tournament = await addParticipants(tournament_id, ids, names, users);
+    const userIds = active.map(s => s.user_id);
+    const tournament = await addParticipants(tournament_id, ids, names, users, userIds);
     return NextResponse.json({ tournament });
   }
 
@@ -83,7 +126,7 @@ export async function POST(req: Request) {
     if (!tournament_id || !submission_id) {
       return NextResponse.json({ error: 'tournament_id and submission_id required' }, { status: 400 });
     }
-    const tournament = await removeParticipant(tournament_id, submission_id);
+    const tournament = await removeParticipantFull(tournament_id, submission_id);
     return NextResponse.json({ tournament });
   }
 
@@ -146,6 +189,184 @@ export async function POST(req: Request) {
         match_replays_deleted: replayResult.deletedCount,
       },
     });
+  }
+
+  // ── Competition Flow Actions ─────────────────────────────────
+
+  if (action === 'start_coding_phase') {
+    const { tournament_id, round_number } = body;
+    if (!tournament_id || !round_number) {
+      return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
+    }
+    const tournament = await startCodingPhase(tournament_id, round_number);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'lock_submissions') {
+    const { tournament_id } = body;
+    if (!tournament_id) return NextResponse.json({ error: 'tournament_id required' }, { status: 400 });
+
+    const tournament = await getTournament(tournament_id);
+    if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
+
+    // Auto-submit default code for participants without active submissions
+    const autoSubmitted: string[] = [];
+    for (const p of tournament.participants) {
+      if (p.bracket === 'eliminated') continue;
+      const sub = await findSubmissionById(p.submission_id);
+      if (!sub || !sub.is_active) {
+        // Find the user and create a default submission
+        const user = await findUserById(p.user_id);
+        if (user) {
+          await deactivateUserBots(user.id);
+          const newSub = await createSubmission(user.id, `${p.bot_name}_default`, BOT_TEMPLATE);
+          // Update participant's submission_id to the new one
+          p.submission_id = newSub.id;
+          p.bot_name = `${p.bot_name}_default`;
+          autoSubmitted.push(p.username);
+        }
+      }
+    }
+
+    await lockSubmissions(tournament_id);
+    if (autoSubmitted.length > 0) {
+      await updateTournament(tournament_id, {
+        participants: tournament.participants,
+        auto_submitted: [...(tournament.auto_submitted ?? []), ...autoSubmitted],
+      });
+    }
+
+    const updated = await getTournament(tournament_id);
+    return NextResponse.json({ tournament: updated, auto_submitted: autoSubmitted });
+  }
+
+  if (action === 'start_matches_phase') {
+    const { tournament_id, round_number } = body;
+    if (!tournament_id || !round_number) {
+      return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
+    }
+    const tournament = await startMatchesPhase(tournament_id, round_number);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'auto_generate_matches') {
+    const { tournament_id, round_number } = body;
+    if (!tournament_id || !round_number) {
+      return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
+    }
+    const tournament = await autoGenerateRoundMatches(tournament_id, round_number);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'move_participant') {
+    const { tournament_id, round_number, submission_id, from_match_id, to_match_id } = body;
+    if (!tournament_id || !round_number || !submission_id || !from_match_id || !to_match_id) {
+      return NextResponse.json({ error: 'tournament_id, round_number, submission_id, from_match_id, to_match_id required' }, { status: 400 });
+    }
+    const tournament = await moveParticipantBetweenMatches(tournament_id, round_number, submission_id, from_match_id, to_match_id);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'advance_phase') {
+    const { tournament_id } = body;
+    if (!tournament_id) return NextResponse.json({ error: 'tournament_id required' }, { status: 400 });
+    const tournament = await advancePhase(tournament_id);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'update_round_config') {
+    const { tournament_id, round_configs } = body;
+    if (!tournament_id || !round_configs) {
+      return NextResponse.json({ error: 'tournament_id and round_configs required' }, { status: 400 });
+    }
+    const tournament = await updateTournament(tournament_id, { round_configs });
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'refresh_participants') {
+    // Refresh participant list with latest active submissions
+    const { tournament_id } = body;
+    if (!tournament_id) return NextResponse.json({ error: 'tournament_id required' }, { status: 400 });
+    const tournament = await getTournament(tournament_id);
+    if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
+
+    // Update each participant's submission to their latest active one
+    const active = await getActiveSubmissions();
+    const activeByUser = new Map(active.map(s => [s.user_id, s]));
+
+    // Build old->new submission_id mapping for updating match references
+    const idMapping = new Map<string, string>();
+
+    for (const p of tournament.participants) {
+      const latestSub = activeByUser.get(p.user_id);
+      if (latestSub && latestSub.id !== p.submission_id) {
+        idMapping.set(p.submission_id, latestSub.id);
+        p.submission_id = latestSub.id;
+        p.bot_name = latestSub.bot_name;
+      }
+    }
+
+    // Update match references in all rounds
+    if (idMapping.size > 0) {
+      for (const round of tournament.rounds) {
+        for (const match of round.matches) {
+          match.participants = match.participants.map(id => idMapping.get(id) ?? id);
+        }
+      }
+    }
+
+    const updated = await updateTournament(tournament_id, {
+      participants: tournament.participants,
+      rounds: tournament.rounds,
+    });
+    return NextResponse.json({ tournament: updated, refreshed: idMapping.size });
+  }
+
+  // ── Manual Match Management Actions ─────────────────────────
+
+  if (action === 'create_match') {
+    const { tournament_id, round_number } = body;
+    if (!tournament_id || !round_number) {
+      return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
+    }
+    const tournament = await createEmptyMatch(tournament_id, round_number);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'delete_match') {
+    const { tournament_id, round_number, match_id } = body;
+    if (!tournament_id || !round_number || !match_id) {
+      return NextResponse.json({ error: 'tournament_id, round_number and match_id required' }, { status: 400 });
+    }
+    const tournament = await deleteMatch(tournament_id, round_number, match_id);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'add_to_match') {
+    const { tournament_id, round_number, match_id, submission_id } = body;
+    if (!tournament_id || !round_number || !match_id || !submission_id) {
+      return NextResponse.json({ error: 'tournament_id, round_number, match_id, submission_id required' }, { status: 400 });
+    }
+    const tournament = await addToMatch(tournament_id, round_number, match_id, submission_id);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'remove_from_match') {
+    const { tournament_id, round_number, match_id, submission_id } = body;
+    if (!tournament_id || !round_number || !match_id || !submission_id) {
+      return NextResponse.json({ error: 'tournament_id, round_number, match_id, submission_id required' }, { status: 400 });
+    }
+    const tournament = await removeFromMatch(tournament_id, round_number, match_id, submission_id);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'reset_match') {
+    const { tournament_id, round_number, match_id } = body;
+    if (!tournament_id || !round_number || !match_id) {
+      return NextResponse.json({ error: 'tournament_id, round_number, match_id required' }, { status: 400 });
+    }
+    const tournament = await resetMatch(tournament_id, round_number, match_id);
+    return NextResponse.json({ tournament });
   }
 
   return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

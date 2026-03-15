@@ -5,7 +5,7 @@ import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Play, Upload, Trash2, ChevronDown, ChevronUp, FileCode,
-  Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette,
+  Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette, Lock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -46,6 +46,23 @@ export default function PlaygroundPage() {
   const [showEditor, setShowEditor] = useState(true);
   const [codeError, setCodeError] = useState<{ message: string; type?: string } | null>(null);
   const [arenaTheme, setArenaTheme] = useState<ArenaTheme>('moss_block');
+  const [submissionsLocked, setSubmissionsLocked] = useState(false);
+
+  // Poll competition status for submission lock
+  useEffect(() => {
+    const checkLock = async () => {
+      try {
+        const res = await fetch('/api/competition/status');
+        if (res.ok) {
+          const data = await res.json();
+          setSubmissionsLocked(data.active && data.submissions_locked);
+        }
+      } catch { /* ignore */ }
+    };
+    checkLock();
+    const interval = setInterval(checkLock, 3000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Load bot template
   useEffect(() => {
@@ -195,10 +212,11 @@ export default function PlaygroundPage() {
             {running ? 'Simulating...' : 'Simulate Battle'}
           </button>
 
-          <button onClick={submitBot} disabled={submitting}
-            className="mc-btn mc-btn-gold !text-xs disabled:opacity-50">
-            {submitting ? <RefreshCw className="w-4 h-4 animate-spin inline mr-1" /> : <Upload className="w-4 h-4 inline mr-1" />}
-            Deploy to Arena
+          <button onClick={submitBot} disabled={submitting || submissionsLocked}
+            className="mc-btn mc-btn-gold !text-xs disabled:opacity-50"
+            title={submissionsLocked ? 'Submissions are locked for the current round' : undefined}>
+            {submissionsLocked ? <Lock className="w-4 h-4 inline mr-1" /> : submitting ? <RefreshCw className="w-4 h-4 animate-spin inline mr-1" /> : <Upload className="w-4 h-4 inline mr-1" />}
+            {submissionsLocked ? 'Locked' : 'Deploy to Arena'}
           </button>
 
           <button
