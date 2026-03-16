@@ -3,6 +3,7 @@ import { findUserById, getUserSubmissions, createSubmission, deactivateUserBots,
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { loadBotFromCode } from '@/lib/game-engine';
 import { getActiveCompetition } from '@/lib/tournament';
+import { ALL_SKILL_ACTIONS } from '@/lib/skill-tree';
 
 async function getUser(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -49,12 +50,13 @@ export async function POST(req: Request) {
       pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
       phase: 'battle' as const,
       tunnel: undefined,
-      myBot: { id: 'test', position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0 },
+      myBot: { id: 'test', position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0, skillPoints: 1, skills: {} },
       otherBots: [],
       creepers: [],
+      unlockSkill: (id: string) => true,
     };
     const action = brain.takeTurn(mockState);
-    const valid = ['MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT', 'STAY'];
+    const valid = ['MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT', 'STAY', ...ALL_SKILL_ACTIONS];
     if (!valid.includes(action)) {
       return NextResponse.json({ error: `Bot returned invalid action: ${action}` }, { status: 400 });
     }

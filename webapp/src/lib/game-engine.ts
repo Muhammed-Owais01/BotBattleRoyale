@@ -2,6 +2,12 @@
  *  Headless Game Engine — TypeScript port (no Python, no pygame)
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
+import {
+  SKILL_MAP, ALL_SKILL_ACTIONS, getSkillForAction, canUnlock,
+  parseSkillAction, SKILL_TREE_CLIENT, SKILL_POINTS_PER_LEVEL,
+  type SkillDefinition,
+} from './skill-tree';
+
 // ── Constants ───────────────────────────────────────────────────
 const GRID_W = 59;
 const GRID_H = 39;
@@ -140,7 +146,21 @@ export type GameEvent =
   | { type: 'creeper_spawn'; pos: [number, number]; id: number }
   | { type: 'creeper_fuse'; pos: [number, number]; id: number; turnsLeft: number }
   | { type: 'creeper_explode'; pos: [number, number]; id: number; hits: string[] }
-  | { type: 'creeper_killed'; pos: [number, number]; id: number; killer: string };
+  | { type: 'creeper_killed'; pos: [number, number]; id: number; killer: string }
+  // Skill system events
+  | { type: 'skill_unlock'; bot: string; skillId: string; pos: [number, number] }
+  | { type: 'skill_projectile'; bot: string; skillId: string; startPos: [number, number]; endPos: [number, number]; hitTarget?: string }
+  | { type: 'skill_explosion'; pos: [number, number]; radius: number; skillId: string; hits: string[] }
+  | { type: 'skill_bolt'; bot: string; skillId: string; startPos: [number, number]; endPos: [number, number]; hitTarget?: string }
+  | { type: 'skill_lightning'; bot: string; sourcePos: [number, number]; targetPos: [number, number]; target: string }
+  | { type: 'skill_zone'; bot: string; skillId: string; pos: [number, number]; radius: number; duration: number }
+  | { type: 'skill_buff'; bot: string; skillId: string; pos: [number, number] }
+  | { type: 'skill_barrier'; bot: string; positions: [number, number][]; duration: number }
+  | { type: 'skill_transform'; bot: string; skillId: string; pos: [number, number]; duration: number }
+  | { type: 'skill_dash'; bot: string; startPos: [number, number]; endPos: [number, number] }
+  | { type: 'skill_teleport'; bot: string; fromPos: [number, number]; toPos: [number, number]; target: string }
+  | { type: 'skill_cone'; bot: string; skillId: string; cells: [number, number][]; hits: string[] }
+  | { type: 'skill_damage'; attacker: string; target: string; amount: number; skillId: string; pos: [number, number] };
 
 // ── Exported frame / result types ───────────────────────────────
 export interface BotFrame {
@@ -148,6 +168,13 @@ export interface BotFrame {
   color: [number, number, number]; alive: boolean;
   buffs: Record<string, number>; kills: number; stunned: boolean;
   xp: number; level: number; armor: number;
+  // Skill system
+  skillPoints: number;
+  unlockedSkills: string[];
+  skillCooldowns: Record<string, number>;
+  phaseShift: boolean;
+  ironGolem: boolean;
+  stoneSkin: boolean;
 }
 
 export interface GameFrame {
@@ -162,6 +189,10 @@ export interface GameFrame {
   creepers: CreeperFrame[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
+  // Skill system persistent visuals
+  burningGround: { pos: string; turnsLeft: number }[];
+  stormZones: { cx: number; cy: number; radius: number; turnsLeft: number }[];
+  tempWalls: [number, number][];
 }
 
 export interface BotResult {
@@ -252,6 +283,14 @@ class BotWrapper {
   pushDmgMult = 1.0;
   lastLevelUpBonus = '';  // tracks what bonus was given on last level-up
 
+  // Skill system
+  skillPoints = 0;
+  unlockedSkills = new Set<string>();
+  skillCooldowns: Record<string, number> = {};
+  phaseShiftTurns = 0;
+  ironGolemTurns = 0;
+  stoneSkinTurns = 0;
+
   constructor(id: string, brain: any, color: [number, number, number]) {
     this.id = id;
     this.brain = brain;
@@ -274,6 +313,8 @@ class BotWrapper {
     for (let i = XP_LEVELS.length - 1; i >= 0; i--) {
       if (this.xp >= XP_LEVELS[i].xpRequired && this.level < XP_LEVELS[i].level) {
         this.level = XP_LEVELS[i].level;
+        // Grant skill point(s)
+        this.skillPoints += SKILL_POINTS_PER_LEVEL;
         // Always apply armor & push damage
         this.armorReduction = XP_LEVELS[i].armorBonus;
         this.pushDmgMult = 1.0 + XP_LEVELS[i].damageBonus;
@@ -321,10 +362,36 @@ class BotWrapper {
     }
   }
 
+  tickSkillCooldowns() {
+    for (const id of Object.keys(this.skillCooldowns)) {
+      this.skillCooldowns[id]--;
+      if (this.skillCooldowns[id] <= 0) delete this.skillCooldowns[id];
+    }
+  }
+
+  tickSkillEffects() {
+    if (this.stoneSkinTurns > 0) this.stoneSkinTurns--;
+    if (this.phaseShiftTurns > 0) this.phaseShiftTurns--;
+    if (this.ironGolemTurns > 0) {
+      this.ironGolemTurns--;
+      if (this.ironGolemTurns === 0) {
+        // Revert push damage to level-based value
+        const base = getLevelBonuses(this.level);
+        this.pushDmgMult = base.pushDmgMult;
+      }
+    }
+  }
+
   applyDamage(amount: number): number {
+    // Phase Shift = invulnerable
+    if (this.phaseShiftTurns > 0) return 0;
     // Apply armor reduction from level
     if (this.armorReduction > 0) {
       amount = Math.max(1, Math.round(amount * (1 - this.armorReduction)));
+    }
+    // Stone Skin = additional 40% DR
+    if (this.stoneSkinTurns > 0) {
+      amount = Math.max(1, Math.round(amount * 0.6));
     }
     if (this.shieldHp > 0) {
       const absorbed = Math.min(this.shieldHp, amount);
@@ -344,6 +411,12 @@ class BotWrapper {
       buffs: { ...this.buffs }, kills: this.kills,
       stunned: this.stunned,
       xp: this.xp, level: this.level, armor: this.armorReduction,
+      skillPoints: this.skillPoints,
+      unlockedSkills: [...this.unlockedSkills],
+      skillCooldowns: { ...this.skillCooldowns },
+      phaseShift: this.phaseShiftTurns > 0,
+      ironGolem: this.ironGolemTurns > 0,
+      stoneSkin: this.stoneSkinTurns > 0,
     };
   }
 }
@@ -473,6 +546,11 @@ export class HeadlessGame {
   private tunnelPos: { x: number; y: number } | null = null;
   private botExitedTunnel = false;
   private botErrors: { bot: string; turn: number; message: string }[] = [];
+
+  // ── Skill system persistent state ──
+  private burningGround = new Map<string, { turnsLeft: number; owner: string }>();
+  private stormZones: { cx: number; cy: number; radius: number; turnsLeft: number; owner: string }[] = [];
+  private tempWalls = new Map<string, { turnsLeft: number; owner: string }>();
 
   constructor(config?: Partial<HeadlessGameConfig>) {
     this.cfg = {
@@ -772,6 +850,31 @@ export class HeadlessGame {
                        iy < this.bounds.minY || iy > this.bounds.maxY;
       itemsObj[k] = { type: v.type, inDangerZone: inDanger };
     });
+
+    // Build skill state for the bot
+    const skillsObj: Record<string, { cooldown: number; ready: boolean }> = {};
+    for (const id of bot.unlockedSkills) {
+      skillsObj[id] = {
+        cooldown: bot.skillCooldowns[id] ?? 0,
+        ready: (bot.skillCooldowns[id] ?? 0) === 0,
+      };
+    }
+
+    // unlockSkill closure — captured by the bot's takeTurn call
+    const self = this;
+    const unlockSkill = (skillId: string): boolean => {
+      if (canUnlock(skillId, bot.unlockedSkills, bot.skillPoints)) {
+        const skill = SKILL_MAP[skillId];
+        bot.unlockedSkills.add(skillId);
+        bot.skillPoints -= skill.cost;
+        self.events.push({ type: 'skill_unlock', bot: bot.id, skillId, pos: [bot.x, bot.y] });
+        // Update the skills object so subsequent reads in the same turn see it
+        skillsObj[skillId] = { cooldown: 0, ready: true };
+        return true;
+      }
+      return false;
+    };
+
     return {
       turn: this.turn,
       arenaSize: [GRID_W, GRID_H],
@@ -782,6 +885,8 @@ export class HeadlessGame {
       pulse: { active: this.pulseActive, radius: this.pulseRadius, speed: PULSE_SPEED, damage: PULSE_BASE_DMG },
       phase: this.cfg.spawnMode ? 'spawn' as const : 'battle' as const,
       tunnel: this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
+      skillTree: SKILL_TREE_CLIENT,
+      unlockSkill,
       myBot: {
         id: bot.id,
         position: [bot.x, bot.y],
@@ -793,6 +898,8 @@ export class HeadlessGame {
         xp: bot.xp,
         level: bot.level,
         armor: bot.armorReduction,
+        skillPoints: bot.skillPoints,
+        skills: skillsObj,
       },
       otherBots: this.bots
         .filter(b => b.alive && b.id !== bot.id)
@@ -823,6 +930,8 @@ export class HeadlessGame {
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       bot.tickBuffs();
+      bot.tickSkillCooldowns();
+      bot.tickSkillEffects();
       // Magnet buff: pull nearest item each turn
       if (bot.buffs.magnet && bot.buffs.magnet > 0) {
         this.magnetPullTick(bot);
@@ -830,7 +939,7 @@ export class HeadlessGame {
     }
 
     // Collect actions — stunned bots forced to STAY
-    const actions = new Map<string, Action>();
+    const actions = new Map<string, string>();
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       if (bot.stunned) {
@@ -841,10 +950,33 @@ export class HeadlessGame {
       try {
         const gs = this.gameStateFor(bot);
         let action = bot.brain.takeTurn(gs);
-        if (!VALID_ACTIONS.includes(action)) {
+
+        // Validate action
+        const isBaseAction = VALID_ACTIONS.includes(action as Action);
+        const isSkillAction = ALL_SKILL_ACTIONS.has(action);
+
+        if (!isBaseAction && !isSkillAction) {
           this.botErrors.push({ bot: bot.id, turn: this.turn, message: `Invalid action returned: "${action}". Defaulting to STAY.` });
           action = 'STAY';
         }
+
+        // Validate skill action usability
+        if (isSkillAction) {
+          const parsed = parseSkillAction(action);
+          if (!parsed) {
+            action = 'STAY';
+          } else if (!bot.unlockedSkills.has(parsed.skill.id)) {
+            this.botErrors.push({ bot: bot.id, turn: this.turn, message: `Skill "${parsed.skill.name}" not unlocked. Defaulting to STAY.` });
+            action = 'STAY';
+          } else if ((bot.skillCooldowns[parsed.skill.id] ?? 0) > 0) {
+            this.botErrors.push({ bot: bot.id, turn: this.turn, message: `Skill "${parsed.skill.name}" on cooldown (${bot.skillCooldowns[parsed.skill.id]} turns). Defaulting to STAY.` });
+            action = 'STAY';
+          } else if (bot.phaseShiftTurns > 0 && parsed.skill.branch !== 'shadow' && parsed.skill.id !== 'dash') {
+            this.botErrors.push({ bot: bot.id, turn: this.turn, message: `Cannot use offensive skill during Phase Shift. Defaulting to STAY.` });
+            action = 'STAY';
+          }
+        }
+
         actions.set(bot.id, action);
       } catch (e: any) {
         this.botErrors.push({ bot: bot.id, turn: this.turn, message: e.message || String(e) });
@@ -863,9 +995,22 @@ export class HeadlessGame {
         this.moveBot(bot, dir);
       } else if (action.startsWith('PUSH_')) {
         const dir = action.replace('PUSH_', '') as Dir;
-        this.pushBot(bot, dir);
+        if (bot.phaseShiftTurns > 0) {
+          // Can't attack during phase shift — treat as STAY
+        } else {
+          this.pushBot(bot, dir);
+        }
+      } else if (ALL_SKILL_ACTIONS.has(action)) {
+        this.processSkillAction(bot, action);
       }
     }
+
+    // Process burning ground damage
+    this.processBurningGround();
+    // Process storm zone damage
+    this.processStormZones();
+    // Tick temporary walls
+    this.tickTempWalls();
 
     // Pulse — burst mechanic: 2 waves then random cooldown, repeat
     if (!this.cfg.noPulse) {
@@ -974,13 +1119,433 @@ export class HeadlessGame {
     }
   }
 
+  // ── Skill Action Processing ──────────────────────────────────
+  private processSkillAction(bot: BotWrapper, action: string) {
+    const parsed = parseSkillAction(action);
+    if (!parsed) return;
+    const { skill, direction } = parsed;
+
+    // Put skill on cooldown
+    bot.skillCooldowns[skill.id] = skill.cooldown;
+
+    switch (skill.id) {
+      case 'ember_toss': this.skillEmberToss(bot, direction!); break;
+      case 'fireball': this.skillFireball(bot, direction!); break;
+      case 'inferno_wave': this.skillInfernoWave(bot, direction!); break;
+      case 'shock_bolt': this.skillShockBolt(bot, direction!); break;
+      case 'lightning_strike': this.skillLightningStrike(bot); break;
+      case 'tempest': this.skillTempest(bot); break;
+      case 'stone_skin': this.skillStoneSkin(bot); break;
+      case 'barrier_wall': this.skillBarrierWall(bot, direction!); break;
+      case 'iron_golem': this.skillIronGolem(bot); break;
+      case 'dash': this.skillDash(bot, direction!); break;
+      case 'phase_shift': this.skillPhaseShift(bot); break;
+      case 'shadow_strike': this.skillShadowStrike(bot); break;
+    }
+  }
+
+  /** Helper: check if a cell blocks projectiles (wall, rock, temp wall) */
+  private cellBlocks(x: number, y: number): boolean {
+    const k = this.key(x, y);
+    if (this.walls.has(k) || this.tempWalls.has(k)) return true;
+    const obs = this.obstacles.get(k);
+    if (obs?.type === 'rock') return true;
+    return false;
+  }
+
+  /** Helper: deal skill damage to a bot, with kill tracking */
+  private dealSkillDamage(attacker: BotWrapper, target: BotWrapper, amount: number, skillId: string) {
+    target.lastDamagedBy = attacker.id;
+    const actual = target.applyDamage(amount);
+    attacker.damage_dealt += actual;
+    this.events.push({ type: 'skill_damage', attacker: attacker.id, target: target.id, amount, skillId, pos: [target.x, target.y] });
+    if (!target.alive) {
+      attacker.kills++;
+      this.awardKillXP(attacker, target);
+      this.eliminate(target, `${skillId} by ${attacker.id}`);
+    }
+  }
+
+  /** Helper: deal skill damage to a creeper */
+  private dealSkillDamageCreeper(attacker: BotWrapper, x: number, y: number, amount: number) {
+    this.damageCreeperAt(x, y, amount, attacker);
+  }
+
+  // ── INFERNO BRANCH ──
+
+  private skillEmberToss(bot: BotWrapper, dir: Dir) {
+    const [dx, dy] = DIR_DELTA[dir];
+    const startPos: [number, number] = [bot.x, bot.y];
+    let endPos: [number, number] = [bot.x, bot.y];
+    let hitTarget: string | undefined;
+    const range = SKILL_MAP['ember_toss'].stats.range;
+    const damage = SKILL_MAP['ember_toss'].stats.damage;
+
+    for (let i = 1; i <= range; i++) {
+      const nx = bot.x + dx * i, ny = bot.y + dy * i;
+      if (this.cellBlocks(nx, ny)) { endPos = [nx, ny]; break; }
+      endPos = [nx, ny];
+      // Hit bot?
+      const target = this.bots.find(b => b.alive && b.id !== bot.id && b.x === nx && b.y === ny);
+      if (target) {
+        this.dealSkillDamage(bot, target, damage, 'ember_toss');
+        hitTarget = target.id;
+        break;
+      }
+      // Hit creeper?
+      const creeper = this.creepers.find(c => c.alive && c.x === nx && c.y === ny);
+      if (creeper) {
+        this.dealSkillDamageCreeper(bot, nx, ny, damage);
+        hitTarget = `creeper_${creeper.id}`;
+        break;
+      }
+    }
+    this.events.push({ type: 'skill_projectile', bot: bot.id, skillId: 'ember_toss', startPos, endPos, hitTarget });
+  }
+
+  private skillFireball(bot: BotWrapper, dir: Dir) {
+    const [dx, dy] = DIR_DELTA[dir];
+    const startPos: [number, number] = [bot.x, bot.y];
+    let endPos: [number, number] = [bot.x, bot.y];
+    let hitTarget: string | undefined;
+    const range = SKILL_MAP['fireball'].stats.range;
+    const damage = SKILL_MAP['fireball'].stats.damage;
+    const splash = SKILL_MAP['fireball'].stats.splash;
+    const splashRadius = SKILL_MAP['fireball'].stats.splashRadius;
+
+    for (let i = 1; i <= range; i++) {
+      const nx = bot.x + dx * i, ny = bot.y + dy * i;
+      if (this.cellBlocks(nx, ny)) {
+        endPos = [nx - dx, ny - dy];
+        break;
+      }
+      endPos = [nx, ny];
+      const target = this.bots.find(b => b.alive && b.id !== bot.id && b.x === nx && b.y === ny);
+      if (target) {
+        this.dealSkillDamage(bot, target, damage, 'fireball');
+        hitTarget = target.id;
+        break;
+      }
+      const creeper = this.creepers.find(c => c.alive && c.x === nx && c.y === ny);
+      if (creeper) {
+        this.dealSkillDamageCreeper(bot, nx, ny, damage);
+        hitTarget = `creeper_${creeper.id}`;
+        break;
+      }
+    }
+
+    // Splash damage at endPos
+    const splashHits: string[] = [];
+    for (const b of this.bots) {
+      if (!b.alive || b.id === bot.id) continue;
+      if (b.id === hitTarget) continue;
+      const d = Math.abs(b.x - endPos[0]) + Math.abs(b.y - endPos[1]);
+      if (d <= splashRadius) {
+        this.dealSkillDamage(bot, b, splash, 'fireball');
+        splashHits.push(b.id);
+      }
+    }
+    // Break rocks in splash radius
+    for (let ox = -splashRadius; ox <= splashRadius; ox++) {
+      for (let oy = -splashRadius; oy <= splashRadius; oy++) {
+        if (Math.abs(ox) + Math.abs(oy) > splashRadius) continue;
+        const rx = endPos[0] + ox, ry = endPos[1] + oy;
+        const rk = this.key(rx, ry);
+        const obs = this.obstacles.get(rk);
+        if (obs?.type === 'rock') {
+          obs.hp -= 30;
+          if (obs.hp <= 0) {
+            this.obstacles.delete(rk);
+            this.events.push({ type: 'obstacle_break', pos: [rx, ry] });
+          }
+        }
+      }
+    }
+
+    this.events.push({ type: 'skill_projectile', bot: bot.id, skillId: 'fireball', startPos, endPos, hitTarget });
+    this.events.push({ type: 'skill_explosion', pos: endPos, radius: splashRadius, skillId: 'fireball', hits: splashHits });
+  }
+
+  private skillInfernoWave(bot: BotWrapper, dir: Dir) {
+    const [dx, dy] = DIR_DELTA[dir];
+    const stats = SKILL_MAP['inferno_wave'].stats;
+    const cells: [number, number][] = [];
+    const hits: string[] = [];
+
+    for (let depth = 1; depth <= stats.depth; depth++) {
+      const halfWidth = Math.floor(stats.width / 2);
+      for (let w = -halfWidth; w <= halfWidth; w++) {
+        let cx: number, cy: number;
+        if (dx !== 0) {
+          cx = bot.x + dx * depth;
+          cy = bot.y + w;
+        } else {
+          cx = bot.x + w;
+          cy = bot.y + dy * depth;
+        }
+        if (cx < 0 || cx >= GRID_W || cy < 0 || cy >= GRID_H) continue;
+        if (this.cellBlocks(cx, cy)) continue;
+        cells.push([cx, cy]);
+      }
+    }
+
+    for (const b of this.bots) {
+      if (!b.alive || b.id === bot.id) continue;
+      if (cells.some(([cx, cy]) => b.x === cx && b.y === cy)) {
+        this.dealSkillDamage(bot, b, stats.damage, 'inferno_wave');
+        b.stunned = true;
+        hits.push(b.id);
+      }
+    }
+    for (const c of this.creepers) {
+      if (!c.alive) continue;
+      if (cells.some(([cx, cy]) => c.x === cx && c.y === cy)) {
+        this.dealSkillDamageCreeper(bot, c.x, c.y, stats.damage);
+      }
+    }
+
+    for (const [cx, cy] of cells) {
+      this.burningGround.set(this.key(cx, cy), { turnsLeft: stats.burnTurns, owner: bot.id });
+    }
+
+    this.events.push({ type: 'skill_cone', bot: bot.id, skillId: 'inferno_wave', cells, hits });
+  }
+
+  // ── STORM BRANCH ──
+
+  private skillShockBolt(bot: BotWrapper, dir: Dir) {
+    const [dx, dy] = DIR_DELTA[dir];
+    const startPos: [number, number] = [bot.x, bot.y];
+    let endPos: [number, number] = [bot.x, bot.y];
+    let hitTarget: string | undefined;
+    const range = SKILL_MAP['shock_bolt'].stats.range;
+    const damage = SKILL_MAP['shock_bolt'].stats.damage;
+
+    for (let i = 1; i <= range; i++) {
+      const nx = bot.x + dx * i, ny = bot.y + dy * i;
+      if (this.cellBlocks(nx, ny)) { endPos = [nx, ny]; break; }
+      endPos = [nx, ny];
+      const target = this.bots.find(b => b.alive && b.id !== bot.id && b.x === nx && b.y === ny);
+      if (target) {
+        this.dealSkillDamage(bot, target, damage, 'shock_bolt');
+        target.stunned = true;
+        hitTarget = target.id;
+        break;
+      }
+      const creeper = this.creepers.find(c => c.alive && c.x === nx && c.y === ny);
+      if (creeper) {
+        this.dealSkillDamageCreeper(bot, nx, ny, damage);
+        hitTarget = `creeper_${creeper.id}`;
+        break;
+      }
+    }
+    this.events.push({ type: 'skill_bolt', bot: bot.id, skillId: 'shock_bolt', startPos, endPos, hitTarget });
+  }
+
+  private skillLightningStrike(bot: BotWrapper) {
+    const range = SKILL_MAP['lightning_strike'].stats.range;
+    const damage = SKILL_MAP['lightning_strike'].stats.damage;
+    let nearest: BotWrapper | null = null;
+    let nearDist = Infinity;
+    for (const b of this.bots) {
+      if (!b.alive || b.id === bot.id) continue;
+      const d = Math.abs(b.x - bot.x) + Math.abs(b.y - bot.y);
+      if (d <= range && d < nearDist) { nearDist = d; nearest = b; }
+    }
+    if (nearest) {
+      this.dealSkillDamage(bot, nearest, damage, 'lightning_strike');
+      nearest.stunned = true;
+      this.events.push({ type: 'skill_lightning', bot: bot.id, sourcePos: [bot.x, bot.y], targetPos: [nearest.x, nearest.y], target: nearest.id });
+    }
+  }
+
+  private skillTempest(bot: BotWrapper) {
+    const stats = SKILL_MAP['tempest'].stats;
+    this.stormZones.push({
+      cx: bot.x, cy: bot.y,
+      radius: stats.radius,
+      turnsLeft: stats.duration,
+      owner: bot.id,
+    });
+    this.events.push({ type: 'skill_zone', bot: bot.id, skillId: 'tempest', pos: [bot.x, bot.y], radius: stats.radius, duration: stats.duration });
+  }
+
+  // ── FORTIFY BRANCH ──
+
+  private skillStoneSkin(bot: BotWrapper) {
+    const stats = SKILL_MAP['stone_skin'].stats;
+    bot.stoneSkinTurns = stats.duration;
+    this.events.push({ type: 'skill_buff', bot: bot.id, skillId: 'stone_skin', pos: [bot.x, bot.y] });
+  }
+
+  private skillBarrierWall(bot: BotWrapper, dir: Dir) {
+    const [dx, dy] = DIR_DELTA[dir];
+    const stats = SKILL_MAP['barrier_wall'].stats;
+    const positions: [number, number][] = [];
+    const halfWidth = Math.floor(stats.width / 2);
+
+    for (let w = -halfWidth; w <= halfWidth; w++) {
+      let bx: number, by: number;
+      if (dx !== 0) {
+        bx = bot.x + dx * stats.distance;
+        by = bot.y + w;
+      } else {
+        bx = bot.x + w;
+        by = bot.y + dy * stats.distance;
+      }
+      if (bx < 1 || bx >= GRID_W - 1 || by < 1 || by >= GRID_H - 1) continue;
+      const bk = this.key(bx, by);
+      if (this.walls.has(bk) || this.obstacles.has(bk)) continue;
+      if (this.bots.some(b => b.alive && b.x === bx && b.y === by)) continue;
+      this.tempWalls.set(bk, { turnsLeft: stats.duration, owner: bot.id });
+      positions.push([bx, by]);
+    }
+    this.events.push({ type: 'skill_barrier', bot: bot.id, positions, duration: stats.duration });
+  }
+
+  private skillIronGolem(bot: BotWrapper) {
+    const stats = SKILL_MAP['iron_golem'].stats;
+    bot.ironGolemTurns = stats.duration;
+    bot.shieldHp = Math.min(100, bot.shieldHp + stats.shield);
+    bot.buffs.shield = Math.max(bot.buffs.shield ?? 0, stats.duration);
+    bot.pushDmgMult = stats.pushMult;
+    delete bot.buffs.speed;
+    this.events.push({ type: 'skill_transform', bot: bot.id, skillId: 'iron_golem', pos: [bot.x, bot.y], duration: stats.duration });
+  }
+
+  // ── SHADOW BRANCH ──
+
+  private skillDash(bot: BotWrapper, dir: Dir) {
+    const [dx, dy] = DIR_DELTA[dir];
+    const range = SKILL_MAP['dash'].stats.range;
+    const startPos: [number, number] = [bot.x, bot.y];
+
+    for (let i = 1; i <= range; i++) {
+      const nx = bot.x + dx, ny = bot.y + dy;
+      const nk = this.key(nx, ny);
+      if (this.walls.has(nk) || this.tempWalls.has(nk)) break;
+      const obs = this.obstacles.get(nk);
+      if (obs?.type === 'rock') break;
+      bot.x = nx; bot.y = ny;
+      const item = this.items.get(nk);
+      if (item) this.collectItem(bot, item, nk);
+    }
+
+    this.events.push({ type: 'skill_dash', bot: bot.id, startPos, endPos: [bot.x, bot.y] });
+  }
+
+  private skillPhaseShift(bot: BotWrapper) {
+    const stats = SKILL_MAP['phase_shift'].stats;
+    bot.phaseShiftTurns = stats.duration;
+    this.events.push({ type: 'skill_buff', bot: bot.id, skillId: 'phase_shift', pos: [bot.x, bot.y] });
+  }
+
+  private skillShadowStrike(bot: BotWrapper) {
+    const range = SKILL_MAP['shadow_strike'].stats.range;
+    const damage = SKILL_MAP['shadow_strike'].stats.damage;
+    const fromPos: [number, number] = [bot.x, bot.y];
+
+    let nearest: BotWrapper | null = null;
+    let nearDist = Infinity;
+    for (const b of this.bots) {
+      if (!b.alive || b.id === bot.id) continue;
+      const d = Math.abs(b.x - bot.x) + Math.abs(b.y - bot.y);
+      if (d <= range && d < nearDist) { nearDist = d; nearest = b; }
+    }
+    if (!nearest) return;
+
+    const adjCells: [number, number][] = [];
+    for (const [adx, ady] of [[1,0],[-1,0],[0,1],[0,-1]] as [number,number][]) {
+      const ax = nearest.x + adx, ay = nearest.y + ady;
+      const ak = this.key(ax, ay);
+      if (this.walls.has(ak) || this.tempWalls.has(ak)) continue;
+      if (this.obstacles.has(ak) && this.obstacles.get(ak)!.type === 'rock') continue;
+      if (this.bots.some(b => b.alive && b.id !== bot.id && b.x === ax && b.y === ay)) continue;
+      adjCells.push([ax, ay]);
+    }
+    if (adjCells.length === 0) return;
+
+    adjCells.sort((a, b) => {
+      const da = Math.abs(a[0] - bot.x) + Math.abs(a[1] - bot.y);
+      const db = Math.abs(b[0] - bot.x) + Math.abs(b[1] - bot.y);
+      return da - db;
+    });
+    bot.x = adjCells[0][0];
+    bot.y = adjCells[0][1];
+
+    this.dealSkillDamage(bot, nearest, damage, 'shadow_strike');
+
+    const pushDx = Math.sign(nearest.x - bot.x);
+    const pushDy = Math.sign(nearest.y - bot.y);
+    const pushX = nearest.x + pushDx, pushY = nearest.y + pushDy;
+    const pk = this.key(pushX, pushY);
+    if (!this.walls.has(pk) && !this.tempWalls.has(pk) &&
+        !this.bots.some(b => b.alive && b.id !== nearest!.id && b.x === pushX && b.y === pushY)) {
+      const obs = this.obstacles.get(pk);
+      if (!obs || (obs.type !== 'rock')) {
+        nearest.x = pushX;
+        nearest.y = pushY;
+        if (obs) this.handleObstacleEffect(nearest, obs, (pushDx === 1 ? 'RIGHT' : pushDx === -1 ? 'LEFT' : pushDy === 1 ? 'DOWN' : 'UP') as Dir);
+      }
+    }
+
+    this.events.push({ type: 'skill_teleport', bot: bot.id, fromPos, toPos: [bot.x, bot.y], target: nearest.id });
+  }
+
+  // ── Skill Zone/Effect Processing ──────────────────────────────
+
+  private processBurningGround() {
+    for (const [k, burn] of this.burningGround) {
+      const [bx, by] = k.split(',').map(Number);
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        if (bot.x === bx && bot.y === by) {
+          const owner = this.bots.find(b => b.id === burn.owner);
+          if (owner && owner.id !== bot.id) {
+            this.dealSkillDamage(owner, bot, SKILL_MAP['inferno_wave'].stats.burnDmg, 'inferno_wave');
+          } else {
+            bot.applyDamage(Math.round(SKILL_MAP['inferno_wave'].stats.burnDmg * 0.5));
+          }
+        }
+      }
+      burn.turnsLeft--;
+      if (burn.turnsLeft <= 0) this.burningGround.delete(k);
+    }
+  }
+
+  private processStormZones() {
+    for (let i = this.stormZones.length - 1; i >= 0; i--) {
+      const zone = this.stormZones[i];
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        const d = Math.abs(bot.x - zone.cx) + Math.abs(bot.y - zone.cy);
+        if (d <= zone.radius) {
+          const owner = this.bots.find(b => b.id === zone.owner);
+          if (owner && owner.id !== bot.id) {
+            this.dealSkillDamage(owner, bot, SKILL_MAP['tempest'].stats.dps, 'tempest');
+          }
+          delete bot.buffs.speed;
+        }
+      }
+      zone.turnsLeft--;
+      if (zone.turnsLeft <= 0) this.stormZones.splice(i, 1);
+    }
+  }
+
+  private tickTempWalls() {
+    for (const [k, tw] of this.tempWalls) {
+      tw.turnsLeft--;
+      if (tw.turnsLeft <= 0) this.tempWalls.delete(k);
+    }
+  }
+
   private moveBot(bot: BotWrapper, dir: Dir) {
     const [dx, dy] = DIR_DELTA[dir];
     const steps = bot.buffs.speed ? SPEED_BUFF_MOVES : 1;
     for (let s = 0; s < steps; s++) {
       const nx = bot.x + dx, ny = bot.y + dy;
       const nk = this.key(nx, ny);
-      if (this.walls.has(nk)) break;
+      if (this.walls.has(nk) || this.tempWalls.has(nk)) break;
       if (this.bots.some(b => b.alive && b.id !== bot.id && b.x === nx && b.y === ny)) break;
 
       const obs = this.obstacles.get(nk);
@@ -1036,7 +1601,7 @@ export class HeadlessGame {
     for (let i = 0; i < 5; i++) {
       const nx = bot.x + dx, ny = bot.y + dy;
       const nk = this.key(nx, ny);
-      if (this.walls.has(nk) || this.obstacles.has(nk)) break;
+      if (this.walls.has(nk) || this.tempWalls.has(nk) || this.obstacles.has(nk)) break;
       if (this.bots.some(b => b.alive && b.id !== bot.id && b.x === nx && b.y === ny)) break;
       bot.x = nx; bot.y = ny;
       const item = this.items.get(nk);
@@ -1049,7 +1614,7 @@ export class HeadlessGame {
     for (let i = 0; i < 2; i++) { // Python launches 2 cells
       const nx = bot.x + dx, ny = bot.y + dy;
       const nk = this.key(nx, ny);
-      if (this.walls.has(nk)) { bot.applyDamage(10); break; }
+      if (this.walls.has(nk) || this.tempWalls.has(nk)) { bot.applyDamage(10); break; }
       const obs = this.obstacles.get(nk);
       if (obs?.type === 'pit') {
         bot.x = nx; bot.y = ny;
@@ -1089,7 +1654,7 @@ export class HeadlessGame {
     const pushX = target.x + dx, pushY = target.y + dy;
     const pk = this.key(pushX, pushY);
 
-    if (this.walls.has(pk)) {
+    if (this.walls.has(pk) || this.tempWalls.has(pk)) {
       dmg += WALL_PUSH_DMG;
     } else {
       const obs = this.obstacles.get(pk);
@@ -1542,6 +2107,9 @@ export class HeadlessGame {
       })),
       phase: this.cfg.spawnMode ? 'spawn' : 'battle',
       tunnel: this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
+      burningGround: [...this.burningGround.entries()].map(([pos, v]) => ({ pos, turnsLeft: v.turnsLeft })),
+      stormZones: this.stormZones.map(z => ({ cx: z.cx, cy: z.cy, radius: z.radius, turnsLeft: z.turnsLeft })),
+      tempWalls: [...this.tempWalls.keys()].map(k => k.split(',').map(Number) as [number, number]),
     };
   }
 
@@ -1782,6 +2350,9 @@ export class TournamentGame {
         events,
         creepers: [...templateFrame.creepers],
         phase: 'battle',
+        burningGround: [],
+        stormZones: [],
+        tempWalls: [],
       });
     }
 

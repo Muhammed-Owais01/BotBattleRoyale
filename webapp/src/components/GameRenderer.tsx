@@ -22,6 +22,13 @@ interface BotFrame {
   xp?: number;
   level?: number;
   armor?: number;
+  // Skill fields
+  skillPoints?: number;
+  unlockedSkills?: string[];
+  skillCooldowns?: Record<string, number>;
+  phaseShift?: boolean;
+  ironGolem?: boolean;
+  stoneSkin?: boolean;
 }
 
 interface GameFrame {
@@ -36,6 +43,10 @@ interface GameFrame {
   creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
+  // Skill zone overlays
+  burningGround?: { pos: string; turnsLeft: number }[];
+  stormZones?: { cx: number; cy: number; radius: number; turnsLeft: number }[];
+  tempWalls?: [number, number][];
 }
 
 export type ArenaTheme = 'moss_block' | 'end_stone';
@@ -76,6 +87,7 @@ interface Props {
   results: any[];
   onComplete?: () => void;
   theme?: ArenaTheme;
+  onFrameChange?: (frameIndex: number) => void;
 }
 
 /* ───────── constants ───────── */
@@ -203,6 +215,14 @@ function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
 }
 
+/* ───────── skill name helpers for event log ───────── */
+const SKILL_NAMES: Record<string, string> = {
+  ember_toss: 'Ember Toss', fireball: 'Fireball', inferno_wave: 'Inferno Wave',
+  shock_bolt: 'Shock Bolt', lightning_strike: 'Lightning Strike', tempest: 'Tempest',
+  stone_skin: 'Stone Skin', barrier_wall: 'Barrier Wall', iron_golem: 'Iron Golem',
+  dash: 'Dash', phase_shift: 'Phase Shift', shadow_strike: 'Shadow Strike',
+};
+
 /* ───────── format events for display ───────── */
 function formatEvent(evt: any): { text: string; cls: string } {
   switch (evt.type) {
@@ -234,6 +254,33 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `💥 Creeper #${evt.id} EXPLODED! Hit: ${evt.hits?.join(', ') || 'none'}`, cls: 'text-red-500 font-bold' };
     case 'creeper_killed':
       return { text: `🗡 ${evt.killer} killed Creeper #${evt.id}! +XP`, cls: 'text-emerald-400 font-bold' };
+    // ── Skill events ──
+    case 'skill_unlock':
+      return { text: `🔓 ${evt.bot} unlocked ${SKILL_NAMES[evt.skillId] ?? evt.skillId}!`, cls: 'text-cyan-300 font-bold' };
+    case 'skill_projectile':
+      return { text: `🔥 ${evt.bot} fired ${SKILL_NAMES[evt.skillId] ?? evt.skillId}!`, cls: 'text-orange-400' };
+    case 'skill_explosion':
+      return { text: `💥 ${SKILL_NAMES[evt.skillId] ?? 'Explosion'} hit ${evt.hits?.length ?? 0}!`, cls: 'text-orange-500 font-bold' };
+    case 'skill_bolt':
+      return { text: `⚡ ${evt.bot} zapped with ${SKILL_NAMES[evt.skillId] ?? evt.skillId}!`, cls: 'text-cyan-400' };
+    case 'skill_lightning':
+      return { text: `⚡ ${evt.bot} struck ${evt.target} with Lightning!`, cls: 'text-cyan-300 font-bold' };
+    case 'skill_zone':
+      return { text: `🌀 ${evt.bot} summoned ${SKILL_NAMES[evt.skillId] ?? 'zone'}!`, cls: 'text-indigo-400 font-bold' };
+    case 'skill_buff':
+      return { text: `🛡 ${evt.bot} activated ${SKILL_NAMES[evt.skillId] ?? evt.skillId}!`, cls: 'text-gray-300' };
+    case 'skill_barrier':
+      return { text: `🧱 ${evt.bot} raised Barrier Wall!`, cls: 'text-gray-400' };
+    case 'skill_transform':
+      return { text: `🤖 ${evt.bot} transformed into Iron Golem!`, cls: 'text-amber-400 font-bold' };
+    case 'skill_dash':
+      return { text: `💨 ${evt.bot} dashed!`, cls: 'text-purple-400' };
+    case 'skill_teleport':
+      return { text: `👻 ${evt.bot} shadow-struck ${evt.target}!`, cls: 'text-purple-300 font-bold' };
+    case 'skill_cone':
+      return { text: `🔥 ${evt.bot} unleashed ${SKILL_NAMES[evt.skillId] ?? 'cone'}! Hit ${evt.hits?.length ?? 0}!`, cls: 'text-red-500 font-bold' };
+    case 'skill_damage':
+      return { text: `✦ ${evt.attacker} → ${evt.target} (${evt.amount} skill dmg)`, cls: 'text-orange-300' };
     default:
       return { text: `${evt.type}`, cls: 'text-slate-500' };
   }
@@ -242,7 +289,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block' }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const stateRef = useRef({
@@ -316,8 +363,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const particleLayer = new Container();
       const pulseLayer = new Container();
       const dangerLayer = new Container();
+      const skillVfxLayer = new Container();
 
-      worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
+      worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, skillVfxLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
       app.stage.addChild(worldContainer);
 
       /* ── themed tiled background ── */
@@ -454,379 +502,432 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         if (frameChanged) {
           state.lastStaticFrame = state.frameIndex;
 
-        /* ── danger zone overlay ── */
-        destroyContainerChildren(dangerLayer);
-        if (frame.bounds) {
-          const dg = new Graphics();
-          const b = frame.bounds;
-          // top
-          dg.rect(0, 0, GRID_W * CELL, b.minY * CELL);
-          dg.fill({ color: 0x8b0000, alpha: 0.12 });
-          // bottom
-          dg.rect(0, (b.maxY + 1) * CELL, GRID_W * CELL, (GRID_H - b.maxY - 1) * CELL);
-          dg.fill({ color: 0x8b0000, alpha: 0.12 });
-          // left
-          dg.rect(0, b.minY * CELL, b.minX * CELL, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0x8b0000, alpha: 0.12 });
-          // right
-          dg.rect((b.maxX + 1) * CELL, b.minY * CELL, (GRID_W - b.maxX - 1) * CELL, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0x8b0000, alpha: 0.12 });
-          // zone border lines
-          dg.rect(b.minX * CELL, b.minY * CELL, (b.maxX - b.minX + 1) * CELL, 1);
-          dg.fill({ color: 0xaa2222, alpha: 0.5 });
-          dg.rect(b.minX * CELL, (b.maxY + 1) * CELL - 1, (b.maxX - b.minX + 1) * CELL, 1);
-          dg.fill({ color: 0xaa2222, alpha: 0.5 });
-          dg.rect(b.minX * CELL, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0xaa2222, alpha: 0.5 });
-          dg.rect((b.maxX + 1) * CELL - 1, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
-          dg.fill({ color: 0xaa2222, alpha: 0.5 });
-          dangerLayer.addChild(dg);
-        }
-
-        /* ── obstacles (organic blob rendering) ── */
-        destroyContainerChildren(obstacleLayer);
-        if (frame.obstacles) {
-          const obsMap = frame.obstacles as Record<string, any>;
-
-          // Deterministic pseudo-random per coordinate
-          const srand = (x: number, y: number, i: number) => {
-            const v = Math.sin(x * 127.1 + y * 311.7 + i * 73.13) * 43758.5453;
-            return v - Math.floor(v);
-          };
-
-          // ── Flood-fill to discover clusters of same type ──
-          const visited = new Set<string>();
-          const clusters: { type: string; cells: [number, number][]; obs: any }[] = [];
-          for (const [key, obs] of Object.entries(obsMap)) {
-            if (visited.has(key)) continue;
-            const [sx, sy] = key.split(',').map(Number);
-            const cells: [number, number][] = [];
-            const stack = [[sx, sy]];
-            while (stack.length) {
-              const [x, y] = stack.pop()!;
-              const k = `${x},${y}`;
-              if (visited.has(k)) continue;
-              if (!obsMap[k] || obsMap[k].type !== obs.type) continue;
-              visited.add(k);
-              cells.push([x, y]);
-              stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
-            }
-            clusters.push({ type: obs.type, cells, obs });
+          /* ── danger zone overlay ── */
+          destroyContainerChildren(dangerLayer);
+          if (frame.bounds) {
+            const dg = new Graphics();
+            const b = frame.bounds;
+            // top
+            dg.rect(0, 0, GRID_W * CELL, b.minY * CELL);
+            dg.fill({ color: 0x8b0000, alpha: 0.12 });
+            // bottom
+            dg.rect(0, (b.maxY + 1) * CELL, GRID_W * CELL, (GRID_H - b.maxY - 1) * CELL);
+            dg.fill({ color: 0x8b0000, alpha: 0.12 });
+            // left
+            dg.rect(0, b.minY * CELL, b.minX * CELL, (b.maxY - b.minY + 1) * CELL);
+            dg.fill({ color: 0x8b0000, alpha: 0.12 });
+            // right
+            dg.rect((b.maxX + 1) * CELL, b.minY * CELL, (GRID_W - b.maxX - 1) * CELL, (b.maxY - b.minY + 1) * CELL);
+            dg.fill({ color: 0x8b0000, alpha: 0.12 });
+            // zone border lines
+            dg.rect(b.minX * CELL, b.minY * CELL, (b.maxX - b.minX + 1) * CELL, 1);
+            dg.fill({ color: 0xaa2222, alpha: 0.5 });
+            dg.rect(b.minX * CELL, (b.maxY + 1) * CELL - 1, (b.maxX - b.minX + 1) * CELL, 1);
+            dg.fill({ color: 0xaa2222, alpha: 0.5 });
+            dg.rect(b.minX * CELL, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
+            dg.fill({ color: 0xaa2222, alpha: 0.5 });
+            dg.rect((b.maxX + 1) * CELL - 1, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
+            dg.fill({ color: 0xaa2222, alpha: 0.5 });
+            dangerLayer.addChild(dg);
           }
 
-          // Pre-fetch obstacle textures (Nether palette)
-          const mudTex = getTexture('mud');
-          const iceTex = getTexture('blue_ice');
-          const graniteTex = getTexture('basalt_top');
-          const lavaTex = getTexture('lava');
+          /* ── obstacles (organic blob rendering) ── */
+          destroyContainerChildren(obstacleLayer);
+          if (frame.obstacles) {
+            const obsMap = frame.obstacles as Record<string, any>;
 
-          for (const cluster of clusters) {
-            const half = CELL / 2;
-
-            if (cluster.type === 'mud') {
-              // ── MUD: Texture sprites (soul_soil) ──
-              if (mudTex) {
-                for (const [cx, cy] of cluster.cells) {
-                  const sp = new Sprite(mudTex);
-                  sp.x = cx * CELL; sp.y = cy * CELL;
-                  sp.width = CELL; sp.height = CELL;
-                  obstacleLayer.addChild(sp);
-                }
-              } else {
-                const g = new Graphics();
-                for (const [cx, cy] of cluster.cells) {
-                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
-                  g.fill(0x3b2a1a);
-                }
-                obstacleLayer.addChild(g);
-              }
-
-            } else if (cluster.type === 'ice') {
-              // ── ICE: Texture sprites ──
-              if (iceTex) {
-                for (const [cx, cy] of cluster.cells) {
-                  const sp = new Sprite(iceTex);
-                  sp.x = cx * CELL; sp.y = cy * CELL;
-                  sp.width = CELL; sp.height = CELL;
-                  obstacleLayer.addChild(sp);
-                }
-              } else {
-                const g = new Graphics();
-                for (const [cx, cy] of cluster.cells) {
-                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
-                  g.fill(0x5ab8d8);
-                }
-                obstacleLayer.addChild(g);
-              }
-
-            } else if (cluster.type === 'pit') {
-              // ── PIT: Lava texture ──
-              if (lavaTex) {
-                for (const [cx, cy] of cluster.cells) {
-                  const sp = new Sprite(lavaTex);
-                  sp.x = cx * CELL; sp.y = cy * CELL;
-                  sp.width = CELL; sp.height = CELL;
-                  obstacleLayer.addChild(sp);
-                }
-              } else {
-                const g = new Graphics();
-                for (const [cx, cy] of cluster.cells) {
-                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
-                  g.fill(0xcc4400);
-                }
-                obstacleLayer.addChild(g);
-              }
-
-            } else if (cluster.type === 'ramp') {
-              // ── RAMP: Polished blackstone texture with direction arrow overlay ──
-              const rampTex = getTexture('polished_blackstone');
-              if (rampTex) {
-                for (const [cx, cy] of cluster.cells) {
-                  const sp = new Sprite(rampTex);
-                  sp.x = cx * CELL; sp.y = cy * CELL;
-                  sp.width = CELL; sp.height = CELL;
-                  obstacleLayer.addChild(sp);
-                }
-              }
-              // Direction arrows per cell (overlay on top of texture)
-              const arrowGfx = new Graphics();
-              const dir = cluster.obs.direction || 'UP';
-              for (const [cx, cy] of cluster.cells) {
-                const mx = cx * CELL + half, my = cy * CELL + half;
-                const a = CELL * 0.22;
-                if (dir === 'UP') {
-                  arrowGfx.moveTo(mx - a, my + a * 0.5); arrowGfx.lineTo(mx, my - a * 0.6); arrowGfx.lineTo(mx + a, my + a * 0.5);
-                } else if (dir === 'DOWN') {
-                  arrowGfx.moveTo(mx - a, my - a * 0.5); arrowGfx.lineTo(mx, my + a * 0.6); arrowGfx.lineTo(mx + a, my - a * 0.5);
-                } else if (dir === 'LEFT') {
-                  arrowGfx.moveTo(mx + a * 0.5, my - a); arrowGfx.lineTo(mx - a * 0.6, my); arrowGfx.lineTo(mx + a * 0.5, my + a);
-                } else {
-                  arrowGfx.moveTo(mx - a * 0.5, my - a); arrowGfx.lineTo(mx + a * 0.6, my); arrowGfx.lineTo(mx - a * 0.5, my + a);
-                }
-                arrowGfx.stroke({ color: 0xffffff, width: 2, alpha: 0.7 });
-              }
-              obstacleLayer.addChild(arrowGfx);
-
-            } else {
-              // ── ROCK: Texture sprites with crack overlay ──
-              if (graniteTex) {
-                for (const [cx, cy] of cluster.cells) {
-                  const sp = new Sprite(graniteTex);
-                  sp.x = cx * CELL; sp.y = cy * CELL;
-                  sp.width = CELL; sp.height = CELL;
-                  obstacleLayer.addChild(sp);
-                }
-                // Crack overlay for damaged rocks
-                const crackGfx = new Graphics();
-                let hasCracks = false;
-                for (const [cx, cy] of cluster.cells) {
-                  const cellObs = obsMap[`${cx},${cy}`];
-                  if (!cellObs || cellObs.hp === undefined) continue;
-                  const px = cx * CELL + half;
-                  const py = cy * CELL + half;
-                  if (cellObs.hp < 30) {
-                    hasCracks = true;
-                    const a1 = srand(cx, cy, 80) * Math.PI * 2;
-                    const a2 = a1 + 1.5 + srand(cx, cy, 81);
-                    crackGfx.moveTo(px + Math.cos(a1) * CELL * 0.35, py + Math.sin(a1) * CELL * 0.35);
-                    crackGfx.lineTo(px, py);
-                    crackGfx.lineTo(px + Math.cos(a2) * CELL * 0.35, py + Math.sin(a2) * CELL * 0.35);
-                    crackGfx.stroke({ color: 0x3a2020, width: 1.3, alpha: 0.8 });
-                  }
-                  if (cellObs.hp < 15) {
-                    hasCracks = true;
-                    const a3 = srand(cx, cy, 82) * Math.PI * 2;
-                    crackGfx.moveTo(px, py);
-                    crackGfx.lineTo(px + Math.cos(a3) * CELL * 0.4, py + Math.sin(a3) * CELL * 0.4);
-                    crackGfx.stroke({ color: 0x2a1515, width: 1.6, alpha: 0.9 });
-                    crackGfx.circle(px + (srand(cx, cy, 83) - 0.5) * CELL * 0.3, py + (srand(cx, cy, 84) - 0.5) * CELL * 0.3, 1.3);
-                    crackGfx.fill({ color: 0x6a4a3a, alpha: 0.6 });
-                  }
-                }
-                if (hasCracks) obstacleLayer.addChild(crackGfx);
-                else crackGfx.destroy();
-              } else {
-                const g = new Graphics();
-                for (const [cx, cy] of cluster.cells) {
-                  g.rect(cx * CELL, cy * CELL, CELL, CELL);
-                  g.fill(0x5a4a3a);
-                }
-                obstacleLayer.addChild(g);
-              }
-            }
-          }
-        }
-
-        /* ── items (distinct icons per type) ── */
-        destroyContainerChildren(itemLayer);
-        if (frame.items) {
-          for (const [key, item] of Object.entries(frame.items)) {
-            const [xStr, yStr] = key.split(',');
-            const ix = parseInt(xStr) * CELL + CELL / 2;
-            const iy = parseInt(yStr) * CELL + CELL / 2;
-            const color = ITEM_COLORS[item.type] ?? 0xffffff;
-            const g = new Graphics();
-
-            // Glow circle
-            g.circle(ix, iy, CELL / 2 + 2);
-            g.fill({ color, alpha: 0.15 });
-
-            // Sprite lookup for item types
-            const ITEM_TEXTURE_MAP: Record<string, string> = {
-              speed: 'sugar',
-              damage: 'iron_sword',
-              health: 'cooked_beef',
-              shield: 'iron_chestplate',
-              magnet: 'compass_12',
-              treasure: 'gold_ingot',
-              exp_bottle: 'experience_bottle',
+            // Deterministic pseudo-random per coordinate
+            const srand = (x: number, y: number, i: number) => {
+              const v = Math.sin(x * 127.1 + y * 311.7 + i * 73.13) * 43758.5453;
+              return v - Math.floor(v);
             };
 
-            const texKey = ITEM_TEXTURE_MAP[item.type];
-            const itemTex = texKey ? getTexture(texKey) : null;
-
-            if (itemTex) {
-              // Slightly oversized so items pop; sword gets extra scale
-              const scale = item.type === 'damage' ? 1.5 : 1.25;
-              const sz = CELL * scale;
-              const sp = new Sprite(itemTex);
-              sp.width = sz; sp.height = sz;
-              sp.x = ix - sz / 2; sp.y = iy - sz / 2;
-              itemLayer.addChild(sp);
-            } else {
-              // Fallback: generic star icon
-              g.star(ix, iy, 4, CELL / 4, CELL / 6);
-              g.fill(color);
+            // ── Flood-fill to discover clusters of same type ──
+            const visited = new Set<string>();
+            const clusters: { type: string; cells: [number, number][]; obs: any }[] = [];
+            for (const [key, obs] of Object.entries(obsMap)) {
+              if (visited.has(key)) continue;
+              const [sx, sy] = key.split(',').map(Number);
+              const cells: [number, number][] = [];
+              const stack = [[sx, sy]];
+              while (stack.length) {
+                const [x, y] = stack.pop()!;
+                const k = `${x},${y}`;
+                if (visited.has(k)) continue;
+                if (!obsMap[k] || obsMap[k].type !== obs.type) continue;
+                visited.add(k);
+                cells.push([x, y]);
+                stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+              }
+              clusters.push({ type: obs.type, cells, obs });
             }
 
-            itemLayer.addChild(g);
-          }
-        }
+            // Pre-fetch obstacle textures (Nether palette)
+            const mudTex = getTexture('mud');
+            const iceTex = getTexture('blue_ice');
+            const graniteTex = getTexture('basalt_top');
+            const lavaTex = getTexture('lava');
 
-        /* ── tunnel portal (spawn mode) ── */
-        if (frame.tunnel) {
-          const tx = frame.tunnel.x * CELL + CELL / 2;
-          const ty = frame.tunnel.y * CELL + CELL / 2;
-          const portalGfx = new Graphics();
-          // Outer glow
-          portalGfx.circle(tx, ty, CELL * 1.8);
-          portalGfx.fill({ color: 0x8b5cf6, alpha: 0.12 });
-          portalGfx.circle(tx, ty, CELL * 1.3);
-          portalGfx.fill({ color: 0x7c3aed, alpha: 0.18 });
-          // Portal ring
-          portalGfx.circle(tx, ty, CELL * 0.9);
-          portalGfx.stroke({ color: 0xa78bfa, width: 3, alpha: 0.8 });
-          // Inner dark portal
-          portalGfx.circle(tx, ty, CELL * 0.65);
-          portalGfx.fill({ color: 0x1e1b4b, alpha: 0.9 });
-          // Swirl lines inside
-          const pulseOff = (frame.turn ?? 0) * 0.1;
-          for (let i = 0; i < 4; i++) {
-            const angle = (i / 4) * Math.PI * 2 + pulseOff;
-            const r1 = CELL * 0.15, r2 = CELL * 0.5;
-            portalGfx.moveTo(tx + Math.cos(angle) * r1, ty + Math.sin(angle) * r1);
-            portalGfx.lineTo(tx + Math.cos(angle + 0.4) * r2, ty + Math.sin(angle + 0.4) * r2);
-            portalGfx.stroke({ color: 0xc4b5fd, width: 1.5, alpha: 0.5 });
-          }
-          // Center bright dot
-          portalGfx.circle(tx, ty, 2);
-          portalGfx.fill({ color: 0xe9d5ff, alpha: 0.9 });
-          itemLayer.addChild(portalGfx);
-        }
+            for (const cluster of clusters) {
+              const half = CELL / 2;
 
-        /* ── creepers (Minecraft creeper-style) ── */
-        destroyContainerChildren(creeperLayer);
-        if (frame.creepers) {
-          for (const creeper of frame.creepers) {
-            if (!creeper.alive) continue;
-            const cx = creeper.x * CELL + CELL / 2;
-            const cy = creeper.y * CELL + CELL / 2;
-            const g = new Graphics();
-            const s = CELL * 0.4;
+              if (cluster.type === 'mud') {
+                // ── MUD: Texture sprites (soul_soil) ──
+                if (mudTex) {
+                  for (const [cx, cy] of cluster.cells) {
+                    const sp = new Sprite(mudTex);
+                    sp.x = cx * CELL; sp.y = cy * CELL;
+                    sp.width = CELL; sp.height = CELL;
+                    obstacleLayer.addChild(sp);
+                  }
+                } else {
+                  const g = new Graphics();
+                  for (const [cx, cy] of cluster.cells) {
+                    g.rect(cx * CELL, cy * CELL, CELL, CELL);
+                    g.fill(0x3b2a1a);
+                  }
+                  obstacleLayer.addChild(g);
+                }
 
-            // Creeper body — color depends on state
-            // idle = grey/sleeping, aggro+no fuse = green, fuse active = red
-            const bodyColor = creeper.fuse >= 0 ? 0xff4444
-              : creeper.state === 'idle' ? 0x888888
-              : 0x2ecc40;
-            g.roundRect(cx - s, cy - s * 1.1, s * 2, s * 2.2, 2);
-            g.fill(bodyColor);
+              } else if (cluster.type === 'ice') {
+                // ── ICE: Texture sprites ──
+                if (iceTex) {
+                  for (const [cx, cy] of cluster.cells) {
+                    const sp = new Sprite(iceTex);
+                    sp.x = cx * CELL; sp.y = cy * CELL;
+                    sp.width = CELL; sp.height = CELL;
+                    obstacleLayer.addChild(sp);
+                  }
+                } else {
+                  const g = new Graphics();
+                  for (const [cx, cy] of cluster.cells) {
+                    g.rect(cx * CELL, cy * CELL, CELL, CELL);
+                    g.fill(0x5ab8d8);
+                  }
+                  obstacleLayer.addChild(g);
+                }
 
-            // Face — dark eyes and frown (like Minecraft creeper)
-            const eyeS = s * 0.3;
-            // Left eye
-            g.rect(cx - s * 0.55, cy - s * 0.5, eyeS, eyeS);
-            g.fill(0x000000);
-            // Right eye
-            g.rect(cx + s * 0.25, cy - s * 0.5, eyeS, eyeS);
-            g.fill(0x000000);
-            // Mouth (sad rectangle)
-            g.rect(cx - eyeS * 0.5, cy + s * 0.05, eyeS, eyeS * 0.6);
-            g.fill(0x000000);
-            // Mouth extension down
-            g.rect(cx - eyeS, cy + s * 0.05 + eyeS * 0.6, eyeS * 2, eyeS * 0.4);
-            g.fill(0x000000);
+              } else if (cluster.type === 'pit') {
+                // ── PIT: Lava texture ──
+                if (lavaTex) {
+                  for (const [cx, cy] of cluster.cells) {
+                    const sp = new Sprite(lavaTex);
+                    sp.x = cx * CELL; sp.y = cy * CELL;
+                    sp.width = CELL; sp.height = CELL;
+                    obstacleLayer.addChild(sp);
+                  }
+                } else {
+                  const g = new Graphics();
+                  for (const [cx, cy] of cluster.cells) {
+                    g.rect(cx * CELL, cy * CELL, CELL, CELL);
+                    g.fill(0xcc4400);
+                  }
+                  obstacleLayer.addChild(g);
+                }
 
-            // Fuse indicator — flashing red glow when fuse is active
-            if (creeper.fuse >= 0) {
-              const pulseAlpha = 0.3 + Math.sin(Date.now() * 0.015) * 0.2;
-              g.circle(cx, cy, CELL * 0.7);
-              g.fill({ color: 0xff0000, alpha: pulseAlpha });
-              // Fuse countdown number above head
-              const fuseText = new Text({
-                text: `${creeper.fuse}`,
-                style: new TextStyle({
-                  fontSize: 10,
-                  fill: 0xff4444,
-                  fontWeight: 'bold',
-                  fontFamily: 'monospace',
-                })
-              });
-              fuseText.anchor.set(0.5, 1);
-              fuseText.x = cx;
-              fuseText.y = cy - s * 1.3;
-              creeperLayer.addChild(fuseText);
-            } else if (creeper.state === 'idle') {
-              // Sleeping indicator — "Zzz" above idle creepers
-              const sleepText = new Text({
-                text: 'zzz',
-                style: new TextStyle({
-                  fontSize: 8,
-                  fill: 0xaaaaaa,
-                  fontWeight: 'bold',
-                  fontFamily: 'monospace',
-                })
-              });
-              sleepText.anchor.set(0.5, 1);
-              sleepText.x = cx + s * 0.6;
-              sleepText.y = cy - s * 1.1;
-              creeperLayer.addChild(sleepText);
+              } else if (cluster.type === 'ramp') {
+                // ── RAMP: Polished blackstone texture with direction arrow overlay ──
+                const rampTex = getTexture('polished_blackstone');
+                if (rampTex) {
+                  for (const [cx, cy] of cluster.cells) {
+                    const sp = new Sprite(rampTex);
+                    sp.x = cx * CELL; sp.y = cy * CELL;
+                    sp.width = CELL; sp.height = CELL;
+                    obstacleLayer.addChild(sp);
+                  }
+                }
+                // Direction arrows per cell (overlay on top of texture)
+                const arrowGfx = new Graphics();
+                const dir = cluster.obs.direction || 'UP';
+                for (const [cx, cy] of cluster.cells) {
+                  const mx = cx * CELL + half, my = cy * CELL + half;
+                  const a = CELL * 0.22;
+                  if (dir === 'UP') {
+                    arrowGfx.moveTo(mx - a, my + a * 0.5); arrowGfx.lineTo(mx, my - a * 0.6); arrowGfx.lineTo(mx + a, my + a * 0.5);
+                  } else if (dir === 'DOWN') {
+                    arrowGfx.moveTo(mx - a, my - a * 0.5); arrowGfx.lineTo(mx, my + a * 0.6); arrowGfx.lineTo(mx + a, my - a * 0.5);
+                  } else if (dir === 'LEFT') {
+                    arrowGfx.moveTo(mx + a * 0.5, my - a); arrowGfx.lineTo(mx - a * 0.6, my); arrowGfx.lineTo(mx + a * 0.5, my + a);
+                  } else {
+                    arrowGfx.moveTo(mx - a * 0.5, my - a); arrowGfx.lineTo(mx + a * 0.6, my); arrowGfx.lineTo(mx - a * 0.5, my + a);
+                  }
+                  arrowGfx.stroke({ color: 0xffffff, width: 2, alpha: 0.7 });
+                }
+                obstacleLayer.addChild(arrowGfx);
+
+              } else {
+                // ── ROCK: Texture sprites with crack overlay ──
+                if (graniteTex) {
+                  for (const [cx, cy] of cluster.cells) {
+                    const sp = new Sprite(graniteTex);
+                    sp.x = cx * CELL; sp.y = cy * CELL;
+                    sp.width = CELL; sp.height = CELL;
+                    obstacleLayer.addChild(sp);
+                  }
+                  // Crack overlay for damaged rocks
+                  const crackGfx = new Graphics();
+                  let hasCracks = false;
+                  for (const [cx, cy] of cluster.cells) {
+                    const cellObs = obsMap[`${cx},${cy}`];
+                    if (!cellObs || cellObs.hp === undefined) continue;
+                    const px = cx * CELL + half;
+                    const py = cy * CELL + half;
+                    if (cellObs.hp < 30) {
+                      hasCracks = true;
+                      const a1 = srand(cx, cy, 80) * Math.PI * 2;
+                      const a2 = a1 + 1.5 + srand(cx, cy, 81);
+                      crackGfx.moveTo(px + Math.cos(a1) * CELL * 0.35, py + Math.sin(a1) * CELL * 0.35);
+                      crackGfx.lineTo(px, py);
+                      crackGfx.lineTo(px + Math.cos(a2) * CELL * 0.35, py + Math.sin(a2) * CELL * 0.35);
+                      crackGfx.stroke({ color: 0x3a2020, width: 1.3, alpha: 0.8 });
+                    }
+                    if (cellObs.hp < 15) {
+                      hasCracks = true;
+                      const a3 = srand(cx, cy, 82) * Math.PI * 2;
+                      crackGfx.moveTo(px, py);
+                      crackGfx.lineTo(px + Math.cos(a3) * CELL * 0.4, py + Math.sin(a3) * CELL * 0.4);
+                      crackGfx.stroke({ color: 0x2a1515, width: 1.6, alpha: 0.9 });
+                      crackGfx.circle(px + (srand(cx, cy, 83) - 0.5) * CELL * 0.3, py + (srand(cx, cy, 84) - 0.5) * CELL * 0.3, 1.3);
+                      crackGfx.fill({ color: 0x6a4a3a, alpha: 0.6 });
+                    }
+                  }
+                  if (hasCracks) obstacleLayer.addChild(crackGfx);
+                  else crackGfx.destroy();
+                } else {
+                  const g = new Graphics();
+                  for (const [cx, cy] of cluster.cells) {
+                    g.rect(cx * CELL, cy * CELL, CELL, CELL);
+                    g.fill(0x5a4a3a);
+                  }
+                  obstacleLayer.addChild(g);
+                }
+              }
             }
-
-            // HP bar above creeper
-            const hpRatio = Math.max(0, creeper.hp / 5);
-            g.roundRect(cx - s, cy - s * 1.5, s * 2 * hpRatio, 2, 1);
-            g.fill(0x2ecc40);
-
-            creeperLayer.addChild(g);
           }
-        }
 
-        /* ── pulse ring ── */
-        destroyContainerChildren(pulseLayer);
-        if (frame.pulse?.active && frame.pulse.radius > 0) {
-          const pg = new Graphics();
-          const cx = (frame.pulse.cx ?? GRID_W / 2) * CELL;
-          const cy = (frame.pulse.cy ?? GRID_H / 2) * CELL;
-          const r = frame.pulse.radius * CELL;
-          pg.circle(cx, cy, r);
-          pg.stroke({ color: 0x6366f1, width: 3, alpha: 0.6 });
-          pg.circle(cx, cy, r - 4);
-          pg.stroke({ color: 0x818cf8, width: 1, alpha: 0.3 });
-          pg.circle(cx, cy, r + 3);
-          pg.stroke({ color: 0xd4440a, width: 1, alpha: 0.15 });
-          pulseLayer.addChild(pg);
-        }
+          /* ── items (distinct icons per type) ── */
+          destroyContainerChildren(itemLayer);
+          if (frame.items) {
+            for (const [key, item] of Object.entries(frame.items)) {
+              const [xStr, yStr] = key.split(',');
+              const ix = parseInt(xStr) * CELL + CELL / 2;
+              const iy = parseInt(yStr) * CELL + CELL / 2;
+              const color = ITEM_COLORS[item.type] ?? 0xffffff;
+              const g = new Graphics();
+
+              // Glow circle
+              g.circle(ix, iy, CELL / 2 + 2);
+              g.fill({ color, alpha: 0.15 });
+
+              // Sprite lookup for item types
+              const ITEM_TEXTURE_MAP: Record<string, string> = {
+                speed: 'sugar',
+                damage: 'iron_sword',
+                health: 'cooked_beef',
+                shield: 'iron_chestplate',
+                magnet: 'compass_12',
+                treasure: 'gold_ingot',
+                exp_bottle: 'experience_bottle',
+              };
+
+              const texKey = ITEM_TEXTURE_MAP[item.type];
+              const itemTex = texKey ? getTexture(texKey) : null;
+
+              if (itemTex) {
+                // Slightly oversized so items pop; sword gets extra scale
+                const scale = item.type === 'damage' ? 1.5 : 1.25;
+                const sz = CELL * scale;
+                const sp = new Sprite(itemTex);
+                sp.width = sz; sp.height = sz;
+                sp.x = ix - sz / 2; sp.y = iy - sz / 2;
+                itemLayer.addChild(sp);
+              } else {
+                // Fallback: generic star icon
+                g.star(ix, iy, 4, CELL / 4, CELL / 6);
+                g.fill(color);
+              }
+
+              itemLayer.addChild(g);
+            }
+          }
+
+          /* ── tunnel portal (spawn mode) ── */
+          if (frame.tunnel) {
+            const tx = frame.tunnel.x * CELL + CELL / 2;
+            const ty = frame.tunnel.y * CELL + CELL / 2;
+            const portalGfx = new Graphics();
+            // Outer glow
+            portalGfx.circle(tx, ty, CELL * 1.8);
+            portalGfx.fill({ color: 0x8b5cf6, alpha: 0.12 });
+            portalGfx.circle(tx, ty, CELL * 1.3);
+            portalGfx.fill({ color: 0x7c3aed, alpha: 0.18 });
+            // Portal ring
+            portalGfx.circle(tx, ty, CELL * 0.9);
+            portalGfx.stroke({ color: 0xa78bfa, width: 3, alpha: 0.8 });
+            // Inner dark portal
+            portalGfx.circle(tx, ty, CELL * 0.65);
+            portalGfx.fill({ color: 0x1e1b4b, alpha: 0.9 });
+            // Swirl lines inside
+            const pulseOff = (frame.turn ?? 0) * 0.1;
+            for (let i = 0; i < 4; i++) {
+              const angle = (i / 4) * Math.PI * 2 + pulseOff;
+              const r1 = CELL * 0.15, r2 = CELL * 0.5;
+              portalGfx.moveTo(tx + Math.cos(angle) * r1, ty + Math.sin(angle) * r1);
+              portalGfx.lineTo(tx + Math.cos(angle + 0.4) * r2, ty + Math.sin(angle + 0.4) * r2);
+              portalGfx.stroke({ color: 0xc4b5fd, width: 1.5, alpha: 0.5 });
+            }
+            // Center bright dot
+            portalGfx.circle(tx, ty, 2);
+            portalGfx.fill({ color: 0xe9d5ff, alpha: 0.9 });
+            itemLayer.addChild(portalGfx);
+          }
+
+          /* ── creepers (Minecraft creeper-style) ── */
+          destroyContainerChildren(creeperLayer);
+          if (frame.creepers) {
+            for (const creeper of frame.creepers) {
+              if (!creeper.alive) continue;
+              const cx = creeper.x * CELL + CELL / 2;
+              const cy = creeper.y * CELL + CELL / 2;
+              const g = new Graphics();
+              const s = CELL * 0.4;
+
+              // Creeper body — color depends on state
+              // idle = grey/sleeping, aggro+no fuse = green, fuse active = red
+              const bodyColor = creeper.fuse >= 0 ? 0xff4444
+                : creeper.state === 'idle' ? 0x888888
+                  : 0x2ecc40;
+              g.roundRect(cx - s, cy - s * 1.1, s * 2, s * 2.2, 2);
+              g.fill(bodyColor);
+
+              // Face — dark eyes and frown (like Minecraft creeper)
+              const eyeS = s * 0.3;
+              // Left eye
+              g.rect(cx - s * 0.55, cy - s * 0.5, eyeS, eyeS);
+              g.fill(0x000000);
+              // Right eye
+              g.rect(cx + s * 0.25, cy - s * 0.5, eyeS, eyeS);
+              g.fill(0x000000);
+              // Mouth (sad rectangle)
+              g.rect(cx - eyeS * 0.5, cy + s * 0.05, eyeS, eyeS * 0.6);
+              g.fill(0x000000);
+              // Mouth extension down
+              g.rect(cx - eyeS, cy + s * 0.05 + eyeS * 0.6, eyeS * 2, eyeS * 0.4);
+              g.fill(0x000000);
+
+              // Fuse indicator — flashing red glow when fuse is active
+              if (creeper.fuse >= 0) {
+                const pulseAlpha = 0.3 + Math.sin(Date.now() * 0.015) * 0.2;
+                g.circle(cx, cy, CELL * 0.7);
+                g.fill({ color: 0xff0000, alpha: pulseAlpha });
+                // Fuse countdown number above head
+                const fuseText = new Text({
+                  text: `${creeper.fuse}`,
+                  style: new TextStyle({
+                    fontSize: 10,
+                    fill: 0xff4444,
+                    fontWeight: 'bold',
+                    fontFamily: 'monospace',
+                  })
+                });
+                fuseText.anchor.set(0.5, 1);
+                fuseText.x = cx;
+                fuseText.y = cy - s * 1.3;
+                creeperLayer.addChild(fuseText);
+              } else if (creeper.state === 'idle') {
+                // Sleeping indicator — "Zzz" above idle creepers
+                const sleepText = new Text({
+                  text: 'zzz',
+                  style: new TextStyle({
+                    fontSize: 8,
+                    fill: 0xaaaaaa,
+                    fontWeight: 'bold',
+                    fontFamily: 'monospace',
+                  })
+                });
+                sleepText.anchor.set(0.5, 1);
+                sleepText.x = cx + s * 0.6;
+                sleepText.y = cy - s * 1.1;
+                creeperLayer.addChild(sleepText);
+              }
+
+              // HP bar above creeper
+              const hpRatio = Math.max(0, creeper.hp / 5);
+              g.roundRect(cx - s, cy - s * 1.5, s * 2 * hpRatio, 2, 1);
+              g.fill(0x2ecc40);
+
+              creeperLayer.addChild(g);
+            }
+          }
+
+          /* ── pulse ring ── */
+          destroyContainerChildren(pulseLayer);
+          if (frame.pulse?.active && frame.pulse.radius > 0) {
+            const pg = new Graphics();
+            const cx = (frame.pulse.cx ?? GRID_W / 2) * CELL;
+            const cy = (frame.pulse.cy ?? GRID_H / 2) * CELL;
+            const r = frame.pulse.radius * CELL;
+            pg.circle(cx, cy, r);
+            pg.stroke({ color: 0x6366f1, width: 3, alpha: 0.6 });
+            pg.circle(cx, cy, r - 4);
+            pg.stroke({ color: 0x818cf8, width: 1, alpha: 0.3 });
+            pg.circle(cx, cy, r + 3);
+            pg.stroke({ color: 0xd4440a, width: 1, alpha: 0.15 });
+            pulseLayer.addChild(pg);
+          }
+
+          /* ── skill zone overlays (burning ground, storm zones, temp walls) ── */
+          destroyContainerChildren(skillVfxLayer);
+
+          // Burning ground — flickering orange/red cells
+          if (frame.burningGround && frame.burningGround.length > 0) {
+            for (const bg of frame.burningGround) {
+              const [bx, by] = bg.pos.split(',').map(Number);
+              const g = new Graphics();
+              const flicker = 0.3 + Math.random() * 0.3;
+              g.rect(bx * CELL + 2, by * CELL + 2, CELL - 4, CELL - 4);
+              g.fill({ color: 0xff4400, alpha: flicker });
+              g.rect(bx * CELL + 6, by * CELL + 6, CELL - 12, CELL - 12);
+              g.fill({ color: 0xffaa00, alpha: flicker * 0.7 });
+              skillVfxLayer.addChild(g);
+            }
+          }
+
+          // Storm zones — swirling purple/cyan circles
+          if (frame.stormZones && frame.stormZones.length > 0) {
+            for (const sz of frame.stormZones) {
+              const sx = sz.cx * CELL + CELL / 2;
+              const sy = sz.cy * CELL + CELL / 2;
+              const sr = sz.radius * CELL;
+              const g = new Graphics();
+              g.circle(sx, sy, sr);
+              g.fill({ color: 0x4338ca, alpha: 0.12 });
+              g.circle(sx, sy, sr);
+              g.stroke({ color: 0x818cf8, width: 2, alpha: 0.5 });
+              g.circle(sx, sy, sr * 0.6);
+              g.stroke({ color: 0x06b6d4, width: 1, alpha: 0.3 });
+              skillVfxLayer.addChild(g);
+            }
+          }
+
+          // Temp walls — stone-colored barrier blocks
+          if (frame.tempWalls && frame.tempWalls.length > 0) {
+            for (const [wx, wy] of frame.tempWalls) {
+              const g = new Graphics();
+              g.roundRect(wx * CELL + 1, wy * CELL + 1, CELL - 2, CELL - 2, 3);
+              g.fill({ color: 0x6b7280, alpha: 0.8 });
+              g.roundRect(wx * CELL + 1, wy * CELL + 1, CELL - 2, CELL - 2, 3);
+              g.stroke({ color: 0x9ca3af, width: 1, alpha: 0.6 });
+              // Stone texture cross pattern
+              g.moveTo(wx * CELL + 4, wy * CELL + CELL / 2);
+              g.lineTo(wx * CELL + CELL - 4, wy * CELL + CELL / 2);
+              g.stroke({ color: 0x4b5563, width: 1, alpha: 0.4 });
+              g.moveTo(wx * CELL + CELL / 2, wy * CELL + 4);
+              g.lineTo(wx * CELL + CELL / 2, wy * CELL + CELL - 4);
+              g.stroke({ color: 0x4b5563, width: 1, alpha: 0.4 });
+              skillVfxLayer.addChild(g);
+            }
+          }
 
         } /* end frameChanged */
 
@@ -1009,7 +1110,33 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             }
           }
 
+          // ── Skill visual modifiers ──
           botEntry.sprite.alpha = 1;
+          botEntry.sprite.scale.set(1);
+
+          // Phase Shift — ghostly transparent blue
+          if (bot.phaseShift) {
+            botEntry.sprite.alpha = 0.35;
+            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 5);
+            botEntry.hpBar.stroke({ color: 0x60a5fa, width: 2, alpha: 0.5 });
+            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 8);
+            botEntry.hpBar.stroke({ color: 0x93c5fd, width: 1, alpha: 0.25 });
+          }
+
+          // Iron Golem — enlarged + golden shield aura
+          if (bot.ironGolem) {
+            botEntry.sprite.scale.set(1.25);
+            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 6);
+            botEntry.hpBar.stroke({ color: 0xd97706, width: 3, alpha: 0.6 });
+            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
+            botEntry.hpBar.fill({ color: 0xfbbf24, alpha: 0.1 });
+          }
+
+          // Stone Skin — earthy brown ring
+          if (bot.stoneSkin && !bot.ironGolem) {
+            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 4);
+            botEntry.hpBar.stroke({ color: 0x92400e, width: 2, alpha: 0.5 });
+          }
         }
 
         // Hide dead bots
@@ -1054,7 +1181,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               );
             }
             if (evt.type === 'treasure_collect' && evt.pos) {
-              // Big golden particle burst for treasure
               state.particles.push(
                 ...createParticles(particleLayer,
                   evt.pos[0] * CELL + CELL / 2,
@@ -1063,7 +1189,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               );
             }
             if (evt.type === 'level_up' && evt.pos) {
-              // Bright burst for level up
               state.particles.push(
                 ...createParticles(particleLayer,
                   evt.pos[0] * CELL + CELL / 2,
@@ -1072,7 +1197,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               );
             }
             if (evt.type === 'creeper_explode' && evt.pos) {
-              // Big red/orange explosion burst
               const bx = evt.pos[0] * CELL + CELL / 2;
               const by = evt.pos[1] * CELL + CELL / 2;
               state.particles.push(
@@ -1083,7 +1207,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               );
               state.shakeX = (Math.random() - 0.5) * 8;
               state.shakeY = (Math.random() - 0.5) * 8;
-              // Blast mark that persists ~1.5 sec (90 frames at 60fps)
               const blastGfx = new Graphics();
               blastGfx.circle(bx, by, CELL * 1.5);
               blastGfx.fill({ color: 0xff4400, alpha: 0.4 });
@@ -1091,7 +1214,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               blastGfx.fill({ color: 0xff6600, alpha: 0.5 });
               blastGfx.circle(bx, by, CELL * 0.5);
               blastGfx.fill({ color: 0xffaa00, alpha: 0.6 });
-              // Blast icon: explosion star shape
               for (let r = 0; r < 8; r++) {
                 const a = (r / 8) * Math.PI * 2;
                 const len = CELL * (0.6 + Math.random() * 0.4);
@@ -1103,19 +1225,274 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 90, maxLife: 90 });
             }
             if (evt.type === 'creeper_killed' && evt.pos) {
-              // Red flash then fade when creeper is killed
               const kx = evt.pos[0] * CELL + CELL / 2;
               const ky = evt.pos[1] * CELL + CELL / 2;
-              // Red death burst
               state.particles.push(
                 ...createParticles(particleLayer, kx, ky, 0xff2222, 12, 3, 30)
               );
-              // Small red fade mark
               const deathGfx = new Graphics();
               deathGfx.circle(kx, ky, CELL * 0.5);
               deathGfx.fill({ color: 0xff0000, alpha: 0.5 });
               particleLayer.addChild(deathGfx);
               state.blastMarks.push({ x: kx, y: ky, gfx: deathGfx, life: 40, maxLife: 40 });
+            }
+
+            // ── Skill VFX events ──
+
+            // Projectile (Ember Toss, Fireball travel)
+            if (evt.type === 'skill_projectile' && evt.endPos) {
+              const ex = evt.endPos[0] * CELL + CELL / 2;
+              const ey = evt.endPos[1] * CELL + CELL / 2;
+              const isInferno = evt.skillId === 'fireball' || evt.skillId === 'ember_toss';
+              const color = isInferno ? 0xFF6B35 : 0x4FC3F7;
+              const count = evt.skillId === 'fireball' ? 10 : 6;
+              state.particles.push(
+                ...createParticles(particleLayer, ex, ey, color, count, 2.5, 25)
+              );
+              if (evt.hitTarget) {
+                state.shakeX = (Math.random() - 0.5) * 3;
+                state.shakeY = (Math.random() - 0.5) * 3;
+              }
+            }
+
+            // Explosion (Fireball splash)
+            if (evt.type === 'skill_explosion' && evt.pos) {
+              const ex = evt.pos[0] * CELL + CELL / 2;
+              const ey = evt.pos[1] * CELL + CELL / 2;
+              // Big orange/red burst
+              state.particles.push(
+                ...createParticles(particleLayer, ex, ey, 0xFF4400, 14, 4, 35)
+              );
+              state.particles.push(
+                ...createParticles(particleLayer, ex, ey, 0xFFAA00, 8, 2.5, 28)
+              );
+              state.shakeX = (Math.random() - 0.5) * 5;
+              state.shakeY = (Math.random() - 0.5) * 5;
+              // Blast mark ring
+              const blastR = new Graphics();
+              blastR.circle(ex, ey, CELL * (evt.radius ?? 1) + CELL / 2);
+              blastR.fill({ color: 0xff4400, alpha: 0.3 });
+              blastR.circle(ex, ey, CELL * 0.6);
+              blastR.fill({ color: 0xffaa00, alpha: 0.5 });
+              particleLayer.addChild(blastR);
+              state.blastMarks.push({ x: ex, y: ey, gfx: blastR, life: 50, maxLife: 50 });
+            }
+
+            // Bolt (Shock Bolt)
+            if (evt.type === 'skill_bolt' && evt.endPos) {
+              const ex = evt.endPos[0] * CELL + CELL / 2;
+              const ey = evt.endPos[1] * CELL + CELL / 2;
+              state.particles.push(
+                ...createParticles(particleLayer, ex, ey, 0x4FC3F7, 8, 3, 22)
+              );
+              // Draw bolt line briefly
+              if (evt.startPos) {
+                const sx = evt.startPos[0] * CELL + CELL / 2;
+                const sy = evt.startPos[1] * CELL + CELL / 2;
+                const boltGfx = new Graphics();
+                boltGfx.moveTo(sx, sy);
+                // Jagged bolt: 3 segments with random offsets
+                const dx = ex - sx, dy = ey - sy;
+                for (let seg = 1; seg <= 3; seg++) {
+                  const frac = seg / 4;
+                  const mx = sx + dx * frac + (Math.random() - 0.5) * 8;
+                  const my = sy + dy * frac + (Math.random() - 0.5) * 8;
+                  boltGfx.lineTo(mx, my);
+                }
+                boltGfx.lineTo(ex, ey);
+                boltGfx.stroke({ color: 0x4FC3F7, width: 2, alpha: 0.8 });
+                boltGfx.stroke({ color: 0xffffff, width: 1, alpha: 0.5 });
+                particleLayer.addChild(boltGfx);
+                state.blastMarks.push({ x: ex, y: ey, gfx: boltGfx, life: 25, maxLife: 25 });
+              }
+              if (evt.hitTarget) {
+                state.shakeX = (Math.random() - 0.5) * 2;
+                state.shakeY = (Math.random() - 0.5) * 2;
+              }
+            }
+
+            // Lightning Strike (auto-target, from sky)
+            if (evt.type === 'skill_lightning' && evt.targetPos) {
+              const tx = evt.targetPos[0] * CELL + CELL / 2;
+              const ty = evt.targetPos[1] * CELL + CELL / 2;
+              // Bright cyan sparks at target
+              state.particles.push(
+                ...createParticles(particleLayer, tx, ty, 0x67E8F9, 12, 4, 30)
+              );
+              state.particles.push(
+                ...createParticles(particleLayer, tx, ty, 0xffffff, 4, 2, 15)
+              );
+              // Jagged lightning line from above
+              const lightGfx = new Graphics();
+              let lx = tx + (Math.random() - 0.5) * CELL * 3;
+              let ly = Math.max(0, ty - CELL * 8);
+              lightGfx.moveTo(lx, ly);
+              const segs = 6;
+              for (let s = 1; s <= segs; s++) {
+                const frac = s / segs;
+                lx = tx + (Math.random() - 0.5) * CELL * (1 - frac) * 3;
+                ly = ty - CELL * 8 * (1 - frac);
+                lightGfx.lineTo(lx, ly);
+              }
+              lightGfx.lineTo(tx, ty);
+              lightGfx.stroke({ color: 0xffffff, width: 3, alpha: 0.9 });
+              lightGfx.stroke({ color: 0x67E8F9, width: 6, alpha: 0.3 });
+              // Bright flash circle at target
+              lightGfx.circle(tx, ty, CELL * 0.6);
+              lightGfx.fill({ color: 0xffffff, alpha: 0.5 });
+              particleLayer.addChild(lightGfx);
+              state.blastMarks.push({ x: tx, y: ty, gfx: lightGfx, life: 30, maxLife: 30 });
+              state.shakeX = (Math.random() - 0.5) * 5;
+              state.shakeY = (Math.random() - 0.5) * 5;
+            }
+
+            // Zone (Tempest creation)
+            if (evt.type === 'skill_zone' && evt.pos) {
+              const zx = evt.pos[0] * CELL + CELL / 2;
+              const zy = evt.pos[1] * CELL + CELL / 2;
+              state.particles.push(
+                ...createParticles(particleLayer, zx, zy, 0x818CF8, 10, 3, 30)
+              );
+            }
+
+            // Buff (Stone Skin, Phase Shift activation)
+            if (evt.type === 'skill_buff' && evt.pos) {
+              const bx = evt.pos[0] * CELL + CELL / 2;
+              const by = evt.pos[1] * CELL + CELL / 2;
+              const color = evt.skillId === 'stone_skin' ? 0x9E9E9E
+                : evt.skillId === 'phase_shift' ? 0xAB47BC : 0xffffff;
+              state.particles.push(
+                ...createParticles(particleLayer, bx, by, color, 10, 2, 25)
+              );
+            }
+
+            // Barrier wall placement
+            if (evt.type === 'skill_barrier' && evt.positions) {
+              for (const [wx, wy] of evt.positions) {
+                const bx = wx * CELL + CELL / 2;
+                const by = wy * CELL + CELL / 2;
+                state.particles.push(
+                  ...createParticles(particleLayer, bx, by, 0x9E9E9E, 4, 1.5, 20)
+                );
+              }
+            }
+
+            // Transform (Iron Golem)
+            if (evt.type === 'skill_transform' && evt.pos) {
+              const tx = evt.pos[0] * CELL + CELL / 2;
+              const ty = evt.pos[1] * CELL + CELL / 2;
+              state.particles.push(
+                ...createParticles(particleLayer, tx, ty, 0xD97706, 14, 3, 35)
+              );
+              state.particles.push(
+                ...createParticles(particleLayer, tx, ty, 0x9E9E9E, 8, 2, 25)
+              );
+              state.shakeX = (Math.random() - 0.5) * 4;
+              state.shakeY = (Math.random() - 0.5) * 4;
+            }
+
+            // Dash (purple trail)
+            if (evt.type === 'skill_dash' && evt.startPos && evt.endPos) {
+              const sx = evt.startPos[0] * CELL + CELL / 2;
+              const sy = evt.startPos[1] * CELL + CELL / 2;
+              const ex = evt.endPos[0] * CELL + CELL / 2;
+              const ey = evt.endPos[1] * CELL + CELL / 2;
+              // Afterimage trail
+              const trailGfx = new Graphics();
+              trailGfx.moveTo(sx, sy);
+              trailGfx.lineTo(ex, ey);
+              trailGfx.stroke({ color: 0xAB47BC, width: CELL * 0.4, alpha: 0.3 });
+              trailGfx.stroke({ color: 0xE1BEE7, width: 2, alpha: 0.5 });
+              // Afterimage dots along the path
+              for (let f = 0.2; f <= 0.8; f += 0.3) {
+                trailGfx.circle(
+                  sx + (ex - sx) * f,
+                  sy + (ey - sy) * f,
+                  CELL * 0.25
+                );
+                trailGfx.fill({ color: 0xAB47BC, alpha: 0.2 });
+              }
+              particleLayer.addChild(trailGfx);
+              state.blastMarks.push({ x: ex, y: ey, gfx: trailGfx, life: 30, maxLife: 30 });
+              state.particles.push(
+                ...createParticles(particleLayer, ex, ey, 0xAB47BC, 6, 2, 20)
+              );
+            }
+
+            // Teleport (Shadow Strike)
+            if (evt.type === 'skill_teleport' && evt.fromPos && evt.toPos) {
+              const fx = evt.fromPos[0] * CELL + CELL / 2;
+              const fy = evt.fromPos[1] * CELL + CELL / 2;
+              const tx = evt.toPos[0] * CELL + CELL / 2;
+              const ty = evt.toPos[1] * CELL + CELL / 2;
+              // Disappear puff at origin
+              state.particles.push(
+                ...createParticles(particleLayer, fx, fy, 0x7B1FA2, 10, 3, 25)
+              );
+              // Appear burst + slash at destination
+              state.particles.push(
+                ...createParticles(particleLayer, tx, ty, 0xAB47BC, 12, 3.5, 30)
+              );
+              state.particles.push(
+                ...createParticles(particleLayer, tx, ty, 0xffffff, 4, 2, 15)
+              );
+              // Slash lines at destination
+              const slashGfx = new Graphics();
+              for (let s = 0; s < 3; s++) {
+                const angle = (s / 3) * Math.PI + Math.random() * 0.5;
+                const len = CELL * 0.6;
+                slashGfx.moveTo(tx - Math.cos(angle) * len, ty - Math.sin(angle) * len);
+                slashGfx.lineTo(tx + Math.cos(angle) * len, ty + Math.sin(angle) * len);
+                slashGfx.stroke({ color: 0xE1BEE7, width: 2, alpha: 0.7 });
+              }
+              particleLayer.addChild(slashGfx);
+              state.blastMarks.push({ x: tx, y: ty, gfx: slashGfx, life: 25, maxLife: 25 });
+              state.shakeX = (Math.random() - 0.5) * 4;
+              state.shakeY = (Math.random() - 0.5) * 4;
+            }
+
+            // Cone (Inferno Wave)
+            if (evt.type === 'skill_cone' && evt.cells) {
+              for (const [cx, cy] of evt.cells) {
+                const fx = cx * CELL + CELL / 2;
+                const fy = cy * CELL + CELL / 2;
+                state.particles.push(
+                  ...createParticles(particleLayer, fx, fy, 0xFF6B35, 3, 2, 20)
+                );
+              }
+              // Flash overlay on all cone cells
+              const coneGfx = new Graphics();
+              for (const [cx, cy] of evt.cells) {
+                coneGfx.rect(cx * CELL + 2, cy * CELL + 2, CELL - 4, CELL - 4);
+                coneGfx.fill({ color: 0xFF4400, alpha: 0.35 });
+              }
+              particleLayer.addChild(coneGfx);
+              state.blastMarks.push({ x: 0, y: 0, gfx: coneGfx, life: 35, maxLife: 35 });
+              state.shakeX = (Math.random() - 0.5) * 6;
+              state.shakeY = (Math.random() - 0.5) * 6;
+            }
+
+            // Skill unlock celebration
+            if (evt.type === 'skill_unlock' && evt.pos) {
+              const ux = evt.pos[0] * CELL + CELL / 2;
+              const uy = evt.pos[1] * CELL + CELL / 2;
+              state.particles.push(
+                ...createParticles(particleLayer, ux, uy, 0x67E8F9, 10, 3, 30)
+              );
+              state.particles.push(
+                ...createParticles(particleLayer, ux, uy, 0xFDE68A, 6, 2, 25)
+              );
+            }
+
+            // Skill damage hits
+            if (evt.type === 'skill_damage' && evt.pos) {
+              const dx = evt.pos[0] * CELL + CELL / 2;
+              const dy = evt.pos[1] * CELL + CELL / 2;
+              state.particles.push(
+                ...createParticles(particleLayer, dx, dy, 0xFF6B35, 6, 2, 20)
+              );
+              state.shakeX = (Math.random() - 0.5) * 2;
+              state.shakeY = (Math.random() - 0.5) * 2;
             }
           }
         }
@@ -1229,6 +1606,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   /* ── sync state refs ── */
   useEffect(() => { stateRef.current.playing = playing; }, [playing]);
   useEffect(() => { stateRef.current.speed = speed; }, [speed]);
+  useEffect(() => { if (onFrameChange) onFrameChange(frameIndex); }, [frameIndex, onFrameChange]);
 
   /* ── playback controls ── */
   const togglePlay = () => {
@@ -1447,7 +1825,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                       <div className={`flex-1 bg-mc-stone/50 overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
                         <div
                           className="h-full bg-mc-gold/70 transition-all duration-200"
-                          style={{ width: `${Math.min(100, (botXP / Math.max(1, botLevel < 10 ? [50,120,200,300,420,560,720,900,1100][botLevel - 1] ?? 1100 : 1100)) * 100)}%` }}
+                          style={{ width: `${Math.min(100, (botXP / Math.max(1, botLevel < 10 ? [50, 120, 200, 300, 420, 560, 720, 900, 1100][botLevel - 1] ?? 1100 : 1100)) * 100)}%` }}
                         />
                       </div>
                       <span className={`text-mc-gold/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>

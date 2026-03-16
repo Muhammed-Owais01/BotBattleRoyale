@@ -11,6 +11,7 @@ import toast from 'react-hot-toast';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
+const SkillTreeTray = dynamic(() => import('@/components/SkillTreeTray'), { ssr: false });
 
 type ArenaTheme = 'moss_block' | 'end_stone';
 
@@ -47,6 +48,7 @@ export default function PlaygroundPage() {
   const [codeError, setCodeError] = useState<{ message: string; type?: string } | null>(null);
   const [arenaTheme, setArenaTheme] = useState<ArenaTheme>('moss_block');
   const [submissionsLocked, setSubmissionsLocked] = useState(false);
+  const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
 
   // Poll competition status for submission lock
   useEffect(() => {
@@ -337,7 +339,12 @@ export default function PlaygroundPage() {
           <div className="mc-block-border shadow-mc-raised bg-mc-black relative group"
             style={{ height: '700px', maxHeight: 'calc(100vh - 250px)' }}>
             {gameResult ? (
-              <GameRenderer frames={gameResult.frames} results={gameResult.results} theme={arenaTheme} />
+              <GameRenderer
+                frames={gameResult.frames}
+                results={gameResult.results}
+                theme={arenaTheme}
+                onFrameChange={setCurrentFrameIndex}
+              />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-mc-textMuted gap-6">
                 <div className="bg-mc-stone mc-block-border p-8 animate-float">
@@ -357,6 +364,12 @@ export default function PlaygroundPage() {
                 </div>
               </div>
             )}
+            {/* Skill Tree Tray — overlays on right edge */}
+            <SkillTreeTray
+              gameResult={gameResult}
+              currentFrameIndex={currentFrameIndex}
+              userBotId={user ? `${user.username}_bot` : undefined}
+            />
           </div>
 
           {/* Error Panel */}

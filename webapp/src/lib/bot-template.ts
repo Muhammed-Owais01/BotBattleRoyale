@@ -24,10 +24,14 @@ class Bot {
    *   pulse: { active: bool, radius: number, speed: number, damage: number },
    *   myBot: {
    *     id, position: [x, y], health, buffs: { speed, damage, xp_boost, ... },
-   *     shieldHp, stunned, itemsCollected, xp, level, armor
+   *     shieldHp, stunned, itemsCollected, xp, level, armor,
+   *     skillPoints,                        // Unspent skill points (1 per level-up)
+   *     skills: ["ember_toss", ...]         // Array of unlocked skill IDs
    *   },
    *   otherBots: [{ id, position: [x,y], health, buffs, shieldHp }, ...],
    *   creepers: [{ id, position: [x,y], hp, fuse }, ...]   // fuse: -1=idle, 0+=countdown!
+   *   skillTree: [{ id, name, branch, tier, cost, cooldown, parentId, actions, description }, ...],
+   *   unlockSkill: function(skillId)        // Call to spend skill points! Returns true/false
    * }
    *
    * OBSTACLES: rock (blocks), pit (death!), ramp (launches), mud (stuns), ice (slides)
@@ -41,6 +45,33 @@ class Bot {
    * PUSH: pushes adjacent bot OR creeper. Bonus dmg into walls/rocks. Instant kill into pits!
    * PULSE: periodic energy wave from center — hide behind walls!
    * ZONE: safe area shrinks. Outside = 10 dmg/turn.
+   *
+   * ═══════════════════════════════════════════════════════════════
+   * SKILL TREE — 4 branches, 3 tiers each (12 abilities total)
+   * ═══════════════════════════════════════════════════════════════
+   * Earn 1 skill point per level-up. Unlock skills with gameState.unlockSkill("skill_id").
+   * Must unlock tier 1 before tier 2, tier 2 before tier 3.
+   * Tier 1-2 cost 1 point, Tier 3 costs 2 points. Use skills by returning action strings.
+   *
+   * INFERNO BRANCH (offense):
+   *   ember_toss  (T1, cd:2) — "EMBER_UP/DOWN/LEFT/RIGHT"  — 3-range projectile, 12 dmg
+   *   fireball    (T2, cd:4) — "FIREBALL_UP/DOWN/LEFT/RIGHT" — 5-range, 18 dmg + 8 splash (radius 1), breaks rocks
+   *   inferno_wave(T3, cd:6) — "INFERNO_UP/DOWN/LEFT/RIGHT" — 3-wide 4-deep cone, 22 dmg + stun + burning ground
+   *
+   * STORM BRANCH (control):
+   *   shock_bolt      (T1, cd:2) — "SHOCK_UP/DOWN/LEFT/RIGHT" — 4-range bolt, 8 dmg + stun
+   *   lightning_strike (T2, cd:4) — "LIGHTNING" — auto-targets nearest enemy within 6, 15 dmg + stun
+   *   tempest         (T3, cd:6) — "TEMPEST" — storm zone (radius 3) for 4 turns, 6 dps, removes speed
+   *
+   * FORTIFY BRANCH (defense):
+   *   stone_skin  (T1, cd:5) — "STONE_SKIN" — 40% damage reduction for 4 turns
+   *   barrier_wall(T2, cd:5) — "BARRIER_UP/DOWN/LEFT/RIGHT" — 3-wide temp wall, 2 cells ahead, lasts 5 turns
+   *   iron_golem  (T3, cd:8) — "IRON_GOLEM" — +50 shield, 2x push dmg, stun immune, 5 turns
+   *
+   * SHADOW BRANCH (mobility):
+   *   dash         (T1, cd:3) — "DASH_UP/DOWN/LEFT/RIGHT" — move 3 cells, pass through bots, collect items
+   *   phase_shift  (T2, cd:6) — "PHASE_SHIFT" — invulnerable 2 turns (can't attack)
+   *   shadow_strike(T3, cd:5) — "SHADOW_STRIKE" — teleport to nearest enemy within 5, 20 dmg + knockback
    *
    * XP SYSTEM:
    *   - Kill: 25-50 XP per kill
@@ -70,6 +101,10 @@ class Bot {
    * Return: "MOVE_UP" | "MOVE_DOWN" | "MOVE_LEFT" | "MOVE_RIGHT"
    *       | "PUSH_UP" | "PUSH_DOWN" | "PUSH_LEFT" | "PUSH_RIGHT"
    *       | "STAY"
+   *       | "EMBER_dir" | "FIREBALL_dir" | "INFERNO_dir"   // Inferno skills
+   *       | "SHOCK_dir" | "LIGHTNING" | "TEMPEST"          // Storm skills
+   *       | "STONE_SKIN" | "BARRIER_dir" | "IRON_GOLEM"    // Fortify skills
+   *       | "DASH_dir" | "PHASE_SHIFT" | "SHADOW_STRIKE"   // Shadow skills
    */
   takeTurn(gameState) {
     this.turnCount++;

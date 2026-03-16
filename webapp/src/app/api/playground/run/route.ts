@@ -45,12 +45,30 @@ export async function POST(req: Request) {
       pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
       phase: 'battle' as const,
       tunnel: undefined,
-      myBot: { id: botId, position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0 },
+      myBot: { id: botId, position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0, skillPoints: 1, skills: {} },
       otherBots: [{ id: 'test_enemy', position: [15, 15], health: 100, buffs: {}, shieldHp: 0 }],
       creepers: [],
+      unlockSkill: (id: string) => true,
     };
     const action = brain.takeTurn(mockState);
-    const valid = ['MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT', 'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT', 'STAY'];
+    const valid = [
+      'MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT',
+      'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT',
+      'STAY',
+      // Skill actions
+      'EMBER_UP', 'EMBER_DOWN', 'EMBER_LEFT', 'EMBER_RIGHT',
+      'FIREBALL_UP', 'FIREBALL_DOWN', 'FIREBALL_LEFT', 'FIREBALL_RIGHT',
+      'INFERNO_UP', 'INFERNO_DOWN', 'INFERNO_LEFT', 'INFERNO_RIGHT',
+      'SHOCK_UP', 'SHOCK_DOWN', 'SHOCK_LEFT', 'SHOCK_RIGHT',
+      'LIGHTNING',
+      'TEMPEST',
+      'STONE_SKIN',
+      'BARRIER_UP', 'BARRIER_DOWN', 'BARRIER_LEFT', 'BARRIER_RIGHT',
+      'IRON_GOLEM',
+      'DASH_UP', 'DASH_DOWN', 'DASH_LEFT', 'DASH_RIGHT',
+      'PHASE_SHIFT',
+      'SHADOW_STRIKE',
+    ];
     if (!valid.includes(action)) {
       return NextResponse.json({
         error: `Your bot returned an invalid action: "${action}". Valid actions are: ${valid.join(', ')}`,

@@ -188,7 +188,7 @@ export default function TournamentPage() {
         const data = await res.json();
         setTournaments(data.tournaments ?? []);
       }
-    } catch {}
+    } catch { }
   }, [token]);
 
   const fetchSubmissions = useCallback(async () => {
@@ -201,7 +201,7 @@ export default function TournamentPage() {
         const data = await res.json();
         setSubmissions(data.submissions ?? []);
       }
-    } catch {}
+    } catch { }
   }, [token]);
 
   useEffect(() => {
@@ -228,7 +228,7 @@ export default function TournamentPage() {
         setActiveTournament(data.tournament);
         setTournaments(prev => prev.map(t => t.id === id ? data.tournament : t));
       }
-    } catch {}
+    } catch { }
   };
 
   // Periodic refresh during active competition phases
@@ -238,7 +238,7 @@ export default function TournamentPage() {
     if (!phase || phase === 'setup' || phase === 'completed') return;
     const interval = setInterval(() => refreshTournament(activeTournament.id), 5000);
     return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTournament?.id, activeTournament?.competition_phase]);
 
   const handleCreate = async () => {
@@ -353,7 +353,11 @@ export default function TournamentPage() {
   const refreshParticipants = async () => {
     const data = await doAction('refresh_participants');
     if (data?.refreshed !== undefined) {
-      toast.success(`Refreshed — ${data.refreshed} submission(s) updated`);
+      const msg = [
+        data.refreshed > 0 ? `${data.refreshed} bot code updates` : '',
+        data.added > 0 ? `${data.added} new participants added` : '',
+      ].filter(Boolean).join(' and ');
+      toast.success(msg || 'Participants up to date');
     }
   };
 
@@ -579,10 +583,9 @@ export default function TournamentPage() {
             {tournaments.map(t => (
               <div key={t.id} className="bg-mc-stone mc-block-border p-4 flex items-center gap-4 hover:shadow-mc-glow transition-all cursor-pointer"
                 onClick={() => { setActiveTournament(t); refreshTournament(t.id); }}>
-                <Trophy className={`w-5 h-5 flex-shrink-0 ${
-                  t.status === 'completed' ? 'text-mc-gold' :
+                <Trophy className={`w-5 h-5 flex-shrink-0 ${t.status === 'completed' ? 'text-mc-gold' :
                   t.status === 'in_progress' ? 'text-mc-grass' : 'text-mc-textMuted'
-                }`} />
+                  }`} />
                 <div className="flex-1 min-w-0">
                   <div className="font-pixel text-xs text-mc-textPrimary">{t.name}</div>
                   <div className="text-xs text-mc-textMuted font-mono flex gap-3">
@@ -590,11 +593,10 @@ export default function TournamentPage() {
                     <span>{t.competition_phase?.replace(/_/g, ' ') ?? 'setup'}</span>
                   </div>
                 </div>
-                <span className={`font-pixel text-xs px-2 py-0.5 mc-block-border ${
-                  t.competition_phase === 'completed' ? 'bg-mc-black text-mc-grass' :
+                <span className={`font-pixel text-xs px-2 py-0.5 mc-block-border ${t.competition_phase === 'completed' ? 'bg-mc-black text-mc-grass' :
                   t.status === 'in_progress' ? 'bg-mc-black text-mc-gold' :
-                  'bg-mc-black text-mc-textMuted'
-                }`}>{(t.competition_phase ?? 'setup').replace(/_/g, ' ').toUpperCase()}</span>
+                    'bg-mc-black text-mc-textMuted'
+                  }`}>{(t.competition_phase ?? 'setup').replace(/_/g, ' ').toUpperCase()}</span>
                 <button
                   onClick={e => { e.stopPropagation(); handleDelete(t.id); }}
                   className="mc-btn mc-btn-red !py-1 !px-2"
@@ -641,9 +643,8 @@ export default function TournamentPage() {
         <h1 className="font-pixel text-lg text-mc-gold mc-gold-shadow flex-1">
           {t.name}
         </h1>
-        <span className={`font-pixel text-xs px-2 py-1 mc-block-border bg-mc-black ${
-          phase === 'completed' ? 'text-mc-grass' : 'text-mc-gold'
-        }`}>{phase.replace(/_/g, ' ').toUpperCase()}</span>
+        <span className={`font-pixel text-xs px-2 py-1 mc-block-border bg-mc-black ${phase === 'completed' ? 'text-mc-grass' : 'text-mc-gold'
+          }`}>{phase.replace(/_/g, ' ').toUpperCase()}</span>
         <button
           onClick={() => refreshTournament(t.id)}
           className="mc-block-border bg-mc-stone p-2 text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all"
@@ -663,11 +664,10 @@ export default function TournamentPage() {
             return (
               <div key={label} className="flex items-center gap-1">
                 {i > 0 && <ArrowRight className={`w-3 h-3 ${isDone ? 'text-mc-grass' : 'text-mc-cobbleLight'}`} />}
-                <span className={`px-1.5 py-0.5 mc-block-border ${
-                  isActive ? 'bg-mc-gold text-mc-black' :
+                <span className={`px-1.5 py-0.5 mc-block-border ${isActive ? 'bg-mc-gold text-mc-black' :
                   isDone ? 'bg-mc-grass/20 text-mc-grass' :
-                  'bg-mc-black text-mc-cobbleLight'
-                }`}>{label}</span>
+                    'bg-mc-black text-mc-cobbleLight'
+                  }`}>{label}</span>
               </div>
             );
           })}
@@ -781,16 +781,14 @@ export default function TournamentPage() {
           </div>
 
           {/* Start Competition Button */}
-          {t.participants.length >= 2 && (
-            <button
-              onClick={() => startCoding(1)}
-              disabled={!!actionLoading}
-              className="mc-btn mc-btn-gold w-full flex items-center justify-center gap-2 py-3 text-sm disabled:opacity-50"
-            >
-              {actionLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-              Start Competition — Begin Round 1 Coding
-            </button>
-          )}
+          <button
+            onClick={() => startCoding(1)}
+            disabled={!!actionLoading}
+            className="mc-btn mc-btn-gold w-full flex items-center justify-center gap-2 py-3 text-sm disabled:opacity-50"
+          >
+            {actionLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            Start Competition — Begin Round 1 Coding
+          </button>
         </div>
       )}
 
@@ -800,9 +798,8 @@ export default function TournamentPage() {
           {/* Big Timer */}
           <div className="bg-mc-black mc-block-border p-8 text-center">
             <div className="font-pixel text-xs text-mc-textMuted mb-2">Round {currentRound} — Coding Phase</div>
-            <div className={`font-pixel text-6xl mb-4 ${
-              codingTimeLeft === '00:00' ? 'text-mc-redstone animate-pulse' : 'text-mc-gold'
-            }`}>
+            <div className={`font-pixel text-6xl mb-4 ${codingTimeLeft === '00:00' ? 'text-mc-redstone animate-pulse' : 'text-mc-gold'
+              }`}>
               {codingTimeLeft || '--:--'}
             </div>
             <div className="flex justify-center gap-3">
@@ -1068,7 +1065,7 @@ export default function TournamentPage() {
 
           {/* All Participants List (with remove in any phase) */}
           <div className="bg-mc-cobble mc-block-border overflow-hidden">
-            <button onClick={() => {}} className="w-full px-4 py-2 bg-mc-black border-b-2 border-mc-grass flex items-center justify-between cursor-default">
+            <button onClick={() => { }} className="w-full px-4 py-2 bg-mc-black border-b-2 border-mc-grass flex items-center justify-between cursor-default">
               <h3 className="font-pixel text-xs text-mc-grass flex items-center gap-2">
                 <Users className="w-3 h-3" /> All Participants ({t.participants.length})
               </h3>
@@ -1083,21 +1080,19 @@ export default function TournamentPage() {
             <div className="max-h-[300px] overflow-y-auto">
               {t.participants.map((p, i) => (
                 <div key={p.submission_id} className={`px-3 py-1.5 flex items-center gap-2 ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
-                  <span className={`w-2 h-2 ${
-                    p.bracket === 'winners' ? 'bg-mc-gold' :
+                  <span className={`w-2 h-2 ${p.bracket === 'winners' ? 'bg-mc-gold' :
                     p.bracket === 'losers' ? 'bg-mc-dirt' :
-                    p.bracket === 'eliminated' ? 'bg-mc-redstone' :
-                    'bg-mc-textMuted'
-                  }`} />
+                      p.bracket === 'eliminated' ? 'bg-mc-redstone' :
+                        'bg-mc-textMuted'
+                    }`} />
                   <div className="flex-1 min-w-0">
                     <span className="text-xs font-mono text-mc-textPrimary truncate">{p.username}/{p.bot_name}</span>
                   </div>
-                  <span className={`font-pixel text-xs ${
-                    p.bracket === 'winners' ? 'text-mc-gold' :
+                  <span className={`font-pixel text-xs ${p.bracket === 'winners' ? 'text-mc-gold' :
                     p.bracket === 'losers' ? 'text-mc-dirt' :
-                    p.bracket === 'eliminated' ? 'text-mc-redstone' :
-                    'text-mc-textMuted'
-                  }`}>{p.bracket}</span>
+                      p.bracket === 'eliminated' ? 'text-mc-redstone' :
+                        'text-mc-textMuted'
+                    }`}>{p.bracket}</span>
                   {p.bracket !== 'eliminated' && (
                     <button onClick={() => removeParticipant(p.submission_id)}
                       className="text-mc-cobbleLight hover:text-mc-redstone transition-colors" title="Remove from competition">
@@ -1258,17 +1253,15 @@ function CompMatchCard({
   );
 
   return (
-    <div className={`bg-mc-cobble mc-block-border overflow-hidden ${
-      canReceive ? 'ring-2 ring-mc-gold' : ''
-    }`}>
+    <div className={`bg-mc-cobble mc-block-border overflow-hidden ${canReceive ? 'ring-2 ring-mc-gold' : ''
+      }`}>
       <div className="px-4 py-3 flex items-center gap-3">
         <span className="font-pixel text-xs text-mc-cobbleLight">Match {matchIndex + 1}</span>
         <span className="text-xs text-mc-textMuted font-mono">
           [{match.participants.length} bots]
         </span>
-        <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${
-          match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
-        }`}>
+        <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
+          }`}>
           {match.status}
         </span>
         <div className="flex-1" />
@@ -1345,10 +1338,9 @@ function CompMatchCard({
                   className="font-mono text-xs px-2 py-1 mc-block-border bg-mc-black text-mc-textPrimary hover:text-mc-gold hover:shadow-mc-glow transition-all flex items-center gap-1">
                   <Plus className="w-2.5 h-2.5 text-mc-grass" />
                   {p.username}/{p.bot_name}
-                  <span className={`font-pixel text-xs ml-1 ${
-                    p.bracket === 'winners' ? 'text-mc-gold' :
+                  <span className={`font-pixel text-xs ml-1 ${p.bracket === 'winners' ? 'text-mc-gold' :
                     p.bracket === 'losers' ? 'text-mc-dirt' : 'text-mc-textMuted'
-                  }`}>({p.bracket})</span>
+                    }`}>({p.bracket})</span>
                 </button>
               ))
             )}
@@ -1365,13 +1357,12 @@ function CompMatchCard({
           const isElim = match.eliminated?.includes(subId);
           const isBeingMoved = movingParticipant?.subId === subId;
           return (
-            <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border flex items-center gap-1 ${
-              isBeingMoved ? 'bg-mc-gold text-mc-black' :
+            <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border flex items-center gap-1 ${isBeingMoved ? 'bg-mc-gold text-mc-black' :
               isWinner ? 'bg-mc-black text-mc-gold' :
-              isLoser ? 'bg-mc-black text-mc-dirt' :
-              isElim ? 'bg-mc-black text-mc-redstone line-through' :
-              'bg-mc-black text-mc-textMuted'
-            }`}>
+                isLoser ? 'bg-mc-black text-mc-dirt' :
+                  isElim ? 'bg-mc-black text-mc-redstone line-through' :
+                    'bg-mc-black text-mc-textMuted'
+              }`}>
               {match.status === 'pending' && !movingParticipant && (
                 <button onClick={() => onStartMove(subId)}
                   className="hover:text-mc-gold transition-colors" title="Move to another match">
@@ -1416,9 +1407,8 @@ function CompMatchCard({
                   return (
                     <tr key={r.submission_id} className={`font-mono ${i % 2 === 0 ? 'bg-mc-stone' : 'bg-mc-cobble'}`}>
                       <td className="px-2 py-1">
-                        <span className={`font-pixel ${
-                          i === 0 ? 'text-mc-gold' : i === 1 ? 'text-mc-textMuted' : i === 2 ? 'text-mc-dirt' : 'text-mc-cobbleLight'
-                        }`}>{r.placement}</span>
+                        <span className={`font-pixel ${i === 0 ? 'text-mc-gold' : i === 1 ? 'text-mc-textMuted' : i === 2 ? 'text-mc-dirt' : 'text-mc-cobbleLight'
+                          }`}>{r.placement}</span>
                       </td>
                       <td className="px-2 py-1 font-mono text-mc-textPrimary">
                         <span className="inline-block w-2 h-2 mr-1"
@@ -1470,14 +1460,13 @@ function RoundCard({
   const [expanded, setExpanded] = useState(false);
   const bracketColor = round.bracket === 'winners' ? 'text-mc-gold' :
     round.bracket === 'losers' ? 'text-mc-dirt' :
-    round.bracket === 'final' ? 'text-mc-redstone' : 'text-mc-textMuted';
+      round.bracket === 'final' ? 'text-mc-redstone' : 'text-mc-textMuted';
 
   return (
-    <div className={`bg-mc-cobble mc-block-border overflow-hidden border-l-4 ${
-      round.bracket === 'winners' ? 'border-l-mc-gold' :
+    <div className={`bg-mc-cobble mc-block-border overflow-hidden border-l-4 ${round.bracket === 'winners' ? 'border-l-mc-gold' :
       round.bracket === 'losers' ? 'border-l-mc-dirt' :
-      round.bracket === 'final' ? 'border-l-mc-redstone' : 'border-l-mc-cobbleLight'
-    }`}>
+        round.bracket === 'final' ? 'border-l-mc-redstone' : 'border-l-mc-cobbleLight'
+      }`}>
       <button onClick={() => setExpanded(!expanded)}
         className="w-full px-4 py-3 flex items-center gap-3 hover:bg-mc-stone transition-colors">
         {round.status === 'completed'
@@ -1502,9 +1491,8 @@ function RoundCard({
             <div key={match.match_id} className="px-4 py-3 border-b border-mc-border last:border-b-0">
               <div className="flex items-center gap-3 mb-2">
                 <span className="font-pixel text-xs text-mc-cobbleLight">Match {mi + 1}</span>
-                <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${
-                  match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
-                }`}>{match.status}</span>
+                <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
+                  }`}>{match.status}</span>
                 <div className="flex-1" />
                 {match.status === 'completed' && (
                   <button onClick={() => onLoadReplay(match.match_id)}
@@ -1520,11 +1508,10 @@ function RoundCard({
                   const isW = match.advanced_winners?.includes(subId);
                   const isL = match.advanced_losers?.includes(subId);
                   return (
-                    <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border ${
-                      isW ? 'bg-mc-black text-mc-gold' :
+                    <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border ${isW ? 'bg-mc-black text-mc-gold' :
                       isL ? 'bg-mc-black text-mc-dirt' :
-                      'bg-mc-black text-mc-redstone line-through'
-                    }`}>{getParticipantName(subId)}</span>
+                        'bg-mc-black text-mc-redstone line-through'
+                      }`}>{getParticipantName(subId)}</span>
                   );
                 })}
               </div>

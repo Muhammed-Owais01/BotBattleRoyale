@@ -296,6 +296,8 @@ export async function POST(req: Request) {
 
     // Build old->new submission_id mapping for updating match references
     const idMapping = new Map<string, string>();
+    const existingUserIds = new Set(tournament.participants.map(p => p.user_id));
+    let newlyAdded = 0;
 
     for (const p of tournament.participants) {
       const latestSub = activeByUser.get(p.user_id);
@@ -303,6 +305,24 @@ export async function POST(req: Request) {
         idMapping.set(p.submission_id, latestSub.id);
         p.submission_id = latestSub.id;
         p.bot_name = latestSub.bot_name;
+      }
+    }
+
+    // NEW: If we are in setup or coding phase of the first round, auto-add new users who submitted code
+    const phase = tournament.competition_phase ?? 'setup';
+    if (phase === 'setup' || phase === 'round_1_coding') {
+      for (const sub of active) {
+        if (!existingUserIds.has(sub.user_id)) {
+          tournament.participants.push({
+            submission_id: sub.id,
+            bot_name: sub.bot_name,
+            username: sub.username ?? 'unknown',
+            user_id: sub.user_id,
+            bracket: 'pending',
+          });
+          newlyAdded++;
+          existingUserIds.add(sub.user_id);
+        }
       }
     }
 
@@ -319,7 +339,11 @@ export async function POST(req: Request) {
       participants: tournament.participants,
       rounds: tournament.rounds,
     });
-    return NextResponse.json({ tournament: updated, refreshed: idMapping.size });
+    return NextResponse.json({
+      tournament: updated,
+      refreshed: idMapping.size,
+      added: newlyAdded
+    });
   }
 
   // ── Manual Match Management Actions ─────────────────────────
