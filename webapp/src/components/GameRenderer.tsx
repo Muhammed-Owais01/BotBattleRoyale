@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, type CSSProperties } from 'react';
 import {
   Application, Container, Graphics, Sprite, Text, TextStyle,
 } from 'pixi.js';
@@ -64,21 +64,21 @@ interface ThemeConfig {
 const THEMES: Record<ArenaTheme, ThemeConfig> = {
   moss_block: {
     bgTex: 'moss_block',
-    scatterTex1: 'soul_sand',
-    scatterTex2: 'glowstone',
+    scatterTex1: 'mossy_cobblestone',
+    scatterTex2: 'mossy_cobblestone',
     bgFallback: 0x1a2e0a,
     tileAlpha: 0.75,
-    scatter1Alpha: 0.4,
-    scatter2Alpha: 0.35,
+    scatter1Alpha: 0.45,
+    scatter2Alpha: 0.4,
   },
   end_stone: {
     bgTex: 'end_stone',
-    scatterTex1: 'soul_soil',
-    scatterTex2: 'glowstone',
+    scatterTex1: 'sand',
+    scatterTex2: 'sandstone_bottom',
     bgFallback: 0x2a2a1a,
     tileAlpha: 0.78,
-    scatter1Alpha: 0.35,
-    scatter2Alpha: 0.3,
+    scatter1Alpha: 0.4,
+    scatter2Alpha: 0.35,
   },
 };
 
@@ -91,7 +91,7 @@ interface Props {
 }
 
 /* ───────── constants ───────── */
-const CELL = 32;
+const CELL = 48;
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -122,6 +122,29 @@ function rgb(c: [number, number, number]) {
 
 function rgbStr(c: [number, number, number]) {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+/* ───────── sprite icon for legend ───────── */
+const SPRITE_COORDS: Record<string, [number, number]> = {
+  basalt_top: [0, 0], blue_ice: [68, 0], compass_12: [136, 0], cooked_beef: [170, 0],
+  experience_bottle: [136, 34], gold_ingot: [204, 34],
+  iron_chestplate: [0, 68], iron_sword: [34, 68], lava: [68, 68], mud: [102, 68],
+  polished_blackstone: [204, 68], sugar: [102, 102],
+};
+
+function spriteIconStyle(texKey: string, size: number): CSSProperties {
+  const coords = SPRITE_COORDS[texKey];
+  if (!coords) return { width: size, height: size, backgroundColor: '#5a5a7a', borderRadius: 2, flexShrink: 0 };
+  const scale = size / 32;
+  return {
+    width: size, height: size,
+    backgroundImage: 'url(/sprites/minecraft-sprites.png)',
+    backgroundPosition: `-${coords[0] * scale}px -${coords[1] * scale}px`,
+    backgroundSize: `${272 * scale}px ${170 * scale}px`,
+    imageRendering: 'pixelated',
+    borderRadius: 2,
+    flexShrink: 0,
+  };
 }
 
 /* ───────── procedural pixel-art sprite ───────── */
@@ -1871,41 +1894,41 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             <div className="border-t border-mc-border my-2" />
             <div className={`font-pixel text-mc-gold/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
             <div className="space-y-0.5 mb-1">
-              {[
-                ['#5a5a7a', 'Rock (breakable)'],
-                ['#1a0a2e', 'Pit (dmg+stun)'],
-                ['#2a6a4a', 'Ramp (launch)'],
-                ['#5a4a2a', 'Mud (sticky)'],
-                ['#6ac8e8', 'Ice (sliding)'],
-              ].map(([c, t]) => (
-                <div key={t as string} className="flex items-center gap-1">
-                  <span
-                    className={`rounded-[2px] border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
-                    style={{ backgroundColor: c }}
-                  />
+              {([
+                ['basalt_top', 'Rock (breakable)'],
+                ['lava', 'Pit (dmg+stun)'],
+                ['polished_blackstone', 'Ramp (launch)'],
+                ['mud', 'Mud (sticky)'],
+                ['blue_ice', 'Ice (sliding)'],
+              ] as const).map(([tex, t]) => (
+                <div key={t} className="flex items-center gap-1">
+                  <span style={spriteIconStyle(tex, isFullscreen ? 14 : 10)} />
                   <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
             </div>
             <div className="space-y-0.5">
-              {[
-                ['#06b6d4', '⚡ Speed'],
-                ['#ef4444', '⚔ Damage'],
-                ['#10b981', '✚ Health'],
-                ['#8b5cf6', '◇ Shield'],
-                ['#f59e0b', '◎ Magnet'],
-                ['#fbbf24', '🎁 Treasure'],
-                ['#22d3ee', '🧪 XP Bottle'],
-                ['#2ecc40', '👾 Creeper'],
-              ].map(([c, t]) => (
-                <div key={t as string} className="flex items-center gap-1">
-                  <span
-                    className={`rounded-full border border-white/10 flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
-                    style={{ backgroundColor: c }}
-                  />
+              {([
+                ['sugar', 'Speed'],
+                ['iron_sword', 'Damage'],
+                ['cooked_beef', 'Health'],
+                ['iron_chestplate', 'Shield'],
+                ['compass_12', 'Magnet'],
+                ['gold_ingot', 'Treasure'],
+                ['experience_bottle', 'XP Bottle'],
+              ] as const).map(([tex, t]) => (
+                <div key={t} className="flex items-center gap-1">
+                  <span style={spriteIconStyle(tex, isFullscreen ? 14 : 10)} />
                   <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
                 </div>
               ))}
+              <div className="flex items-center gap-1">
+                <span
+                  className={`flex-shrink-0 ${isFullscreen ? 'w-[14px] h-[14px]' : 'w-[10px] h-[10px]'}`}
+                  style={{ backgroundColor: '#2ecc40', borderRadius: 2 }}
+                />
+                <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>Creeper</span>
+              </div>
             </div>
           </div>
         </div>

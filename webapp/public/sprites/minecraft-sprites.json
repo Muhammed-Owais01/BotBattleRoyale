@@ -599,6 +599,66 @@
         "w": 32,
         "h": 32
       }
+    },
+    "sand": {
+      "frame": {
+        "x": 204,
+        "y": 102,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "sandstone_bottom": {
+      "frame": {
+        "x": 238,
+        "y": 102,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "mossy_cobblestone": {
+      "frame": {
+        "x": 0,
+        "y": 136,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      }
     }
   },
   "meta": {
@@ -608,7 +668,7 @@
     "format": "RGBA8888",
     "size": {
       "w": 272,
-      "h": 136
+      "h": 170
     },
     "scale": "1"
   }
