@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef, type CSSProperties } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, Flame, Zap, Shield, Wind } from 'lucide-react';
 
 type SkillBranch = 'inferno' | 'storm' | 'fortify' | 'shadow';
 type SkillTier = 1 | 2 | 3;
@@ -36,11 +36,11 @@ const SKILLS: SkillDef[] = [
   { id: 'shadow_strike', name: 'Shadow Strike', branch: 'shadow', tier: 3, cost: 2, cooldown: 14, parentId: 'phase_shift', actions: ['SHADOW_STRIKE'], description: 'Teleport to nearest enemy (5 Manhattan). 20 dmg + push away.' },
 ];
 
-const BRANCHES: { key: SkillBranch; label: string; icon: string }[] = [
-  { key: 'inferno', label: 'INFERNO', icon: 'F' },
-  { key: 'storm', label: 'STORM', icon: 'S' },
-  { key: 'fortify', label: 'FORTIFY', icon: 'D' },
-  { key: 'shadow', label: 'SHADOW', icon: 'N' },
+const BRANCHES = [
+  { key: 'inferno' as SkillBranch, label: 'INFERNO', icon: Flame, color: '#ff4400' },
+  { key: 'storm' as SkillBranch, label: 'STORM', icon: Zap, color: '#00e5ff' },
+  { key: 'fortify' as SkillBranch, label: 'FORTIFY', icon: Shield, color: '#8ccc50' },
+  { key: 'shadow' as SkillBranch, label: 'SHADOW', icon: Wind, color: '#cc44ff' },
 ];
 
 const SKILL_ICON_PATHS: Record<string, string> = {
@@ -93,11 +93,9 @@ interface SkillTreeTrayProps {
 type SkillState = 'locked' | 'unlockable' | 'unlocked' | 'on_cooldown' | 'ready';
 
 const NODE_SIZE = 56;
-const COL_WIDTH = 152;
-const COL_GAP = 20;
-const ROW_STEP = 136;
-const TREE_PAD_X = 24;
-const HEADER_SPACE = 54;
+const ROW_STEP = 140;
+const HEADER_SPACE = 80;
+const PANEL_WIDTH = 760;
 
 const SKILL_PREREQUISITES_ANY: Record<string, string[]> = {
   ...Object.fromEntries(
@@ -184,39 +182,47 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
 
   const skillMap = useMemo(() => Object.fromEntries(SKILLS.map((s) => [s.id, s])), []);
 
-  const gridWidth = TREE_PAD_X * 2 + BRANCHES.length * COL_WIDTH + (BRANCHES.length - 1) * COL_GAP;
+  const gridWidth = PANEL_WIDTH;
   const gridHeight = HEADER_SPACE + ROW_STEP * 3 + 80;
 
   const getNodePosition = (skill: SkillDef) => {
     const col = BRANCHES.findIndex((b) => b.key === skill.branch);
-    const x = TREE_PAD_X + col * (COL_WIDTH + COL_GAP) + Math.floor((COL_WIDTH - NODE_SIZE) / 2);
+    const centeredCol = col - 1.5; // -1.5, -0.5, 0.5, 1.5
+
+    // Spread increases per tier to make it look like a tree
+    const baseSpread = 145;
+    const spreadMultiplier = 35;
+    const currentSpread = baseSpread + (skill.tier - 1) * spreadMultiplier;
+
+    const centerX = gridWidth / 2;
+    const x = centerX + centeredCol * currentSpread - NODE_SIZE / 2;
     const y = HEADER_SPACE + (skill.tier - 1) * ROW_STEP;
     return { x, y };
   };
 
-  const getBranchHeaderX = (branch: SkillBranch) => {
+  const getBranchHeaderPosition = (branch: SkillBranch) => {
     const col = BRANCHES.findIndex((b) => b.key === branch);
-    return TREE_PAD_X + col * (COL_WIDTH + COL_GAP);
+    const centeredCol = col - 1.5;
+    const baseSpread = 155;
+    const centerX = gridWidth / 2;
+    const x = centerX + centeredCol * baseSpread;
+    return { x, y: HEADER_SPACE - 45 };
   };
 
   const getNodeBoxClass = (state: SkillState, isFlashing: boolean, isNewlyUnlocked: boolean) => {
-    const base = 'relative h-14 w-14 overflow-hidden rounded-full border-2 transition-all duration-150';
+    const base = 'relative h-14 w-14 overflow-hidden rounded-full border-[3px] transition-all duration-150';
 
     if (state === 'locked') {
-      return `${base} bg-sw-nodeLocked border-sw-dim shadow-none cursor-not-allowed`;
+      return `${base} bg-[#252525] border-[#444] shadow-none cursor-not-allowed`;
     }
 
-    const hover = 'hover:border-white/80 hover:shadow-sw-node-hover hover:-translate-y-0.5 hover:scale-105';
+    const hover = 'hover:border-white hover:shadow-[0_0_12px_rgba(255,255,255,0.5)] hover:-translate-y-0.5 hover:scale-105';
 
-    if (state === 'ready') {
-      return `${base} bg-gradient-to-br from-sw-nodeTop to-sw-nodeBottom border-sw-gold/80 shadow-sw-node-gold cursor-pointer animate-sw-active-node ${hover} ${isNewlyUnlocked ? 'animate-sw-unlock-flash' : ''} ${isFlashing ? 'ring-2 ring-white/70' : ''}`;
+    if (state === 'ready' || state === 'on_cooldown' || state === 'unlocked') {
+      return `${base} bg-[#2d2d2d] border-[#FFD700] shadow-[0_0_12px_rgba(255,215,0,0.4)] cursor-pointer ${hover} ${isNewlyUnlocked ? 'animate-sw-unlock-flash' : ''} ${isFlashing ? 'ring-[3px] ring-white' : ''}`;
     }
 
-    if (state === 'on_cooldown' || state === 'unlocked') {
-      return `${base} bg-gradient-to-br from-sw-nodeTop to-sw-nodeBottom border-sw-cyan/80 shadow-sw-node cursor-pointer ${hover} ${isNewlyUnlocked ? 'animate-sw-unlock-flash' : ''} ${isFlashing ? 'ring-2 ring-white/70' : ''}`;
-    }
-
-    return `${base} bg-gradient-to-br from-sw-nodeTop to-sw-nodeBottom border-sw-cyan/80 shadow-sw-node cursor-pointer ${hover}`;
+    return `${base} bg-[#2d2d2d] border-[#8ccc50] shadow-[0_0_10px_rgba(140,204,80,0.3)] cursor-pointer ${hover}`;
   };
 
   const isOwnedState = (state: SkillState) => state === 'unlocked' || state === 'on_cooldown' || state === 'ready';
@@ -231,22 +237,22 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
     const isHoveredPath = hoveredSkill === childId && hoveredPrerequisites.has(parentId);
 
     if (isHoveredPath) {
-      return { stroke: '#ffffffcc', strokeWidth: 2.5, markerEnd: 'url(#arrowCyan)', dash: undefined, animate: false };
+      return { stroke: '#ffffff', strokeWidth: 4, dash: undefined, animate: false };
     }
 
     if (isOwnedState(parentState) && isOwnedState(childState)) {
-      return { stroke: '#FFD70066', strokeWidth: 2, markerEnd: 'url(#arrowGold)', dash: undefined, animate: false };
+      return { stroke: '#FFD700', strokeWidth: 4, dash: undefined, animate: false };
     }
 
     if (isOwnedState(parentState) && childState === 'unlockable') {
-      return { stroke: '#00e5ff66', strokeWidth: 2, markerEnd: 'url(#arrowCyan)', dash: undefined, animate: childNewlyUnlocked };
+      return { stroke: '#8ccc50', strokeWidth: 4, dash: undefined, animate: childNewlyUnlocked };
     }
 
     if (isOwnedState(parentState) && childState === 'locked') {
-      return { stroke: '#2a3a4a', strokeWidth: 1, markerEnd: 'url(#arrowDim)', dash: '4 4', animate: false };
+      return { stroke: '#555555', strokeWidth: 2, dash: '8 6', animate: false };
     }
 
-    return { stroke: '#2a3a4a', strokeWidth: 1, markerEnd: 'url(#arrowDim)', dash: '4 4', animate: false };
+    return { stroke: '#444444', strokeWidth: 2, dash: '8 6', animate: false };
   };
 
   const totalCount = SKILLS.length;
@@ -258,50 +264,54 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
     <div className="absolute right-0 top-0 z-20 flex h-full" style={{ pointerEvents: 'none' }}>
       <button
         onClick={() => setExpanded(!expanded)}
-        className="self-center flex h-32 w-9 items-center justify-center border border-r-0 border-sw-cyan/40 bg-sw-bgDeep/90 transition-colors hover:bg-sw-bgPanel"
+        className="self-center flex h-32 w-10 items-center justify-center mc-block-border border-r-0 bg-[#2d2d2d] transition-colors hover:bg-[#3d3d3d]"
         style={{ pointerEvents: 'auto', writingMode: 'vertical-rl', textOrientation: 'mixed' }}
         title={expanded ? 'Close skill tree' : 'Open skill tree'}
       >
-        <span className="font-pixel text-[10px] tracking-[3px] text-sw-gold">
-          {expanded ? '>' : '<'} SKILLS
+        <span className="font-pixel text-[10px] tracking-[3px] text-[#FFD700]">
+          {expanded ? '>' : '<'} TALENTS
         </span>
       </button>
 
       <div
-        className={`sw-card overflow-hidden border-l transition-all duration-300 ease-in-out ${expanded ? 'w-[760px] opacity-100' : 'w-0 opacity-0'} border-sw-cyan/40 bg-sw-bgPanel`}
-        style={{ pointerEvents: expanded ? 'auto' : 'none' }}
+        className={`mc-block-border border-l-0 overflow-hidden transition-all duration-300 ease-in-out ${expanded ? 'w-[760px] opacity-100' : 'w-0 opacity-0'} bg-[#2d2d2d] backdrop-blur-md`}
+        style={{
+          pointerEvents: expanded ? 'auto' : 'none',
+          backgroundImage: 'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
+          backgroundSize: '32px 32px'
+        }}
       >
-        <div className="h-full w-[760px] overflow-y-auto overflow-x-hidden">
-          <div className="flex items-center justify-between border-b-2 border-sw-cyan/30 bg-sw-bgDeep px-4 py-3">
-            <span className="font-pixel text-[0.7rem] text-sw-cyan drop-shadow-[0_0_4px_rgba(0,229,255,0.3)]">
-              SKILL TREE
+        <div className="h-full w-[760px] overflow-y-auto overflow-x-hidden relative">
+          <div className="flex items-center justify-between border-b-4 border-[#1a1a1a] bg-[#222] px-4 py-3 relative z-30">
+            <span className="font-pixel text-[0.7rem] text-[#8ccc50] drop-shadow-[0_0_4px_rgba(140,204,80,0.4)]">
+              TALENT TREE
             </span>
-            <span className="font-pixel text-[0.6rem] text-sw-gold">
+            <span className="font-pixel text-[0.6rem] text-[#FFD700]">
               Points: {skillPoints} | Unlocked: {unlockedCount}/{totalCount}
             </span>
           </div>
 
-          <div className="grid grid-cols-3 border-b border-sw-cyan/20 bg-sw-bgDeep/90 px-4 py-2">
+          <div className="grid grid-cols-3 border-b-4 border-[#1a1a1a] bg-[#252525] px-4 py-2 relative z-30">
             <div className="text-center">
-              <div className="font-pixel text-[0.48rem] text-sw-cyan">Tier 1</div>
-              <div className="font-mono text-[0.75rem] text-sw-gold">Lv1 Open</div>
+              <div className="font-pixel text-[0.48rem] text-[#8ccc50]">Tier 1</div>
+              <div className="font-mono text-[0.75rem] text-[#FFD700]">Lv1 Open</div>
             </div>
             <div className="text-center">
-              <div className="font-pixel text-[0.48rem] text-sw-cyan">Tier 2</div>
-              <div className={`font-mono text-[0.75rem] ${hasAnyTier1 && playerLevel >= 2 ? 'text-sw-gold' : 'text-sw-dim'}`}>
+              <div className="font-pixel text-[0.48rem] text-[#8ccc50]">Tier 2</div>
+              <div className={`font-mono text-[0.75rem] ${hasAnyTier1 && playerLevel >= 2 ? 'text-[#FFD700]' : 'text-gray-500'}`}>
                 {hasAnyTier1 && playerLevel >= 2 ? 'Lv2 Open' : 'Need Lv2 + T1'}
               </div>
             </div>
             <div className="text-center">
-              <div className="font-pixel text-[0.48rem] text-sw-cyan">Tier 3</div>
-              <div className={`font-mono text-[0.75rem] ${hasAnyTier2 && playerLevel >= 3 ? 'text-sw-gold' : 'text-sw-dim'}`}>
+              <div className="font-pixel text-[0.48rem] text-[#8ccc50]">Tier 3</div>
+              <div className={`font-mono text-[0.75rem] ${hasAnyTier2 && playerLevel >= 3 ? 'text-[#FFD700]' : 'text-gray-500'}`}>
                 {hasAnyTier2 && playerLevel >= 3 ? 'Lv3 Open' : 'Need Lv3 + T2'}
               </div>
             </div>
           </div>
 
           {!isLiveMatch || !userBot ? (
-            <div className="border-b border-sw-cyan/20 bg-sw-bgDeep px-4 py-2 text-center font-mono text-sm text-sw-textMuted">
+            <div className="border-b-4 border-[#1a1a1a] bg-[#222] px-4 py-2 text-center font-mono text-sm text-gray-500 relative z-30">
               Reference mode: unlock state appears during a live match feed.
             </div>
           ) : null}
@@ -316,15 +326,13 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
               style={{ background: 'transparent' }}
             >
               <defs>
-                <marker id="arrowCyan" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0 L0,6 L6,3 z" fill="#00e5ff66" />
-                </marker>
-                <marker id="arrowDim" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0 L0,6 L6,3 z" fill="#2a3a4a" />
-                </marker>
-                <marker id="arrowGold" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0 L0,6 L6,3 z" fill="#FFD70066" />
-                </marker>
+                <filter id="glow">
+                  <feGaussianBlur stdDeviation="3" result="coloredBlur" />
+                  <feMerge>
+                    <feMergeNode in="coloredBlur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
               </defs>
 
               {SKILLS.flatMap((skill) => {
@@ -339,35 +347,50 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                   const childState = getSkillState(skill);
                   const visual = getLineVisual(parent.id, skill.id, parentState, childState);
 
+                  const startX = parentPos.x + NODE_SIZE / 2;
+                  const startY = parentPos.y + NODE_SIZE;
+                  const endX = childPos.x + NODE_SIZE / 2;
+                  const endY = childPos.y;
+
+                  const d = `M ${startX} ${startY} C ${startX} ${startY + 40}, ${endX} ${endY - 40}, ${endX} ${endY}`;
+
                   return (
-                    <line
+                    <path
                       key={`${parent.id}-${skill.id}`}
-                      x1={parentPos.x + NODE_SIZE / 2}
-                      y1={parentPos.y + NODE_SIZE}
-                      x2={childPos.x + NODE_SIZE / 2}
-                      y2={childPos.y}
+                      d={d}
                       stroke={visual.stroke}
                       strokeWidth={visual.strokeWidth}
                       strokeDasharray={visual.dash}
-                      markerEnd={visual.markerEnd}
-                      className={visual.animate ? 'animate-sw-line-unlock' : ''}
+                      fill="none"
+                      filter={visual.stroke === '#FFD700' || visual.stroke === '#8ccc50' ? 'url(#glow)' : ''}
+                      className={visual.animate ? 'animate-mc-line-unlock' : ''}
                     />
                   );
                 });
               })}
             </svg>
 
-            {BRANCHES.map((branch) => (
-              <div
-                key={branch.key}
-                className="absolute z-10 border-b-2 border-sw-purple/35 pb-1 text-center"
-                style={{ left: getBranchHeaderX(branch.key), top: 0, width: COL_WIDTH }}
-              >
-                <div className="font-pixel text-[0.55rem] text-sw-purple drop-shadow-[0_0_4px_rgba(204,68,255,0.25)]">
-                  {branch.icon} {branch.label}
+            {BRANCHES.map((branch) => {
+              const pos = getBranchHeaderPosition(branch.key);
+              const Icon = branch.icon;
+              return (
+                <div
+                  key={branch.key}
+                  className="absolute z-10 text-center"
+                  style={{ left: pos.x - 45, top: pos.y, width: 90 }}
+                >
+                  <div
+                    className="font-pixel text-[0.55rem] tracking-tighter w-full flex flex-col items-center justify-center gap-1 mc-block-border border-b-4 bg-[#222]/90 p-1.5 rounded"
+                    style={{ borderColor: `${branch.color}88`, color: branch.color }}
+                  >
+                    <Icon size={14} strokeWidth={2.5} style={{ filter: `drop-shadow(0 0 4px ${branch.color}66)` }} />
+                    <span className="drop-shadow-[0_0_5px_rgba(0,0,0,1)] uppercase">
+                      {branch.label}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {SKILLS.map((skill) => {
               const state = getSkillState(skill);
@@ -400,7 +423,7 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                       style={{ borderRadius: '9999px' }}
                     >
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="h-10 w-10 overflow-hidden border border-sw-cyan/50 bg-sw-bgDeep" style={{ borderRadius: '9999px' }}>
+                        <div className="h-11 w-11 overflow-hidden border-2 border-[#111] bg-[#1a1a1a]" style={{ borderRadius: '9999px' }}>
                           <img
                             src={SKILL_ICON_PATHS[skill.id]}
                             alt={skill.name}
@@ -412,8 +435,8 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                       </div>
 
                       {isLocked ? (
-                        <div className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center border-2 border-sw-dim bg-sw-bgDeep/95" style={{ borderRadius: '9999px' }}>
-                          <Lock className="h-3 w-3 text-sw-dim" strokeWidth={2.5} />
+                        <div className="absolute bottom-0 right-0 flex h-5 w-5 items-center justify-center border border-[#444] bg-[#222]/95" style={{ borderRadius: '9999px' }}>
+                          <Lock className="h-3 w-3 text-gray-500" strokeWidth={2.5} />
                         </div>
                       ) : null}
 
@@ -422,40 +445,40 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                       ) : null}
                     </div>
 
-                    <div className={`mt-1 text-center font-pixel text-[0.52rem] leading-tight ${isLocked ? 'text-sw-dim' : isOwned ? 'text-sw-cyan drop-shadow-[0_0_3px_rgba(0,229,255,0.2)]' : 'text-sw-cyan'}`}>
+                    <div className={`mt-1 text-center font-pixel text-[0.52rem] leading-tight ${isLocked ? 'text-gray-500' : isOwned ? 'text-white drop-shadow-[0_0_3px_rgba(255,255,255,0.8)]' : 'text-gray-300'}`}>
                       {skill.name}
                     </div>
 
-                    <div className={`text-center font-mono text-[0.9rem] leading-none ${isLocked ? 'text-sw-dim' : 'text-sw-gold'}`}>
+                    <div className={`text-center font-mono text-[0.9rem] leading-none ${isLocked ? 'text-gray-600' : 'text-[#FFD700]'}`}>
                       {levelText}
                     </div>
 
                     {!isOwned && state === 'unlockable' ? (
-                      <div className="mt-0.5 border border-sw-cyan/45 bg-sw-cyan/10 px-1 py-0.5 font-pixel text-[0.4rem] text-sw-cyan">
+                      <div className="mt-0.5 border border-[#8ccc50] bg-[#8ccc50]/20 px-1 py-0.5 font-pixel text-[0.4rem] text-[#8ccc50] shadow-[0_0_4px_rgba(140,204,80,0.5)]">
                         READY
                       </div>
                     ) : null}
 
                     {isLocked && (!hasRequiredPath || !hasRequiredLevel) ? (
-                      <div className="mt-0.5 border border-sw-dim/80 bg-sw-bgDeep px-1 py-0.5 font-pixel text-[0.4rem] text-sw-dim">
+                      <div className="mt-0.5 border border-[#444] bg-[#222] px-1 py-0.5 font-pixel text-[0.4rem] text-gray-500">
                         {gateLabel}
                       </div>
                     ) : null}
                   </div>
 
                   {hoveredSkill === skill.id ? (
-                    <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[999] w-[190px] -translate-x-1/2 border-2 border-sw-cyan/60 bg-[#030712f2] px-3 py-2 shadow-[0_0_8px_rgba(0,229,255,0.2)] backdrop-blur-[2px]">
+                    <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[999] w-[190px] -translate-x-1/2 mc-block-border bg-[#111]/95 px-3 py-2 shadow-[0_0_15px_rgba(0,0,0,0.8)] backdrop-blur-sm">
                       <div className="mb-1 font-pixel text-[0.58rem] text-white">{skill.name}</div>
-                      <div className="mb-1 font-mono text-[0.78rem] leading-snug text-white/90">{skill.description}</div>
-                      <div className="font-pixel text-[0.54rem] text-sw-gold">Level: {skill.tier}</div>
-                      <div className="font-pixel text-[0.54rem] text-sw-gold">Cost: {skill.cost} point{skill.cost > 1 ? 's' : ''}</div>
+                      <div className="mb-1 font-mono text-[0.78rem] leading-snug text-gray-300">{skill.description}</div>
+                      <div className="font-pixel text-[0.54rem] text-[#FFD700]">Level: {skill.tier}</div>
+                      <div className="font-pixel text-[0.54rem] text-[#FFD700]">Cost: {skill.cost} point{skill.cost > 1 ? 's' : ''}</div>
                       {prerequisites.length > 0 ? (
-                        <div className="mt-1 font-pixel text-[0.5rem] text-sw-cyan">
+                        <div className="mt-1 font-pixel text-[0.5rem] text-[#8ccc50]">
                           Requires any Tier {skill.tier - 1}: {prerequisites.map((id) => skillMap[id]?.name ?? id).join(', ')}
                         </div>
                       ) : null}
                       {isLocked && (!hasRequiredPath || !hasRequiredLevel) ? (
-                        <div className="mt-1 font-pixel text-[0.5rem] text-sw-red">
+                        <div className="mt-1 font-pixel text-[0.5rem] text-red-500 shadow-[0_0_4px_rgba(239,68,68,0.4)]">
                           {!hasRequiredLevel ? `Requires Level ${skill.tier}` : `Requires one path talent`}
                         </div>
                       ) : null}
