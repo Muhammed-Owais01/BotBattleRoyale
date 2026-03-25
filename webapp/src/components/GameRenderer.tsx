@@ -231,9 +231,15 @@ function createBotNameplate(botName: string): Text {
     text: safeName,
     style: new TextStyle({
       fontFamily: '"Press Start 2P", monospace',
-      fontSize: 6,
-      fill: 0x00e5ff,
-      stroke: { color: 0x000000, width: 2 },
+      fontSize: 9,
+      fill: 0x67e8f9,
+      stroke: { color: 0x000000, width: 3 },
+      dropShadow: {
+        alpha: 0.8,
+        blur: 2,
+        color: 0x000000,
+        distance: 1,
+      },
       align: 'center',
     }),
   });
@@ -1038,16 +1044,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
             const nameplate = createBotNameplate(safeName.slice(0, 12));
             nameplate.x = CELL / 2;
-            nameplate.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 6;
+            nameplate.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 8;
             c.addChild(nameplate);
 
             const levelStyle = new TextStyle({
-              fontSize: 8,
-              fill: 0xfbbf24,
+              fontSize: 11,
+              fill: 0xfcd34d,
               fontWeight: 'bold',
               fontFamily: '"Press Start 2P", monospace',
+              stroke: { color: 0x000000, width: 3 },
               dropShadow: {
-                alpha: 0.5,
+                alpha: 0.8,
                 blur: 2,
                 color: 0x000000,
                 distance: 1,
@@ -1056,7 +1063,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const levelLabel = new Text({ text: `Lv${bot.level ?? 1}`, style: levelStyle });
             levelLabel.anchor.set(0.5, 1);
             levelLabel.x = CELL / 2;
-            levelLabel.y = -18;
+            levelLabel.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 22;
             c.addChild(levelLabel);
 
             const trail = new Graphics();
