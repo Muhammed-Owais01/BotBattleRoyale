@@ -95,7 +95,8 @@ interface Props {
 /* ───────── constants ───────── */
 const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
-const BOT_SPRITE_SIZE = CELL * 10; // 120px, exactly 2x pickup size
+const BOT_SPRITE_SIZE = CELL * 2.5; // 120px — bots are ~2.5x a single cell, much larger than obstacles/items
+const BOT_NATIVE_PX = 32; // native pixel size of bot sprite PNGs
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -1018,16 +1019,16 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const c = new Container();
 
             const shadow = new Graphics();
-            shadow.ellipse(CELL / 2, CELL - 1, CELL / 3, 3);
+            shadow.ellipse(BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE - 2, BOT_SPRITE_SIZE / 3, 5);
             shadow.fill({ color: 0x000000, alpha: 0.3 });
             c.addChild(shadow);
 
             const safeName = bot.id ?? 'unknown';
-            const sprite = createBotSprite(safeName, CELL / 2, CELL / 2);
+            const sprite = createBotSprite(safeName, BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2);
             c.addChild(sprite);
 
             const hpBg = new Graphics();
-            hpBg.roundRect(0, -6, CELL, 3, 1);
+            hpBg.roundRect(0, -8, BOT_SPRITE_SIZE, 5, 2);
             hpBg.fill({ color: 0x000000, alpha: 0.6 });
             c.addChild(hpBg);
 
@@ -1035,12 +1036,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             c.addChild(hpBar);
 
             const nameplate = createBotNameplate(safeName.slice(0, 12));
-            nameplate.x = CELL / 2;
-            nameplate.y = -(BOT_SPRITE_SIZE / 2) - 6;
+            nameplate.x = BOT_SPRITE_SIZE / 2;
+            nameplate.y = -(BOT_SPRITE_SIZE / 2) - 10;
             c.addChild(nameplate);
 
             const levelStyle = new TextStyle({
-              fontSize: 8,
+              fontSize: 10,
               fill: 0xfbbf24,
               fontWeight: 'bold',
               fontFamily: '"Press Start 2P", monospace',
@@ -1053,8 +1054,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             });
             const levelLabel = new Text({ text: `Lv${bot.level ?? 1}`, style: levelStyle });
             levelLabel.anchor.set(0.5, 1);
-            levelLabel.x = CELL / 2;
-            levelLabel.y = -18;
+            levelLabel.x = BOT_SPRITE_SIZE / 2;
+            levelLabel.y = -24;
             c.addChild(levelLabel);
 
             const trail = new Graphics();
@@ -1070,13 +1071,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const botEntry = entry!; // We just ensured it's not undefined
 
           // Compute interpolated target position (linear — no easing for position)
-          let targetX = bot.x * CELL;
-          let targetY = bot.y * CELL;
+          // Center bot container on the cell — offset by half the extra size
+          const botOffset = (BOT_SPRITE_SIZE - CELL) / 2;
+          let targetX = bot.x * CELL - botOffset;
+          let targetY = bot.y * CELL - botOffset;
           if (prevFrame) {
             const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
             if (prev) {
-              targetX = lerp(prev.x * CELL, bot.x * CELL, t);
-              targetY = lerp(prev.y * CELL, bot.y * CELL, t);
+              targetX = lerp(prev.x * CELL - botOffset, bot.x * CELL - botOffset, t);
+              targetY = lerp(prev.y * CELL - botOffset, bot.y * CELL - botOffset, t);
             }
           }
 
@@ -1106,7 +1109,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               const prevPy = prev.y * CELL + CELL / 2;
               botEntry.trail.clear();
               botEntry.trail.moveTo(prevPx, prevPy);
-              botEntry.trail.lineTo(bx + CELL / 2, by + CELL / 2);
+              botEntry.trail.lineTo(bx + BOT_SPRITE_SIZE / 2, by + BOT_SPRITE_SIZE / 2);
               botEntry.trail.stroke({
                 color: rgb(bot.color),
                 width: CELL / 2,
@@ -1121,11 +1124,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           // Idle bobbing — gentle sine animation unique per bot
           const botHash = bot.id.charCodeAt(0) + (bot.id.charCodeAt(1) || 0) * 7;
-          const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.2;
+          const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.5;
           const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
-          botEntry.sprite.x = CELL / 2;
-          botEntry.sprite.y = CELL / 2 + bobY;
-          botEntry.sprite.scale.set(bobScale);
+          // Compute correct scale: base = BOT_SPRITE_SIZE / native_texture_px, then multiply bobScale
+          const baseScale = BOT_SPRITE_SIZE / BOT_NATIVE_PX;
+          botEntry.sprite.x = BOT_SPRITE_SIZE / 2;
+          botEntry.sprite.y = BOT_SPRITE_SIZE / 2 + bobY;
+          botEntry.sprite.scale.set(baseScale * bobScale);
 
           botEntry.container.x = bx + state.shakeX;
           botEntry.container.y = by + state.shakeY;
@@ -1152,13 +1157,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const hpRatio = Math.max(0, Math.min(1, totalHp / 100));
           const hpColor = hpRatio > 0.6 ? 0x10b981 : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
           botEntry.hpBar.clear();
-          botEntry.hpBar.roundRect(0, -6, CELL * hpRatio, 3, 1);
+          botEntry.hpBar.roundRect(0, -8, BOT_SPRITE_SIZE * hpRatio, 5, 2);
           botEntry.hpBar.fill(hpColor);
 
           // Shield indicator on HP bar
           if (bot.shieldHp && bot.shieldHp > 0) {
             const shieldRatio = Math.min(1, bot.shieldHp / 30);
-            botEntry.hpBar.roundRect(0, -6, CELL * shieldRatio, 3, 1);
+            botEntry.hpBar.roundRect(0, -8, BOT_SPRITE_SIZE * shieldRatio, 5, 2);
             botEntry.hpBar.fill({ color: 0x8b5cf6, alpha: 0.6 });
           }
 
@@ -1169,7 +1174,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             else if (bot.buffs.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
             else if (bot.buffs.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
             if (auraColor >= 0) {
-              botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
+              botEntry.hpBar.circle(BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2 + 4);
               botEntry.hpBar.stroke({ color: auraColor, width: 2, alpha: 0.4 });
             }
           }
@@ -1179,38 +1184,38 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const time = Date.now() / 200;
             for (let s = 0; s < 3; s++) {
               const angle = time + (s * Math.PI * 2 / 3);
-              const sx = CELL / 2 + Math.cos(angle) * 7;
-              const sy = -12 + Math.sin(angle) * 2.5;
-              botEntry.hpBar.circle(sx, sy, 1.5);
+              const sx = BOT_SPRITE_SIZE / 2 + Math.cos(angle) * 10;
+              const sy = -16 + Math.sin(angle) * 3;
+              botEntry.hpBar.circle(sx, sy, 2);
               botEntry.hpBar.fill(0xffd700);
             }
           }
 
           // ── Skill visual modifiers ──
           botEntry.sprite.alpha = 1;
-          let spriteScale = bobScale;
+          let spriteScale = baseScale * bobScale;
 
           // Phase Shift — ghostly transparent blue
           if (bot.phaseShift) {
             botEntry.sprite.alpha = 0.35;
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 5);
+            botEntry.hpBar.circle(BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2 + 6);
             botEntry.hpBar.stroke({ color: 0x60a5fa, width: 2, alpha: 0.5 });
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 8);
+            botEntry.hpBar.circle(BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2 + 10);
             botEntry.hpBar.stroke({ color: 0x93c5fd, width: 1, alpha: 0.25 });
           }
 
           // Iron Golem — enlarged + golden shield aura
           if (bot.ironGolem) {
             spriteScale *= 1.25;
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 6);
+            botEntry.hpBar.circle(BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2 + 8);
             botEntry.hpBar.stroke({ color: 0xd97706, width: 3, alpha: 0.6 });
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
+            botEntry.hpBar.circle(BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2 + 4);
             botEntry.hpBar.fill({ color: 0xfbbf24, alpha: 0.1 });
           }
 
           // Stone Skin — earthy brown ring
           if (bot.stoneSkin && !bot.ironGolem) {
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 4);
+            botEntry.hpBar.circle(BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2, BOT_SPRITE_SIZE / 2 + 5);
             botEntry.hpBar.stroke({ color: 0x92400e, width: 2, alpha: 0.5 });
           }
 
