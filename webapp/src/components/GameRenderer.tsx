@@ -95,7 +95,7 @@ interface Props {
 /* ───────── constants ───────── */
 const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
-const BOT_SPRITE_SIZE = CELL * 2.5; // 120px — bots are ~2.5x a single cell, much larger than obstacles/items
+const BOT_SPRITE_SIZE = CELL * 1.8; // 120px — bots are ~2.5x a single cell, much larger than obstacles/items
 const BOT_NATIVE_PX = 32; // native pixel size of bot sprite PNGs
 const GRID_W = 59;
 const GRID_H = 39;
