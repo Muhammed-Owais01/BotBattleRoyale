@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Trophy, Medal, Swords, Zap, Calendar, Hash } from 'lucide-react';
+import { getBotSpritePath } from '@/lib/botSprite';
 
 interface LeaderEntry {
   bot_id: string;
@@ -101,6 +102,9 @@ export default function LeaderboardPage() {
               </thead>
               <tbody>
                 {leaderboard.map((entry, i) => (
+                  (() => {
+                    const safeName = entry.bot_id ?? 'unknown';
+                    return (
                   <tr key={entry.bot_id}
                     className={`font-mono text-base text-mc-textPrimary hover:bg-mc-grass hover:bg-opacity-20 transition-colors
                       ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}
@@ -111,10 +115,32 @@ export default function LeaderboardPage() {
                     <td className="px-4 py-3">{placementIcon(i)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 flex-shrink-0"
-                          style={{ backgroundColor: `rgb(${(entry.color || [200,200,200]).join(',')})` }} />
+                        <div
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            border: '2px solid rgba(0, 229, 255, 0.6)',
+                            backgroundColor: '#0d0d2b',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <img
+                            src={getBotSpritePath(safeName)}
+                            alt={safeName}
+                            width={32}
+                            height={32}
+                            style={{ imageRendering: 'pixelated' }}
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).style.display = 'none';
+                            }}
+                          />
+                        </div>
                         <div>
-                          <div className="truncate">{entry.bot_id}</div>
+                          <div className="truncate">{safeName}</div>
                           {entry.username && <div className="text-xs text-mc-textMuted">by {entry.username}</div>}
                         </div>
                       </div>
@@ -125,6 +151,8 @@ export default function LeaderboardPage() {
                     <td className="text-right px-4 py-3 text-mc-sky font-bold text-lg">{entry.avg_placement.toFixed(1)}</td>
                     <td className="text-right px-4 py-3 text-mc-textMuted font-bold text-lg hidden md:table-cell">{entry.competitions}</td>
                   </tr>
+                    );
+                  })()
                 ))}
               </tbody>
             </table>
@@ -165,16 +193,32 @@ export default function LeaderboardPage() {
                       </thead>
                       <tbody>
                         {[...comp.results].sort((a: any, b: any) => a.placement - b.placement).map((r: any, ri: number) => (
+                          (() => {
+                            const safeName = r.id ?? 'unknown';
+                            return (
                           <tr key={r.id} className={`font-mono text-mc-textPrimary border-b border-mc-border last:border-0 ${ri % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
                             <td className="px-3 py-1.5 font-bold"
                               style={{ color: r.placement === 1 ? '#FFD700' : r.placement === 2 ? '#aaaaaa' : '#555555' }}>
                               {r.placement}
                             </td>
-                            <td className="px-3 py-1.5 text-mc-textPrimary">{r.id}</td>
+                            <td className="px-3 py-1.5 text-mc-textPrimary">
+                              <div className="flex items-center gap-2">
+                                <img
+                                  src={getBotSpritePath(safeName)}
+                                  alt={safeName}
+                                  width={24}
+                                  height={24}
+                                  style={{ imageRendering: 'pixelated' }}
+                                />
+                                {safeName}
+                              </div>
+                            </td>
                             <td className="text-right px-3 py-1.5 text-mc-redstone">{r.kills}</td>
                             <td className="text-right px-3 py-1.5 text-mc-goldDark">{r.damage_dealt}</td>
                             <td className="text-right px-3 py-1.5 text-mc-sky">{r.survived_turns}</td>
                           </tr>
+                            );
+                          })()
                         ))}
                       </tbody>
                     </table>

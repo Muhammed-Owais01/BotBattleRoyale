@@ -11,6 +11,7 @@ import {
   Lock, Unlock, ArrowRightCircle, MoveRight, GripVertical, X, Edit3, Save,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getBotSpritePath } from '@/lib/botSprite';
 
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
 
@@ -454,6 +455,11 @@ export default function TournamentPage() {
     return subId.slice(0, 8);
   };
 
+  const getParticipantBotName = (subId: string): string => {
+    const p = activeTournament?.participants.find(p => p.submission_id === subId);
+    return p?.bot_name ?? 'unknown';
+  };
+
   if (authLoading || !user?.is_admin) {
     return (
       <div className="min-h-[calc(100vh-64px)] flex items-center justify-center">
@@ -697,7 +703,13 @@ export default function TournamentPage() {
               ) : (
                 t.participants.map((p, i) => (
                   <div key={p.submission_id} className={`px-3 py-2 flex items-center gap-2 ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
-                    <span className="w-2 h-2 bg-mc-textMuted" />
+                    <img
+                      src={getBotSpritePath(p.bot_name ?? 'unknown')}
+                      alt={p.bot_name ?? 'unknown'}
+                      width={22}
+                      height={22}
+                      style={{ imageRendering: 'pixelated' }}
+                    />
                     <div className="flex-1 min-w-0">
                       <div className="text-xs font-mono text-mc-textPrimary truncate">{p.bot_name}</div>
                       <div className="text-xs text-mc-textMuted">{p.username}</div>
@@ -841,7 +853,13 @@ export default function TournamentPage() {
             <div className="max-h-[300px] overflow-y-auto">
               {t.participants.filter(p => p.bracket !== 'eliminated').map((p, i) => (
                 <div key={p.submission_id} className={`px-3 py-1.5 flex items-center gap-2 ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
-                  <span className="w-2 h-2 bg-mc-textMuted" />
+                  <img
+                    src={getBotSpritePath(p.bot_name ?? 'unknown')}
+                    alt={p.bot_name ?? 'unknown'}
+                    width={20}
+                    height={20}
+                    style={{ imageRendering: 'pixelated' }}
+                  />
                   <div className="flex-1 min-w-0">
                     <span className="text-xs font-mono text-mc-textPrimary truncate">{p.username}/{p.bot_name}</span>
                   </div>
@@ -937,6 +955,13 @@ export default function TournamentPage() {
                 <div className="flex flex-wrap gap-1.5">
                   {unassigned.map(p => (
                     <span key={p.submission_id} className="font-mono text-xs px-1.5 py-0.5 mc-block-border bg-mc-black text-mc-textMuted">
+                      <img
+                        src={getBotSpritePath(p.bot_name ?? 'unknown')}
+                        alt={p.bot_name ?? 'unknown'}
+                        width={16}
+                        height={16}
+                        style={{ imageRendering: 'pixelated', display: 'inline-block', verticalAlign: 'middle', marginRight: 4 }}
+                      />
                       {p.username}/{p.bot_name}
                     </span>
                   ))}
@@ -974,6 +999,7 @@ export default function TournamentPage() {
                   onRemoveFromMatch={(subId) => removeFromMatchAction(currentRound, match.match_id, subId)}
                   onToggleAddToMatch={() => setAddingToMatch(addingToMatch === match.match_id ? null : match.match_id)}
                   onAddToMatch={(subId) => addToMatchAction(currentRound, match.match_id, subId)}
+                  getParticipantBotName={getParticipantBotName}
                 />
               ))}
             </div>
@@ -1080,6 +1106,13 @@ export default function TournamentPage() {
             <div className="max-h-[300px] overflow-y-auto">
               {t.participants.map((p, i) => (
                 <div key={p.submission_id} className={`px-3 py-1.5 flex items-center gap-2 ${i % 2 === 0 ? 'bg-mc-cobble' : 'bg-mc-stone'}`}>
+                  <img
+                    src={getBotSpritePath(p.bot_name ?? 'unknown')}
+                    alt={p.bot_name ?? 'unknown'}
+                    width={20}
+                    height={20}
+                    style={{ imageRendering: 'pixelated' }}
+                  />
                   <span className={`w-2 h-2 ${p.bracket === 'winners' ? 'bg-mc-gold' :
                     p.bracket === 'losers' ? 'bg-mc-dirt' :
                       p.bracket === 'eliminated' ? 'bg-mc-redstone' :
@@ -1142,6 +1175,7 @@ export default function TournamentPage() {
               round={round}
               tournamentId={t.id}
               getParticipantName={getParticipantName}
+              getParticipantBotName={getParticipantBotName}
               runningMatch={runningMatch}
               loadingReplay={loadingReplay}
               onRunMatch={runMatch}
@@ -1217,6 +1251,7 @@ function CompMatchCard({
   onRemoveFromMatch,
   onToggleAddToMatch,
   onAddToMatch,
+  getParticipantBotName,
 }: {
   match: TournamentMatch;
   matchIndex: number;
@@ -1239,6 +1274,7 @@ function CompMatchCard({
   onRemoveFromMatch: (subId: string) => void;
   onToggleAddToMatch: () => void;
   onAddToMatch: (subId: string) => void;
+  getParticipantBotName: (id: string) => string;
 }) {
   const [showDetails, setShowDetails] = useState(false);
   const isRunning = runningMatch === match.match_id;
@@ -1336,7 +1372,13 @@ function CompMatchCard({
               availableToAdd.map(p => (
                 <button key={p.submission_id} onClick={() => onAddToMatch(p.submission_id)}
                   className="font-mono text-xs px-2 py-1 mc-block-border bg-mc-black text-mc-textPrimary hover:text-mc-gold hover:shadow-mc-glow transition-all flex items-center gap-1">
-                  <Plus className="w-2.5 h-2.5 text-mc-grass" />
+                  <img
+                    src={getBotSpritePath(p.bot_name ?? 'unknown')}
+                    alt={p.bot_name ?? 'unknown'}
+                    width={16}
+                    height={16}
+                    style={{ imageRendering: 'pixelated' }}
+                  />
                   {p.username}/{p.bot_name}
                   <span className={`font-pixel text-xs ml-1 ${p.bracket === 'winners' ? 'text-mc-gold' :
                     p.bracket === 'losers' ? 'text-mc-dirt' : 'text-mc-textMuted'
@@ -1352,6 +1394,7 @@ function CompMatchCard({
       <div className="px-4 pb-3 flex flex-wrap gap-1.5">
         {match.participants.map(subId => {
           const name = getParticipantName(subId);
+          const safeBotName = getParticipantBotName(subId) ?? 'unknown';
           const isWinner = match.advanced_winners?.includes(subId);
           const isLoser = match.advanced_losers?.includes(subId);
           const isElim = match.eliminated?.includes(subId);
@@ -1369,6 +1412,13 @@ function CompMatchCard({
                   <GripVertical className="w-3 h-3" />
                 </button>
               )}
+              <img
+                src={getBotSpritePath(safeBotName)}
+                alt={safeBotName}
+                width={16}
+                height={16}
+                style={{ imageRendering: 'pixelated' }}
+              />
               {name}
               {match.status === 'pending' && !movingParticipant && (
                 <button onClick={() => onRemoveFromMatch(subId)}
@@ -1411,8 +1461,13 @@ function CompMatchCard({
                           }`}>{r.placement}</span>
                       </td>
                       <td className="px-2 py-1 font-mono text-mc-textPrimary">
-                        <span className="inline-block w-2 h-2 mr-1"
-                          style={{ backgroundColor: `rgb(${r.color?.join(',') || '200,200,200'})` }} />
+                        <img
+                          src={getBotSpritePath(r.bot_name ?? 'unknown')}
+                          alt={r.bot_name ?? 'unknown'}
+                          width={18}
+                          height={18}
+                          style={{ imageRendering: 'pixelated', display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }}
+                        />
                         {r.username}/{r.bot_name}
                       </td>
                       <td className="text-right px-2 py-1 text-mc-redstone">{r.kills}</td>
@@ -1444,6 +1499,7 @@ function RoundCard({
   round,
   tournamentId,
   getParticipantName,
+  getParticipantBotName,
   runningMatch,
   loadingReplay,
   onRunMatch,
@@ -1452,6 +1508,7 @@ function RoundCard({
   round: TournamentRound;
   tournamentId: string;
   getParticipantName: (id: string) => string;
+  getParticipantBotName: (id: string) => string;
   runningMatch: string | null;
   loadingReplay: string | null;
   onRunMatch: (roundNumber: number, matchId: string) => void;
@@ -1507,11 +1564,21 @@ function RoundCard({
                 {match.participants.map(subId => {
                   const isW = match.advanced_winners?.includes(subId);
                   const isL = match.advanced_losers?.includes(subId);
+                  const safeBotName = getParticipantBotName(subId) ?? 'unknown';
                   return (
                     <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border ${isW ? 'bg-mc-black text-mc-gold' :
                       isL ? 'bg-mc-black text-mc-dirt' :
                         'bg-mc-black text-mc-redstone line-through'
-                      }`}>{getParticipantName(subId)}</span>
+                      }`}>
+                      <img
+                        src={getBotSpritePath(safeBotName)}
+                        alt={safeBotName}
+                        width={14}
+                        height={14}
+                        style={{ imageRendering: 'pixelated', display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }}
+                      />
+                      {getParticipantName(subId)}
+                    </span>
                   );
                 })}
               </div>

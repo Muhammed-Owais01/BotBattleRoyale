@@ -8,6 +8,7 @@ import {
   Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette, Lock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getBotSpritePath } from '@/lib/botSprite';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
@@ -252,7 +253,13 @@ export default function PlaygroundPage() {
             ) : bots.map(bot => (
               <div key={bot.id} className="flex items-center justify-between py-3 px-4 bg-mc-stone mc-block-border hover:shadow-mc-glow transition-all">
                 <div className="flex items-center gap-4">
-                  <div className="w-2 h-2 bg-mc-grass" />
+                  <img
+                    src={getBotSpritePath(bot.bot_name ?? 'unknown')}
+                    alt={bot.bot_name ?? 'unknown'}
+                    width={28}
+                    height={28}
+                    style={{ imageRendering: 'pixelated' }}
+                  />
                   <span className="font-mono text-sm text-mc-textPrimary">{bot.bot_name}</span>
                   {bot.is_active && (
                     <span className="font-pixel text-xs px-2 py-0.5 bg-mc-black mc-block-border text-mc-grass">LIVE</span>
@@ -452,9 +459,14 @@ export default function PlaygroundPage() {
                           </td>
                           <td className="px-6 py-4 font-mono text-sm text-mc-textPrimary">
                             <div className="flex items-center gap-3">
-                              <span className="w-3 h-3"
-                                style={{ backgroundColor: `rgb(${r.color?.join(',') || '200,200,200'})` }} />
-                              {r.id}
+                              <img
+                                src={getBotSpritePath(r.id ?? 'unknown')}
+                                alt={r.id ?? 'unknown'}
+                                width={24}
+                                height={24}
+                                style={{ imageRendering: 'pixelated' }}
+                              />
+                              {r.id ?? 'unknown'}
                             </div>
                           </td>
                           <td className="text-right px-6 py-4 text-mc-redstone font-bold">{r.kills}</td>

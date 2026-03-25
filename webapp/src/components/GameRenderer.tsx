@@ -5,6 +5,8 @@ import {
   Application, Container, Graphics, Sprite, Text, TextStyle,
 } from 'pixi.js';
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
+import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
+import { getBotSpritePath } from '@/lib/botSprite';
 import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X } from 'lucide-react';
 
 /* ───────── types ───────── */
@@ -92,6 +94,8 @@ interface Props {
 
 /* ───────── constants ───────── */
 const CELL = 48;
+const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
+const BOT_SPRITE_SIZE = CELL * 10; // 120px, exactly 2x pickup size
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -199,6 +203,46 @@ function drawPixelBot(g: Graphics, name: string, color: [number, number, number]
       g.fill(rgb(col));
     }
   }
+}
+
+// Creates the bot sprite — call this when a bot enters the arena
+function createBotSprite(
+  botName: string,
+  x: number,
+  y: number,
+  size: number = BOT_SPRITE_SIZE
+): Sprite {
+  const safeName = botName || 'unknown';
+  const sprite = new Sprite(getBotTexture(safeName));
+  sprite.width = size;
+  sprite.height = size;
+  sprite.anchor.set(0.5);
+  sprite.x = x;
+  sprite.y = y;
+  sprite.texture.source.scaleMode = 'nearest';
+  return sprite;
+}
+
+// Creates the cyan nameplate shown above the bot
+function createBotNameplate(botName: string): Text {
+  const safeName = botName || 'unknown';
+  const plate = new Text({
+    text: safeName,
+    style: new TextStyle({
+      fontFamily: '"Press Start 2P", monospace',
+      fontSize: 6,
+      fill: 0x00e5ff,
+      stroke: { color: 0x000000, width: 2 },
+      align: 'center',
+    }),
+  });
+  plate.anchor.set(0.5, 1);
+  return plate;
+}
+
+// Cleans up a bot's sprite when eliminated — NEVER pass texture: true
+function destroyBotSprite(sprite: Sprite): void {
+  (sprite as any).destroy({ texture: false, baseTexture: false });
 }
 
 /* ───────── particle system ───────── */
@@ -315,6 +359,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
+  const botTexturesReadyRef = useRef(false);
   const stateRef = useRef({
     frameIndex: 0,
     playing: true,
@@ -323,11 +368,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     particles: [] as Particle[],
     blastMarks: [] as { x: number; y: number; gfx: Graphics; life: number; maxLife: number }[],
     botGfx: new Map<string, {
-      container: Container; sprite: Graphics; hpBar: Graphics;
-      hpBg: Graphics; label: Text; levelLabel: Text; shadow: Graphics;
+      container: Container; sprite: Sprite; hpBar: Graphics;
+      hpBg: Graphics; nameplate: Text; levelLabel: Text; shadow: Graphics;
       trail: Graphics;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
+    deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
+    hitFlashTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     shakeX: 0,
     shakeY: 0,
     lastStaticFrame: -1,
@@ -351,6 +398,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const app = new Application();
       const canvasW = GRID_W * CELL;
       const canvasH = GRID_H * CELL;
+
+      if (!botTexturesReadyRef.current) {
+        await preloadBotTextures();
+        botTexturesReadyRef.current = true;
+        console.log('[Arena] Bot textures ready');
+      }
 
       await app.init({
         width: canvasW,
@@ -969,8 +1022,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             shadow.fill({ color: 0x000000, alpha: 0.3 });
             c.addChild(shadow);
 
-            const sprite = new Graphics();
-            drawPixelBot(sprite, bot.id, bot.color, CELL);
+            const safeName = bot.id ?? 'unknown';
+            const sprite = createBotSprite(safeName, CELL / 2, CELL / 2);
             c.addChild(sprite);
 
             const hpBg = new Graphics();
@@ -981,23 +1034,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const hpBar = new Graphics();
             c.addChild(hpBar);
 
-            const style = new TextStyle({
-              fontSize: 10,
-              fill: 0xffffff,
-              fontWeight: 'bold',
-              fontFamily: '"Press Start 2P", monospace',
-              dropShadow: {
-                alpha: 0.5,
-                blur: 2,
-                color: 0x000000,
-                distance: 1,
-              }
-            });
-            const label = new Text({ text: bot.id.slice(0, 8), style });
-            label.anchor.set(0.5, 1);
-            label.x = CELL / 2;
-            label.y = -8;
-            c.addChild(label);
+            const nameplate = createBotNameplate(safeName.slice(0, 12));
+            nameplate.x = CELL / 2;
+            nameplate.y = -(BOT_SPRITE_SIZE / 2) - 6;
+            c.addChild(nameplate);
 
             const levelStyle = new TextStyle({
               fontSize: 8,
@@ -1014,7 +1054,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const levelLabel = new Text({ text: `Lv${bot.level ?? 1}`, style: levelStyle });
             levelLabel.anchor.set(0.5, 1);
             levelLabel.x = CELL / 2;
-            levelLabel.y = -16;
+            levelLabel.y = -18;
             c.addChild(levelLabel);
 
             const trail = new Graphics();
@@ -1023,7 +1063,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             worldContainer.addChildAt(trail, worldContainer.getChildIndex(botLayer));
 
             botLayer.addChild(c);
-            entry = { container: c, sprite, hpBar, hpBg, label, levelLabel, shadow, trail };
+            entry = { container: c, sprite, hpBar, hpBg, nameplate, levelLabel, shadow, trail };
             state.botGfx.set(bot.id, entry);
           }
 
@@ -1083,7 +1123,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const botHash = bot.id.charCodeAt(0) + (bot.id.charCodeAt(1) || 0) * 7;
           const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.2;
           const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
-          botEntry.sprite.y = bobY;
+          botEntry.sprite.x = CELL / 2;
+          botEntry.sprite.y = CELL / 2 + bobY;
           botEntry.sprite.scale.set(bobScale);
 
           botEntry.container.x = bx + state.shakeX;
@@ -1091,8 +1132,20 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           botEntry.container.visible = true;
 
           // Update label dynamically with current level
-          botEntry.label.text = `${bot.id.slice(0, 8)}`;
+          botEntry.nameplate.text = `${bot.id.slice(0, 12)}`;
           botEntry.levelLabel.text = `Lv${bot.level ?? 1}`;
+
+          if (prevFrame) {
+            const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
+            const moving = !!prev && (prev.x !== bot.x || prev.y !== bot.y);
+            if (moving) {
+              botEntry.sprite.rotation = Math.sin(Date.now() * 0.008 + botHash) * 0.06;
+            } else {
+              botEntry.sprite.rotation *= 0.85;
+            }
+          } else {
+            botEntry.sprite.rotation *= 0.85;
+          }
 
           // HP bar
           const totalHp = bot.health + (bot.shieldHp || 0);
@@ -1135,7 +1188,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           // ── Skill visual modifiers ──
           botEntry.sprite.alpha = 1;
-          botEntry.sprite.scale.set(1);
+          let spriteScale = bobScale;
 
           // Phase Shift — ghostly transparent blue
           if (bot.phaseShift) {
@@ -1148,7 +1201,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           // Iron Golem — enlarged + golden shield aura
           if (bot.ironGolem) {
-            botEntry.sprite.scale.set(1.25);
+            spriteScale *= 1.25;
             botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 6);
             botEntry.hpBar.stroke({ color: 0xd97706, width: 3, alpha: 0.6 });
             botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
@@ -1160,21 +1213,55 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 4);
             botEntry.hpBar.stroke({ color: 0x92400e, width: 2, alpha: 0.5 });
           }
+
+          botEntry.sprite.scale.set(spriteScale);
         }
 
-        // Hide dead bots
+        // Remove dead bots with brief white flash before cleanup.
         for (const [id, ent] of state.botGfx) {
           if (!activeBots.has(id)) {
-            ent.container.visible = false;
-            ent.trail.clear();
+            if (state.deathCleanupTimers.has(id)) continue;
+            ent.sprite.tint = 0xffffff;
+            const deathTimer = setTimeout(() => {
+              const latest = state.botGfx.get(id);
+              if (!latest) return;
+              latest.trail.clear();
+              latest.trail.destroy();
+              destroyBotSprite(latest.sprite);
+              latest.nameplate.destroy();
+              latest.levelLabel.destroy();
+              latest.hpBar.destroy();
+              latest.hpBg.destroy();
+              latest.shadow.destroy();
+              latest.container.destroy({ children: false });
+              state.botGfx.delete(id);
+              state.botDisplayPos.delete(id);
+              state.deathCleanupTimers.delete(id);
+            }, 150);
+            state.deathCleanupTimers.set(id, deathTimer);
           }
         }
+
+        const flashBotHit = (botId: string) => {
+          const hitEntry = state.botGfx.get(botId);
+          if (!hitEntry) return;
+          hitEntry.sprite.tint = 0xff4444;
+          const existing = state.hitFlashTimers.get(botId);
+          if (existing) clearTimeout(existing);
+          const timer = setTimeout(() => {
+            const latest = state.botGfx.get(botId);
+            if (latest) latest.sprite.tint = 0xffffff;
+            state.hitFlashTimers.delete(botId);
+          }, 100);
+          state.hitFlashTimers.set(botId, timer);
+        };
 
         /* ── events → particles (capped to prevent unbounded growth) ── */
         if (t > 0.5 && prevFrame && frame.events && state.particles.length < MAX_PARTICLES) {
           for (const evt of frame.events) {
             if (state.particles.length >= MAX_PARTICLES) break;
             if (evt.type === 'damage' && evt.pos) {
+              if (typeof evt.target === 'string') flashBotHit(evt.target);
               state.particles.push(
                 ...createParticles(particleLayer,
                   evt.pos[0] * CELL + CELL / 2,
@@ -1509,6 +1596,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
             // Skill damage hits
             if (evt.type === 'skill_damage' && evt.pos) {
+              if (typeof evt.target === 'string') flashBotHit(evt.target);
               const dx = evt.pos[0] * CELL + CELL / 2;
               const dy = evt.pos[1] * CELL + CELL / 2;
               state.particles.push(
@@ -1618,6 +1706,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         appRef.current.destroy(true);
         appRef.current = null;
       }
+      for (const timer of stateRef.current.deathCleanupTimers.values()) clearTimeout(timer);
+      for (const timer of stateRef.current.hitFlashTimers.values()) clearTimeout(timer);
+      stateRef.current.deathCleanupTimers.clear();
+      stateRef.current.hitFlashTimers.clear();
       stateRef.current.botGfx.clear();
       stateRef.current.botDisplayPos.clear();
       stateRef.current.particles = [];
@@ -1816,9 +1908,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                           i === 2 ? 'text-mc-dirt' :
                             'text-mc-cobbleLight'
                         }`}>{i + 1}</span>
-                      <span
-                        className={`rounded-sm flex-shrink-0 ${isFullscreen ? 'w-3 h-3' : 'w-2 h-2'}`}
-                        style={{ backgroundColor: rgbStr(bot.color) }}
+                      <img
+                        src={getBotSpritePath(bot.id ?? 'unknown')}
+                        alt={bot.id ?? 'unknown'}
+                        className={`rounded-sm flex-shrink-0 border border-cyan-400/60 ${isFullscreen ? 'w-4 h-4' : 'w-3 h-3'}`}
+                        style={{ imageRendering: 'pixelated', backgroundColor: '#0d0d2b' }}
                       />
                       <span className={`font-mono text-mc-textPrimary truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
                         {bot.id.length > 12 ? bot.id.slice(0, 11) + '\u2026' : bot.id}

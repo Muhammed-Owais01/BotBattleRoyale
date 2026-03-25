@@ -9,6 +9,7 @@ import {
   Calendar, Hash, ChevronDown, ChevronUp, Swords, RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getBotSpritePath } from '@/lib/botSprite';
 
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
 
@@ -152,7 +153,18 @@ export default function AdminPage() {
                       <td className={`px-3 py-2 font-pixel ${
                         i === 0 ? 'text-mc-gold' : i === 1 ? 'text-mc-textMuted' : i === 2 ? 'text-mc-dirt' : 'text-mc-cobbleLight'
                       }`}>{r.placement}</td>
-                      <td className="px-3 py-2 font-mono text-mc-textPrimary">{r.id}</td>
+                      <td className="px-3 py-2 font-mono text-mc-textPrimary">
+                        <div className="flex items-center gap-2">
+                          <img
+                            src={getBotSpritePath(r.id ?? 'unknown')}
+                            alt={r.id ?? 'unknown'}
+                            width={24}
+                            height={24}
+                            style={{ imageRendering: 'pixelated' }}
+                          />
+                          {r.id}
+                        </div>
+                      </td>
                       <td className="text-right px-3 py-2 text-mc-redstone">{r.kills}</td>
                       <td className="text-right px-3 py-2 text-mc-goldDark">{r.damage_dealt}</td>
                       <td className="text-right px-3 py-2 text-mc-sky">{r.survived_turns}</td>
@@ -194,7 +206,13 @@ export default function AdminPage() {
                 <p className="text-mc-textMuted text-center py-8 font-mono">No active submissions</p>
               ) : submissions.map((s: any) => (
                 <div key={s.id} className="bg-mc-stone mc-block-border p-4 flex items-center gap-4 hover:shadow-mc-glow transition-all">
-                  <div className="w-3 h-3" style={{ backgroundColor: `rgb(${(s.color || [200,200,200]).join(',')})` }} />
+                  <img
+                    src={getBotSpritePath(s.bot_name ?? 'unknown')}
+                    alt={s.bot_name ?? 'unknown'}
+                    width={28}
+                    height={28}
+                    style={{ imageRendering: 'pixelated' }}
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="font-mono text-sm text-mc-textPrimary">{s.bot_name}</div>
                     <div className="text-xs text-mc-textMuted">by {s.username} • {new Date(s.submitted_at).toLocaleDateString()}</div>
@@ -249,7 +267,17 @@ export default function AdminPage() {
                     <span className="flex items-center gap-1"><Hash className="w-3 h-3" /> {c.total_turns} turns</span>
                     <span>{(c.results || []).length} bots</span>
                     {c.results?.[0] && (
-                      <span className="text-mc-gold">Winner: {c.results.find((r: any) => r.placement === 1)?.id || 'N/A'}</span>
+                      <span className="text-mc-gold flex items-center gap-1">
+                        Winner:
+                        <img
+                          src={getBotSpritePath(c.results.find((r: any) => r.placement === 1)?.id ?? 'unknown')}
+                          alt={c.results.find((r: any) => r.placement === 1)?.id ?? 'unknown'}
+                          width={20}
+                          height={20}
+                          style={{ imageRendering: 'pixelated' }}
+                        />
+                        {c.results.find((r: any) => r.placement === 1)?.id || 'N/A'}
+                      </span>
                     )}
                   </div>
                 </div>
