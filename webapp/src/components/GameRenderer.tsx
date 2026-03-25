@@ -374,6 +374,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       trail: Graphics; baseScaleX: number; baseScaleY: number;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
+    lastBotLevel: new Map<string, number>(),
     deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     hitFlashTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     shakeX: 0,
@@ -1241,6 +1242,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               latest.container.destroy({ children: false });
               state.botGfx.delete(id);
               state.botDisplayPos.delete(id);
+              state.lastBotLevel.delete(id);
               state.deathCleanupTimers.delete(id);
             }, 150);
             state.deathCleanupTimers.set(id, deathTimer);
@@ -1260,6 +1262,75 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           }, 100);
           state.hitFlashTimers.set(botId, timer);
         };
+
+        const spawnLevelUpShine = (gx: number, gy: number) => {
+          const cx = gx * CELL + CELL / 2;
+          const cy = gy * CELL + CELL / 2;
+          const bodyTopY = cy - BOT_SPRITE_SIZE * 0.78;
+          const bodyMidY = cy - BOT_SPRITE_SIZE * 0.28;
+          const bodyBottomY = cy + (BOT_FOOT_Y - CELL / 2);
+
+          state.particles.push(
+            ...createParticles(particleLayer, cx, bodyMidY, 0xffffff, 14, 2.6, 26)
+          );
+          state.particles.push(
+            ...createParticles(particleLayer, cx, cy, 0xfde68a, 14, 2.4, 24)
+          );
+          state.particles.push(
+            ...createParticles(particleLayer, cx, bodyBottomY - CELL * 0.2, 0xfff7cc, 10, 1.9, 20)
+          );
+
+          const shineGfx = new Graphics();
+          // Beam starts at mid-body and lights the full body height.
+          const beamTop = bodyMidY - CELL * 0.2;
+          const beamHeight = (bodyBottomY + CELL * 0.08) - beamTop;
+          shineGfx.rect(cx - 3, beamTop, 6, beamHeight);
+          shineGfx.fill({ color: 0xffffff, alpha: 0.88 });
+          shineGfx.rect(cx - 10, beamTop + CELL * 0.08, 20, beamHeight - CELL * 0.16);
+          shineGfx.fill({ color: 0xfde68a, alpha: 0.33 });
+
+          // Lightning streaks from body-mid to random points over whole body area.
+          for (let i = 0; i < 6; i++) {
+            const sx = cx + (Math.random() - 0.5) * CELL * 0.22;
+            const sy = bodyMidY + (Math.random() - 0.5) * CELL * 0.25;
+            const ex = cx + (Math.random() - 0.5) * CELL * 0.55;
+            const ey = bodyTopY + Math.random() * (bodyBottomY - bodyTopY);
+            const mx = cx + (Math.random() - 0.5) * CELL * 0.4;
+            const my = (sy + ey) * 0.5 + (Math.random() - 0.5) * CELL * 0.22;
+            shineGfx.moveTo(sx, sy);
+            shineGfx.lineTo(mx, my);
+            shineGfx.lineTo(ex, ey);
+            shineGfx.stroke({ color: 0xffffff, width: 1.5, alpha: 0.9 });
+            shineGfx.stroke({ color: 0xfff7cc, width: 2.6, alpha: 0.25 });
+          }
+
+          // Star-type twinkles over a wider area.
+          for (let i = 0; i < 11; i++) {
+            const sx = cx + (Math.random() - 0.5) * CELL * 1.9;
+            const sy = bodyTopY - CELL * 0.2 + Math.random() * (bodyBottomY - bodyTopY + CELL * 0.6);
+            const arm = CELL * (0.12 + Math.random() * 0.12);
+            shineGfx.moveTo(sx - arm, sy);
+            shineGfx.lineTo(sx + arm, sy);
+            shineGfx.stroke({ color: 0xffffff, width: 1.6, alpha: 0.9 });
+            shineGfx.moveTo(sx, sy - arm);
+            shineGfx.lineTo(sx, sy + arm);
+            shineGfx.stroke({ color: 0xfff7cc, width: 1.6, alpha: 0.85 });
+            shineGfx.moveTo(sx - arm * 0.7, sy - arm * 0.7);
+            shineGfx.lineTo(sx + arm * 0.7, sy + arm * 0.7);
+            shineGfx.stroke({ color: 0xfff7cc, width: 1.1, alpha: 0.7 });
+            shineGfx.moveTo(sx + arm * 0.7, sy - arm * 0.7);
+            shineGfx.lineTo(sx - arm * 0.7, sy + arm * 0.7);
+            shineGfx.stroke({ color: 0xfff7cc, width: 1.1, alpha: 0.7 });
+          }
+
+          particleLayer.addChild(shineGfx);
+          state.blastMarks.push({ x: cx, y: bodyMidY, gfx: shineGfx, life: 24, maxLife: 24 });
+
+          state.shakeX = (Math.random() - 0.5) * 2;
+          state.shakeY = (Math.random() - 0.5) * 2;
+        };
+
+        const levelUpShineTriggered = new Set<string>();
 
         /* ── events → particles (capped to prevent unbounded growth) ── */
         if (t > 0.5 && prevFrame && frame.events && state.particles.length < MAX_PARTICLES) {
@@ -1304,12 +1375,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               );
             }
             if (evt.type === 'level_up' && evt.pos) {
-              state.particles.push(
-                ...createParticles(particleLayer,
-                  evt.pos[0] * CELL + CELL / 2,
-                  evt.pos[1] * CELL + CELL / 2,
-                  0xfde68a, 12, 3.5, 40)
-              );
+              spawnLevelUpShine(evt.pos[0], evt.pos[1]);
+              if (typeof evt.bot === 'string') levelUpShineTriggered.add(evt.bot);
             }
             if (evt.type === 'creeper_explode' && evt.pos) {
               const bx = evt.pos[0] * CELL + CELL / 2;
@@ -1612,6 +1679,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             }
           }
         }
+
+        // Safety trigger: still play shine if a frame contains a level jump but no level_up event.
+        for (const bot of frame.bots) {
+          if (!bot.alive) continue;
+          const currentLevel = bot.level ?? 1;
+          const prevLevel = state.lastBotLevel.get(bot.id) ?? currentLevel;
+          if (currentLevel > prevLevel && !levelUpShineTriggered.has(bot.id)) {
+            spawnLevelUpShine(bot.x, bot.y);
+          }
+          state.lastBotLevel.set(bot.id, currentLevel);
+        }
       };
 
       /* ── ticker ── */
@@ -1717,6 +1795,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.hitFlashTimers.clear();
       stateRef.current.botGfx.clear();
       stateRef.current.botDisplayPos.clear();
+      stateRef.current.lastBotLevel.clear();
       stateRef.current.particles = [];
       stateRef.current.blastMarks = [];
       stateRef.current.lastStaticFrame = -1;
