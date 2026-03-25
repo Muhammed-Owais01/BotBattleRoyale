@@ -95,7 +95,7 @@ interface Props {
 /* ───────── constants ───────── */
 const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
-const BOT_SPRITE_SIZE = CELL * 2.1; // ~101px, clearly larger on-field bots
+const BOT_SPRITE_SIZE = CELL * 2; // ~101px, clearly larger on-field bots
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
