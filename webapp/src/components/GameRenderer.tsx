@@ -96,6 +96,7 @@ interface Props {
 const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
 const BOT_SPRITE_SIZE = CELL * 2; // ~101px, clearly larger on-field bots
+const BOT_FOOT_Y = CELL - 2; // visual foot contact point within a tile
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -216,7 +217,7 @@ function createBotSprite(
   const sprite = new Sprite(getBotTexture(safeName));
   sprite.width = size;
   sprite.height = size;
-  sprite.anchor.set(0.5);
+  sprite.anchor.set(0.5, 1); // bottom-center so feet stay on the floor tile
   sprite.x = x;
   sprite.y = y;
   sprite.texture.source.scaleMode = 'nearest';
@@ -1023,7 +1024,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             c.addChild(shadow);
 
             const safeName = bot.id ?? 'unknown';
-            const sprite = createBotSprite(safeName, CELL / 2, CELL / 2);
+            const sprite = createBotSprite(safeName, CELL / 2, BOT_FOOT_Y);
             c.addChild(sprite);
 
             const hpBg = new Graphics();
@@ -1036,7 +1037,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
             const nameplate = createBotNameplate(safeName.slice(0, 12));
             nameplate.x = CELL / 2;
-            nameplate.y = -(BOT_SPRITE_SIZE / 2) - 6;
+            nameplate.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 6;
             c.addChild(nameplate);
 
             const levelStyle = new TextStyle({
@@ -1128,7 +1129,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.2;
           const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
           botEntry.sprite.x = CELL / 2;
-          botEntry.sprite.y = CELL / 2 + bobY;
+          botEntry.sprite.y = BOT_FOOT_Y + bobY;
           botEntry.sprite.scale.set(botEntry.baseScaleX * bobScale, botEntry.baseScaleY * bobScale);
 
           botEntry.container.x = bx + state.shakeX;
