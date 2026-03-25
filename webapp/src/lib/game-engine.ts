@@ -863,7 +863,7 @@ export class HeadlessGame {
     // unlockSkill closure — captured by the bot's takeTurn call
     const self = this;
     const unlockSkill = (skillId: string): boolean => {
-      if (canUnlock(skillId, bot.unlockedSkills, bot.skillPoints)) {
+      if (canUnlock(skillId, bot.unlockedSkills, bot.skillPoints, bot.level)) {
         const skill = SKILL_MAP[skillId];
         bot.unlockedSkills.add(skillId);
         bot.skillPoints -= skill.cost;

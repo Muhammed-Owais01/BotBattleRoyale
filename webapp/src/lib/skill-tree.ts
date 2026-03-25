@@ -21,6 +21,8 @@ export interface SkillDefinition {
   vfx: { color: number; particleCount: number };
 }
 
+export type SkillPrerequisitesMap = Record<string, string[]>;
+
 // ── Branch Colors ────────────────────────────────────────────────
 
 export const BRANCH_COLORS: Record<SkillBranch, number> = {
@@ -225,6 +227,21 @@ export const SKILL_MAP: Record<string, SkillDefinition> = Object.fromEntries(
   SKILL_TREE.map((s) => [s.id, s]),
 );
 
+/**
+ * Branching prerequisites (ANY-of) used for Dragonflight-style talent choices.
+ * Tier 1 skills are roots (no prerequisites).
+ */
+export const SKILL_PREREQUISITES_ANY: SkillPrerequisitesMap = {
+  ...Object.fromEntries(
+    SKILL_TREE.map((skill) => [
+      skill.id,
+      skill.tier === 1
+        ? []
+        : SKILL_TREE.filter((s) => s.tier === (skill.tier - 1)).map((s) => s.id),
+    ]),
+  ),
+};
+
 /** Set of every valid skill-action string (e.g. "EMBER_UP", "LIGHTNING"). */
 export const ALL_SKILL_ACTIONS: Set<string> = new Set(
   SKILL_TREE.flatMap((s) => s.actions),
@@ -250,18 +267,28 @@ export function getSkillForAction(action: string): SkillDefinition | undefined {
  * Rules:
  *  1. Skill must exist.
  *  2. Skill must not already be unlocked.
- *  3. Parent skill (if any) must already be unlocked.
+ *  3. Skill must satisfy branching prerequisites (ANY-of list, if present).
+ *  4. Player level must meet the tier requirement (if provided).
  *  4. Player must have enough skill points to cover the cost.
  */
 export function canUnlock(
   skillId: string,
   unlockedSkills: Set<string>,
   skillPoints: number,
+  playerLevel?: number,
 ): boolean {
   const skill = SKILL_MAP[skillId];
   if (!skill) return false;
   if (unlockedSkills.has(skillId)) return false;
-  if (skill.parentId !== null && !unlockedSkills.has(skill.parentId)) return false;
+
+  if (typeof playerLevel === 'number' && playerLevel < skill.tier) return false;
+
+  const prerequisites = SKILL_PREREQUISITES_ANY[skillId] ?? [];
+  if (prerequisites.length > 0) {
+    const hasAnyPrerequisite = prerequisites.some((id) => unlockedSkills.has(id));
+    if (!hasAnyPrerequisite) return false;
+  }
+
   if (skillPoints < skill.cost) return false;
   return true;
 }
@@ -311,4 +338,5 @@ export const SKILL_TREE_CLIENT = SKILL_TREE.map((s) => ({
   parentId: s.parentId,
   actions: s.actions,
   description: s.description,
+  prerequisitesAny: SKILL_PREREQUISITES_ANY[s.id] ?? [],
 }));

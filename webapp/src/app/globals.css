@@ -88,6 +88,22 @@ body {
 .mc-gold-shadow  { text-shadow: 3px 3px 0 #8a6200, 6px 6px 0 #000; }
 .mc-red-shadow   { text-shadow: 3px 3px 0 #6a0000, 5px 5px 0 #000; }
 
+/* ===== Synthwave Utilities ===== */
+.sw-card {
+  border: 2px solid rgba(0, 229, 255, 0.4);
+  background: rgba(10, 10, 26, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(204, 68, 255, 0.22), 0 0 14px rgba(0, 229, 255, 0.2);
+}
+
+@keyframes swLineUnlock {
+  0% { stroke: #2a3a4a; stroke-dasharray: 4 4; }
+  100% { stroke: #00e5ffaa; stroke-dasharray: 0; }
+}
+
+.animate-sw-line-unlock {
+  animation: swLineUnlock 500ms ease-out;
+}
+
 @keyframes mcLoad {
   0%   { width: 0% }
   100% { width: 100% }
