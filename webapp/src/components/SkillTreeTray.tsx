@@ -44,18 +44,18 @@ const BRANCHES: { key: SkillBranch; label: string; icon: string }[] = [
 ];
 
 const SKILL_ICON_PATHS: Record<string, string> = {
-  ember_toss: '/skill-icons/ember_toss.svg',
-  fireball: '/skill-icons/fireball.svg',
-  inferno_wave: '/skill-icons/inferno_wave.svg',
-  shock_bolt: '/skill-icons/shock_bolt.svg',
-  lightning_strike: '/skill-icons/lightning_strike.svg',
-  tempest: '/skill-icons/tempest.svg',
-  stone_skin: '/skill-icons/stone_skin.svg',
-  barrier_wall: '/skill-icons/barrier_wall.svg',
-  iron_golem: '/skill-icons/iron_golem.svg',
-  dash: '/skill-icons/dash.svg',
-  phase_shift: '/skill-icons/phase_shift.svg',
-  shadow_strike: '/skill-icons/shadow_strike.svg',
+  ember_toss: '/skill-icons/ember_toss.webp',
+  fireball: '/skill-icons/fireball.webp',
+  inferno_wave: '/skill-icons/inferno_wave.webp',
+  shock_bolt: '/skill-icons/shock_bolt.webp',
+  lightning_strike: '/skill-icons/lightning_strike.webp',
+  tempest: '/skill-icons/tempest.webp',
+  stone_skin: '/skill-icons/stone_skin.webp',
+  barrier_wall: '/skill-icons/barrier_wall.webp',
+  iron_golem: '/skill-icons/iron_golem.webp',
+  dash: '/skill-icons/dash.webp',
+  phase_shift: '/skill-icons/phase_shift.webp',
+  shadow_strike: '/skill-icons/shadow_strike.webp',
 };
 
 function skillIconStyle(locked: boolean): CSSProperties {
@@ -235,11 +235,11 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
     }
 
     if (isOwnedState(parentState) && isOwnedState(childState)) {
-      return { stroke: '#FFD700aa', strokeWidth: 2, markerEnd: 'url(#arrowGold)', dash: undefined, animate: false };
+      return { stroke: '#FFD70066', strokeWidth: 2, markerEnd: 'url(#arrowGold)', dash: undefined, animate: false };
     }
 
     if (isOwnedState(parentState) && childState === 'unlockable') {
-      return { stroke: '#00e5ffaa', strokeWidth: 2, markerEnd: 'url(#arrowCyan)', dash: undefined, animate: childNewlyUnlocked };
+      return { stroke: '#00e5ff66', strokeWidth: 2, markerEnd: 'url(#arrowCyan)', dash: undefined, animate: childNewlyUnlocked };
     }
 
     if (isOwnedState(parentState) && childState === 'locked') {
@@ -273,7 +273,7 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
       >
         <div className="h-full w-[760px] overflow-y-auto overflow-x-hidden">
           <div className="flex items-center justify-between border-b-2 border-sw-cyan/30 bg-sw-bgDeep px-4 py-3">
-            <span className="font-pixel text-[0.7rem] text-sw-cyan drop-shadow-[0_0_8px_rgba(0,229,255,0.55)]">
+            <span className="font-pixel text-[0.7rem] text-sw-cyan drop-shadow-[0_0_4px_rgba(0,229,255,0.3)]">
               SKILL TREE
             </span>
             <span className="font-pixel text-[0.6rem] text-sw-gold">
@@ -313,16 +313,17 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
               height={gridHeight}
               viewBox={`0 0 ${gridWidth} ${gridHeight}`}
               aria-hidden="true"
+              style={{ background: 'transparent' }}
             >
               <defs>
                 <marker id="arrowCyan" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0 L0,6 L6,3 z" fill="#00e5ffaa" />
+                  <path d="M0,0 L0,6 L6,3 z" fill="#00e5ff66" />
                 </marker>
                 <marker id="arrowDim" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                   <path d="M0,0 L0,6 L6,3 z" fill="#2a3a4a" />
                 </marker>
                 <marker id="arrowGold" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0 L0,6 L6,3 z" fill="#FFD700aa" />
+                  <path d="M0,0 L0,6 L6,3 z" fill="#FFD70066" />
                 </marker>
               </defs>
 
@@ -362,7 +363,7 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                 className="absolute z-10 border-b-2 border-sw-purple/35 pb-1 text-center"
                 style={{ left: getBranchHeaderX(branch.key), top: 0, width: COL_WIDTH }}
               >
-                <div className="font-pixel text-[0.55rem] text-sw-purple drop-shadow-[0_0_8px_rgba(204,68,255,0.55)]">
+                <div className="font-pixel text-[0.55rem] text-sw-purple drop-shadow-[0_0_4px_rgba(204,68,255,0.25)]">
                   {branch.icon} {branch.label}
                 </div>
               </div>
@@ -421,7 +422,7 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                       ) : null}
                     </div>
 
-                    <div className={`mt-1 text-center font-pixel text-[0.52rem] leading-tight ${isLocked ? 'text-sw-dim' : isOwned ? 'text-sw-cyan drop-shadow-[0_0_8px_rgba(0,229,255,0.45)]' : 'text-sw-cyan'}`}>
+                    <div className={`mt-1 text-center font-pixel text-[0.52rem] leading-tight ${isLocked ? 'text-sw-dim' : isOwned ? 'text-sw-cyan drop-shadow-[0_0_3px_rgba(0,229,255,0.2)]' : 'text-sw-cyan'}`}>
                       {skill.name}
                     </div>
 
@@ -443,7 +444,7 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                   </div>
 
                   {hoveredSkill === skill.id ? (
-                    <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[999] w-[190px] -translate-x-1/2 border-2 border-sw-cyan/90 bg-[#030712f2] px-3 py-2 shadow-[0_0_12px_rgba(0,229,255,0.35)] backdrop-blur-[2px]">
+                    <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[999] w-[190px] -translate-x-1/2 border-2 border-sw-cyan/60 bg-[#030712f2] px-3 py-2 shadow-[0_0_8px_rgba(0,229,255,0.2)] backdrop-blur-[2px]">
                       <div className="mb-1 font-pixel text-[0.58rem] text-white">{skill.name}</div>
                       <div className="mb-1 font-mono text-[0.78rem] leading-snug text-white/90">{skill.description}</div>
                       <div className="font-pixel text-[0.54rem] text-sw-gold">Level: {skill.tier}</div>
