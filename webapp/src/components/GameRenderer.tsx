@@ -95,7 +95,7 @@ interface Props {
 /* ───────── constants ───────── */
 const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
-const BOT_SPRITE_SIZE = CELL * 10; // 120px, exactly 2x pickup size
+const BOT_SPRITE_SIZE = CELL * 2.1; // ~101px, clearly larger on-field bots
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -370,7 +370,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     botGfx: new Map<string, {
       container: Container; sprite: Sprite; hpBar: Graphics;
       hpBg: Graphics; nameplate: Text; levelLabel: Text; shadow: Graphics;
-      trail: Graphics;
+      trail: Graphics; baseScaleX: number; baseScaleY: number;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
     deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
@@ -1062,8 +1062,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             // For now, let's put it in the worldContainer but behind botLayer
             worldContainer.addChildAt(trail, worldContainer.getChildIndex(botLayer));
 
+            const baseScaleX = sprite.scale.x;
+            const baseScaleY = sprite.scale.y;
+
             botLayer.addChild(c);
-            entry = { container: c, sprite, hpBar, hpBg, nameplate, levelLabel, shadow, trail };
+            entry = { container: c, sprite, hpBar, hpBg, nameplate, levelLabel, shadow, trail, baseScaleX, baseScaleY };
             state.botGfx.set(bot.id, entry);
           }
 
@@ -1075,8 +1078,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           if (prevFrame) {
             const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
             if (prev) {
-              targetX = lerp(prev.x * CELL, bot.x * CELL, t);
-              targetY = lerp(prev.y * CELL, bot.y * CELL, t);
+              const moveT = easeInOutCubic(t);
+              targetX = lerp(prev.x * CELL, bot.x * CELL, moveT);
+              targetY = lerp(prev.y * CELL, bot.y * CELL, moveT);
             }
           }
 
@@ -1088,7 +1092,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           } else {
             // Frame-rate-independent smoothing: smoothness controls responsiveness
             // Higher = snappier, lower = smoother trail. 18 gives ~0.26 per frame @60fps
-            const smoothness = 18;
+            const smoothness = 12;
             const factor = 1 - Math.exp(-smoothness * deltaMS / 1000);
             dp.x += (targetX - dp.x) * factor;
             dp.y += (targetY - dp.y) * factor;
@@ -1125,7 +1129,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
           botEntry.sprite.x = CELL / 2;
           botEntry.sprite.y = CELL / 2 + bobY;
-          botEntry.sprite.scale.set(bobScale);
+          botEntry.sprite.scale.set(botEntry.baseScaleX * bobScale, botEntry.baseScaleY * bobScale);
 
           botEntry.container.x = bx + state.shakeX;
           botEntry.container.y = by + state.shakeY;
@@ -1214,7 +1218,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.hpBar.stroke({ color: 0x92400e, width: 2, alpha: 0.5 });
           }
 
-          botEntry.sprite.scale.set(spriteScale);
+          botEntry.sprite.scale.set(botEntry.baseScaleX * spriteScale, botEntry.baseScaleY * spriteScale);
         }
 
         // Remove dead bots with brief white flash before cleanup.
