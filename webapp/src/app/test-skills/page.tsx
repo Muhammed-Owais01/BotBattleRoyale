@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
-import { Play, Zap, Swords, Wand2, RefreshCw, ArrowLeft } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Play, Zap, Swords, Wand2, RefreshCw, ArrowLeft, Joystick, Cpu, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { HeadlessGame } from '@/lib/game-engine';
 import { SKILL_TREE, BRANCH_COLORS } from '@/lib/skill-tree';
 
-const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
+// Rename to avoid any potential name collision with existing exports or Next.js internals
+const DynamicArenaRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
 
 const DEFAULT_TEMPLATE = `class Bot {
   constructor(botId) {
@@ -47,34 +48,161 @@ const DEFAULT_TEMPLATE = `class Bot {
 
 export default function SkillTestPage() {
     const router = useRouter();
-    const [gameResult, setGameResult] = useState<any>(null);
+    
+    // Mode State
+    const [mode, setMode] = useState<'simulation' | 'manual'>('simulation');
+    
+    // Simulation State
+    const [simResult, setSimResult] = useState<any>(null);
     const [loading, setLoading] = useState(false);
     const [initialLevel, setInitialLevel] = useState(10);
     const [botCode, setBotCode] = useState(DEFAULT_TEMPLATE);
 
-    const runTest = () => {
+    // Manual State
+    const [manualGame, setManualGame] = useState<HeadlessGame | null>(null);
+    const [manualFrames, setManualFrames] = useState<any[]>([]);
+    const [manualTick, setManualTick] = useState(0);
+    const heldMoveRef = useRef<string | null>(null);
+    const queuedSkillRef = useRef<string | null>(null);
+    const lastDirRef = useRef<'UP' | 'DOWN' | 'LEFT' | 'RIGHT'>('RIGHT');
+    const tickIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+    // ── Simulation Logic ──
+    const runSim = () => {
         setLoading(true);
+        setSimResult(null);
         setTimeout(() => {
             try {
                 const game = new HeadlessGame();
                 game.addBotFromCode(botCode, 'tester');
                 game.addDefaultBots(4);
 
-                const tester = (game as any).bots.find((b: any) => b.id === 'tester');
+                const tester = game.getBots().find((b: any) => b.id === 'tester');
                 if (tester) {
                     for (let i = 1; i < initialLevel; i++) {
-                        tester.xp += 100;
-                        tester.checkLevelUp();
+                        tester.xp += 1100; // Guarantee level up
+                        // HeadlessGame handles level up internally in processTurn or checkLevelUp
+                        // but since we want it immediately for state capture in runFull:
+                        (tester as any).checkLevelUp();
                     }
                 }
 
-                const result = game.runFull(1); // 1 minute
-                setGameResult(result);
+                const result = game.runFull(1);
+                setSimResult(result);
             } catch (e: any) {
                 alert("Bot Error: " + (e.message || e));
             }
             setLoading(false);
         }, 100);
+    };
+
+    // ── Manual Logic ──
+    const initManualControl = useCallback(() => {
+        const game = new HeadlessGame({ maxTurns: 5000 });
+        
+        // Manual character "Brain" that reads from our Refs
+        const manualBrain = {
+            takeTurn: () => {
+                if (queuedSkillRef.current) {
+                    const action = queuedSkillRef.current;
+                    queuedSkillRef.current = null;
+                    return action;
+                }
+                return heldMoveRef.current || 'STAY';
+            }
+        };
+
+        // Add tester bot with manual brain
+        game.addBotFromCode(`class Bot { constructor(id){}; takeTurn(gs){ return "STAY"; } }`, 'PLAYER');
+        const playerBot = game.getBots().find((b: any) => b.id === 'PLAYER');
+        if (playerBot) {
+            playerBot.brain = manualBrain;
+            playerBot.level = 10;
+            playerBot.xp = 2000;
+            // Unlock ALL skills for testing
+            SKILL_TREE.forEach(s => playerBot.unlockedSkills.add(s.id));
+        }
+
+        game.addDefaultBots(3); // Some dummies to test on
+        
+        setManualGame(game);
+        setManualFrames([game.captureFrame()]);
+        setManualTick(0);
+    }, []);
+
+    // Manual Loop
+    useEffect(() => {
+        if (mode === 'manual' && !manualGame) {
+            initManualControl();
+        }
+        
+        if (mode === 'manual' && manualGame) {
+            tickIntervalRef.current = setInterval(() => {
+                const newFrame = manualGame.tick();
+                setManualFrames(prev => [...prev].concat(newFrame));
+                setManualTick(t => t + 1);
+            }, 120); // Fast but playable turn rate
+        }
+
+        return () => {
+            if (tickIntervalRef.current) clearInterval(tickIntervalRef.current);
+        };
+    }, [mode, manualGame, initManualControl]);
+
+    // Keyboard Listeners for Manual Mode
+    useEffect(() => {
+        if (mode !== 'manual') return;
+
+        const keysHeld = new Set<string>();
+
+        const updateAction = () => {
+            let dir: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | null = null;
+            if (keysHeld.has('w') || keysHeld.has('arrowup')) dir = 'UP';
+            else if (keysHeld.has('s') || keysHeld.has('arrowdown')) dir = 'DOWN';
+            else if (keysHeld.has('a') || keysHeld.has('arrowleft')) dir = 'LEFT';
+            else if (keysHeld.has('d') || keysHeld.has('arrowright')) dir = 'RIGHT';
+
+            if (dir) {
+                heldMoveRef.current = `MOVE_${dir}`;
+                lastDirRef.current = dir;
+            } else {
+                heldMoveRef.current = null;
+            }
+        };
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            const k = e.key.toLowerCase();
+            if (['w','s','a','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
+                keysHeld.add(k);
+                updateAction();
+            }
+        };
+
+        const handleKeyUp = (e: KeyboardEvent) => {
+            const k = e.key.toLowerCase();
+            keysHeld.delete(k);
+            updateAction();
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+        };
+    }, [mode]);
+
+    const triggerSkill = (skillId: string) => {
+        if (mode !== 'manual') return;
+        const skill = SKILL_TREE.find(s => s.id === skillId);
+        if (!skill) return;
+
+        const isDirectional = skill.actions.some(a => a.includes('_UP'));
+        if (isDirectional) {
+            queuedSkillRef.current = `${skill.actions[0].split('_')[0]}_${lastDirRef.current}`;
+        } else {
+            queuedSkillRef.current = skill.actions[0];
+        }
     };
 
     return (
@@ -93,84 +221,162 @@ export default function SkillTestPage() {
                             <p className="text-mc-textMuted uppercase text-[10px] tracking-[0.2em]">Prototype your bot and test abilities instantly</p>
                         </div>
                     </div>
+                    
                     <div className="flex-1" />
-                    <div className="flex items-center gap-4">
-                        <button
-                            onClick={runTest}
-                            disabled={loading}
-                            className="mc-btn mc-btn-gold flex items-center justify-center gap-4 px-8 py-4 group shadow-mc-raised hover:scale-[1.02] active:scale-[0.98] transition-all"
+
+                    {/* Mode Toggle */}
+                    <div className="flex bg-mc-black mc-block-border p-1">
+                        <button 
+                            onClick={() => setMode('simulation')}
+                            className={`flex items-center gap-2 px-4 py-2 font-pixel text-[10px] transition-all ${mode === 'simulation' ? 'bg-mc-gold text-mc-black' : 'text-mc-textMuted hover:text-white'}`}
                         >
-                            {loading ? <RefreshCw className="animate-spin w-5 h-5 text-mc-black" /> : <Play className="w-5 h-5 text-mc-black" />}
-                            <span className="font-pixel text-sm text-mc-black">Deploy & Run Lab</span>
+                            <Cpu className="w-3 h-3" /> Bot Sim
                         </button>
+                        <button 
+                            onClick={() => setMode('manual')}
+                            className={`flex items-center gap-2 px-4 py-2 font-pixel text-[10px] transition-all ${mode === 'manual' ? 'bg-mc-gold text-mc-black' : 'text-mc-textMuted hover:text-white'}`}
+                        >
+                            <Joystick className="w-3 h-3" /> Live Play
+                        </button>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                        {mode === 'simulation' ? (
+                            <button
+                                onClick={runSim}
+                                disabled={loading}
+                                className="mc-btn mc-btn-gold flex items-center justify-center gap-4 px-8 py-4 group shadow-mc-raised hover:scale-[1.02] active:scale-[0.98] transition-all"
+                            >
+                                {loading ? <RefreshCw className="animate-spin w-5 h-5 text-mc-black" /> : <Play className="w-5 h-5 text-mc-black" />}
+                                <span className="font-pixel text-sm text-mc-black">Deploy Simulation</span>
+                            </button>
+                        ) : (
+                            <button
+                                onClick={() => { setManualGame(null); initManualControl(); }}
+                                className="mc-btn mc-btn-gold flex items-center justify-center gap-4 px-8 py-4 group shadow-mc-raised hover:scale-[1.02] active:scale-[0.98] transition-all"
+                            >
+                                <RefreshCw className="w-5 h-5 text-mc-black" />
+                                <span className="font-pixel text-sm text-mc-black">Reset Arena</span>
+                            </button>
+                        )}
                     </div>
                 </header>
 
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 h-[calc(100vh-200px)] min-h-[600px]">
-                    {/* Editor Column */}
+                    
+                    {/* LEFT COLUMN: Editor (Simulation) or Skill Palette (Manual) */}
                     <div className="xl:col-span-4 flex flex-col h-full space-y-4">
-                        <section className="bg-mc-cobble mc-block-border p-4 flex-1 flex flex-col overflow-hidden shadow-mc-raised">
-                            <div className="flex items-center justify-between mb-3 text-[10px] font-pixel text-mc-grass uppercase">
-                                <div className="flex items-center gap-2"><Wand2 className="w-4 h-4" /> Bot Code Editor</div>
-                                <div className="text-mc-textMuted flex items-center gap-2">
-                                    <span className="w-2 h-2 rounded-full bg-mc-gold animate-pulse" />
-                                    Sandbox Mode
-                                </div>
-                            </div>
-                            <div className="relative flex-1 bg-mc-black mc-block-border-inset group">
-                                <textarea
-                                    value={botCode}
-                                    onChange={(e) => setBotCode(e.target.value)}
-                                    className="w-full h-full bg-transparent text-mc-gold font-mono text-xs focus:outline-none resize-none custom-scrollbar p-4"
-                                    spellCheck={false}
-                                />
-                            </div>
-                            <div className="mt-3 flex justify-between items-center bg-black/20 p-2 text-[8px] text-mc-textMuted uppercase">
-                                <span>Modify code then click deploy</span>
-                                <button onClick={() => { if (confirm('Reset code?')) setBotCode(DEFAULT_TEMPLATE) }} className="hover:text-mc-gold transition-colors">Reset Template</button>
-                            </div>
-                        </section>
+                        {mode === 'simulation' ? (
+                            <>
+                                <section className="bg-mc-cobble mc-block-border p-4 flex-1 flex flex-col overflow-hidden shadow-mc-raised">
+                                    <div className="flex items-center justify-between mb-3 text-[10px] font-pixel text-mc-grass uppercase">
+                                        <div className="flex items-center gap-2"><Wand2 className="w-4 h-4" /> Bot Code Editor</div>
+                                    </div>
+                                    <div className="relative flex-1 bg-mc-black mc-block-border-inset group">
+                                        <textarea
+                                            value={botCode}
+                                            onChange={(e) => setBotCode(e.target.value)}
+                                            className="w-full h-full bg-transparent text-mc-gold font-mono text-xs focus:outline-none resize-none custom-scrollbar p-4"
+                                            spellCheck={false}
+                                        />
+                                    </div>
+                                </section>
 
-                        <section className="bg-mc-cobble mc-block-border p-5 h-32 shadow-mc-raised">
-                            <div className="flex justify-between items-center mb-3">
-                                <label className="text-[10px] text-mc-textMuted uppercase font-pixel">Simulation Power Level</label>
-                                <span className="font-pixel text-mc-gold">LVL {initialLevel}</span>
-                            </div>
-                            <input
-                                type="range" min="1" max="10"
-                                value={initialLevel}
-                                onChange={(e) => setInitialLevel(parseInt(e.target.value))}
-                                className="w-full h-2 bg-mc-black rounded-none appearance-none cursor-pointer accent-mc-grass mb-2"
-                            />
-                            <p className="text-[10px] text-mc-textMuted italic leading-tight">
-                                Bot starts with <span className="text-mc-gold font-pixel text-[9px]">{initialLevel - 1} points</span> to spend on skills.
-                            </p>
-                        </section>
+                                <section className="bg-mc-cobble mc-block-border p-5 h-32 shadow-mc-raised">
+                                    <div className="flex justify-between items-center mb-3">
+                                        <label className="text-[10px] text-mc-textMuted uppercase font-pixel">Simulation Power Level</label>
+                                        <span className="font-pixel text-mc-gold">LVL {initialLevel}</span>
+                                    </div>
+                                    <input
+                                        type="range" min="1" max="10"
+                                        value={initialLevel}
+                                        onChange={(e) => setInitialLevel(parseInt(e.target.value))}
+                                        className="w-full h-2 bg-mc-black rounded-none appearance-none cursor-pointer accent-mc-grass mb-2"
+                                    />
+                                </section>
+                            </>
+                        ) : (
+                            <section className="bg-mc-cobble mc-block-border p-6 flex-1 flex flex-col overflow-y-auto custom-scrollbar shadow-mc-raised">
+                                <div className="flex items-center gap-2 mb-6 font-pixel text-mc-gold text-xs border-b border-mc-gold/20 pb-2">
+                                    <Sparkles className="w-4 h-4" /> 
+                                    ABILITY PALETTE
+                                </div>
+                                
+                                <div className="grid grid-cols-2 gap-4">
+                                    {SKILL_TREE.map(skill => (
+                                        <button 
+                                            key={skill.id}
+                                            onClick={() => triggerSkill(skill.id)}
+                                            className="group flex flex-col items-center bg-mc-black mc-block-border p-3 hover:border-mc-gold transition-all hover:-translate-y-1 active:translate-y-0 shadow-mc-raised"
+                                        >
+                                            <div className="relative h-12 w-12 mb-2 mc-block-border border-[#444] group-hover:border-mc-gold">
+                                                <img 
+                                                    src={`/skill-icons/${skill.id}.webp`}
+                                                    alt={skill.name}
+                                                    className="w-full h-full object-cover"
+                                                />
+                                                <div className="absolute -bottom-1 -right-1 bg-mc-gold text-mc-black font-pixel text-[6px] px-1">
+                                                    T{skill.tier}
+                                                </div>
+                                            </div>
+                                            <span className="font-pixel text-[8px] text-white text-center line-clamp-1">{skill.name}</span>
+                                            <span className="text-[6px] text-mc-textMuted uppercase mt-1">Ready</span>
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="mt-8 bg-black/40 p-4 mc-block-border border-[#444] text-[10px] text-mc-textMuted space-y-2">
+                                    <p className="text-mc-gold font-pixel text-[8px] uppercase mb-2 text-center">Controls</p>
+                                    <div className="flex justify-between">
+                                        <span>Movement</span>
+                                        <span className="text-white">WASD</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>Skills</span>
+                                        <span className="text-white">Click Icons</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>Direction</span>
+                                        <span className="text-white">Last Move</span>
+                                    </div>
+                                    <p className="pt-2 text-center text-[8px] italic opacity-60">Skills fire in the direction of your last movement.</p>
+                                </div>
+                            </section>
+                        )}
                     </div>
 
-                    {/* Renderer Column */}
+                    {/* RIGHT COLUMN: Renderer */}
                     <div className="xl:col-span-8 flex flex-col h-full">
                         <div className="bg-mc-black mc-block-border relative overflow-hidden shadow-mc-raised flex-1">
-                            {gameResult ? (
-                                <GameRenderer
-                                    frames={gameResult.frames}
-                                    results={gameResult.results}
-                                    theme="end_stone"
-                                />
+                            {mode === 'simulation' ? (
+                                simResult ? (
+                                    <DynamicArenaRenderer
+                                        frames={simResult.frames}
+                                        results={simResult.results}
+                                        theme="end_stone"
+                                    />
+                                ) : (
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center text-mc-textMuted gap-4 bg-mc-stoneLight/5">
+                                        <Swords className="w-20 h-20 opacity-10 animate-pulse" />
+                                        <p className="font-pixel text-xs tracking-wider">Awaiting Simulation Deployment...</p>
+                                    </div>
+                                )
                             ) : (
-                                <div className="absolute inset-0 flex flex-col items-center justify-center text-mc-textMuted gap-4 bg-mc-stoneLight/5">
-                                    <Swords className="w-20 h-20 opacity-10 animate-pulse" />
-                                    <p className="font-pixel text-xs tracking-wider">Awaiting Simulation Deployment...</p>
-                                </div>
+                                <DynamicArenaRenderer
+                                    frames={manualFrames}
+                                    results={[]}
+                                    theme="moss_block"
+                                    live={true}
+                                />
                             )}
 
                             {/* HUD Overlays */}
                             <div className="absolute top-4 left-4 pointer-events-none space-y-2">
                                 <div className="px-3 py-1 bg-mc-black/80 mc-block-border font-pixel text-[8px] text-mc-grass flex items-center gap-2">
                                     <span className="w-1.5 h-1.5 bg-mc-grass rounded-full shadow-[0_0_5px_#4ade80]" />
-                                    SYSTEM_READY: LAB_01
+                                    {mode === 'simulation' ? 'SYSTEM_READY: LAB_01' : 'MANUAL_OVERRIDE: ACTIVE'}
                                 </div>
-                                {gameResult && (
+                                {((mode === 'simulation' && simResult) || mode === 'manual') && (
                                     <div className="px-3 py-1 bg-mc-black/80 mc-block-border font-pixel text-[8px] text-mc-gold flex items-center gap-2">
                                         <span className="w-1.5 h-1.5 bg-mc-gold rounded-full animate-ping" />
                                         READING_BATTLE_STREAMS
@@ -179,6 +385,7 @@ export default function SkillTestPage() {
                             </div>
                         </div>
 
+                        {/* DESCRIPTIONS GRID */}
                         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
                             {['inferno', 'storm', 'fortify', 'shadow'].map(branch => {
                                 const color = '#' + BRANCH_COLORS[branch as keyof typeof BRANCH_COLORS].toString(16).padStart(6, '0');
@@ -207,11 +414,11 @@ export default function SkillTestPage() {
             </div>
 
             <style jsx global>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: #000; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #333; border: 1px solid #444; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #444; }
-      `}</style>
+                .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+                .custom-scrollbar::-webkit-scrollbar-track { background: #000; }
+                .custom-scrollbar::-webkit-scrollbar-thumb { background: #333; border: 1px solid #444; }
+                .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #444; }
+            `}</style>
         </div>
     );
 }

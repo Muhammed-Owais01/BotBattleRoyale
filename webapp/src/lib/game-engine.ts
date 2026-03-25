@@ -921,8 +921,16 @@ export class HeadlessGame {
     };
   }
 
+  public getBots() { return this.bots; }
+
   // ── Core turn logic ───────────────────────────────────────────
-  private processTurn() {
+  public tick() {
+    this.processTurn();
+    this.frames.push(this.captureFrame());
+    return this.frames[this.frames.length - 1];
+  }
+
+  public processTurn() {
     this.turn++;
     this.events = [];
 
@@ -2085,7 +2093,7 @@ export class HeadlessGame {
   }
 
   // ── Capture frame ─────────────────────────────────────────────
-  private captureFrame(): GameFrame {
+  public captureFrame(): GameFrame {
     const obsObj: Record<string, { type: string; hp: number; direction?: string }> = {};
     this.obstacles.forEach((v, k) => {
       obsObj[k] = { type: v.type, hp: v.hp, ...(v.direction ? { direction: v.direction } : {}) };

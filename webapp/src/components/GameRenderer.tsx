@@ -90,6 +90,7 @@ interface Props {
   onComplete?: () => void;
   theme?: ArenaTheme;
   onFrameChange?: (frameIndex: number) => void;
+  live?: boolean;
 }
 
 /* ───────── constants ───────── */
@@ -377,7 +378,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const botTexturesReadyRef = useRef(false);
@@ -415,9 +416,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [speed, setSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  // Keep a ref to the latest frames to avoid re-initializing Pixi whenever the array grows (important for live mode)
+  const framesRef = useRef(frames);
+  useEffect(() => {
+    framesRef.current = frames;
+  }, [frames]);
+
   /* ── initialize PixiJS ── */
   useEffect(() => {
-    if (!containerRef.current || frames.length === 0) return;
+    if (!containerRef.current || framesRef.current.length === 0) return;
 
     const el = containerRef.current;
     let destroyed = false;
@@ -534,7 +541,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       /* ── walls (border + inner — organic rounded look) ── */
       const wallGfx = new Graphics();
       const wallSet = new Set<string>();
-      const firstFrame = frames[0];
+      const firstFrame = framesRef.current[0];
       if (firstFrame?.walls) {
         for (const [wx, wy] of firstFrame.walls) wallSet.add(`${wx},${wy}`);
       }
@@ -1824,10 +1831,21 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
         const dtMS = ticker.deltaMS;
 
-        // Frame advancement
+        // ── live mode (real-time trainer) ──
+        if (live && framesRef.current.length > 0) {
+          const lastIdx = framesRef.current.length - 1;
+          if (state.frameIndex !== lastIdx) {
+            state.frameIndex = lastIdx;
+            setFrameIndex(lastIdx);
+          }
+          renderFrame(framesRef.current[state.frameIndex], state.frameIndex > 0 ? framesRef.current[state.frameIndex - 1] : null, 1, dtMS);
+          return;
+        }
+
+        // ── standard playback mode ──
         if (!state.playing) {
-          const f = frames[state.frameIndex];
-          const p = state.frameIndex > 0 ? frames[state.frameIndex - 1] : null;
+          const f = framesRef.current[state.frameIndex];
+          const p = state.frameIndex > 0 ? framesRef.current[state.frameIndex - 1] : null;
           renderFrame(f, p, 1, dtMS);
           return;
         }
@@ -1836,7 +1854,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         // Carry over excess time instead of discarding it (avoids micro-stutters)
         while (state.elapsed >= SPEED_MS) {
           state.elapsed -= SPEED_MS;
-          if (state.frameIndex < frames.length - 1) {
+          if (state.frameIndex < framesRef.current.length - 1) {
             state.frameIndex++;
             setFrameIndex(state.frameIndex);
           } else {
@@ -1849,8 +1867,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         }
 
         const t = Math.min(1, state.elapsed / SPEED_MS);
-        const f = frames[state.frameIndex];
-        const p = state.frameIndex > 0 ? frames[state.frameIndex - 1] : null;
+        const f = framesRef.current[state.frameIndex];
+        const p = state.frameIndex > 0 ? framesRef.current[state.frameIndex - 1] : null;
         renderFrame(f, p, t, dtMS);
       });
     };
@@ -1874,7 +1892,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.blastMarks = [];
       stateRef.current.lastStaticFrame = -1;
     };
-  }, [frames, theme]);
+  }, [theme]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
   /* ── sync state refs ── */
   useEffect(() => { stateRef.current.playing = playing; }, [playing]);
