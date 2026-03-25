@@ -93,6 +93,7 @@ export default function PlaygroundPage() {
     if (running) return;
     setRunning(true);
     setGameResult(null);
+    setCurrentFrameIndex(0);
     setCodeError(null);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };

@@ -102,6 +102,18 @@ const GRID_H = 39;
 const BG = 0x1a0505;
 const WALL_COLOR = 0x2d1a1a;
 const SPEED_MS = 120;
+const LEVEL_UP_SOUND_CANDIDATES = [
+  '/level up sound.mpeg',
+  '/level%20up%20sound.mpeg',
+  '/sounds/level-up.mp3',
+  '/sounds/level_up.mp3',
+  '/audio/level-up.mp3',
+  '/audio/level_up.mp3',
+  '/level-up.mp3',
+  '/level_up.mp3',
+  '/sounds/level-up.wav',
+  '/sounds/level_up.wav',
+];
 
 const OBSTACLE_COLORS: Record<string, number> = {
   rock: 0x6a5040, pit: 0xcc4400, ramp: 0x8a8a8a, mud: 0x3b2a1a, ice: 0x6ac8e8,
@@ -317,7 +329,9 @@ function formatEvent(evt: any): { text: string; cls: string } {
     case 'xp_gain':
       return { text: `⭐ ${evt.bot} +${evt.amount} XP (${evt.source})`, cls: 'text-yellow-300' };
     case 'level_up':
-      return { text: `🌟 ${evt.bot} reached Level ${evt.newLevel}! (${evt.bonus || 'Armor Up'})`, cls: 'text-amber-300 font-bold' };
+      return { text: `🌟 ${evt.bot} promoted to Level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
+    case 'levelup':
+      return { text: `🌟 ${evt.bot} promoted to Level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
     case 'treasure_collect':
       return { text: `🎁 ${evt.bot} opened treasure! +${evt.xp}XP & ${evt.bonus}`, cls: 'text-yellow-400 font-bold' };
     case 'creeper_spawn':
@@ -367,13 +381,19 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const botTexturesReadyRef = useRef(false);
+  const levelUpSoundRef = useRef<HTMLAudioElement | null>(null);
+  const levelUpSoundPathRef = useRef<string>('');
+  const levelUpSoundDisabledRef = useRef(false);
   const stateRef = useRef({
     frameIndex: 0,
     playing: true,
     speed: 1,
     elapsed: 0,
     particles: [] as Particle[],
-    blastMarks: [] as { x: number; y: number; gfx: Graphics; life: number; maxLife: number }[],
+    blastMarks: [] as {
+      x: number; y: number; gfx: Container | Graphics; life: number; maxLife: number;
+      followBotId?: string; followOffsetX?: number; followOffsetY?: number;
+    }[],
     botGfx: new Map<string, {
       container: Container; sprite: Sprite; hpBar: Graphics;
       hpBg: Graphics; nameplate: Text; levelLabel: Text; shadow: Graphics;
@@ -1270,39 +1290,67 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           state.hitFlashTimers.set(botId, timer);
         };
 
-        const spawnLevelUpShine = (gx: number, gy: number) => {
+        const playLevelUpSound = async () => {
+          if (levelUpSoundDisabledRef.current) return;
+          for (const path of LEVEL_UP_SOUND_CANDIDATES) {
+            try {
+              if (!levelUpSoundRef.current || levelUpSoundPathRef.current !== path) {
+                const a = new Audio(path);
+                a.preload = 'auto';
+                a.volume = 0.85;
+                levelUpSoundRef.current = a;
+                levelUpSoundPathRef.current = path;
+              }
+              const audio = levelUpSoundRef.current;
+              if (!audio) continue;
+              audio.currentTime = 0;
+              await audio.play();
+              return;
+            } catch {
+              // Try next candidate path.
+            }
+          }
+          levelUpSoundDisabledRef.current = true;
+        };
+
+        const spawnLevelUpShine = (gx: number, gy: number, botId?: string) => {
           const cx = gx * CELL + CELL / 2;
           const cy = gy * CELL + CELL / 2;
-          const bodyTopY = cy - BOT_SPRITE_SIZE * 0.78;
-          const bodyMidY = cy - BOT_SPRITE_SIZE * 0.28;
-          const bodyBottomY = cy + (BOT_FOOT_Y - CELL / 2);
+          const followOffsetX = CELL / 2;
+          const followOffsetY = CELL / 2 - BOT_SPRITE_SIZE * 0.28;
+          const bodyTop = -BOT_SPRITE_SIZE * 0.5;
+          const bodyBottom = BOT_FOOT_Y - CELL / 2 + BOT_SPRITE_SIZE * 0.28;
 
           state.particles.push(
-            ...createParticles(particleLayer, cx, bodyMidY, 0xffffff, 14, 2.6, 26)
+            ...createParticles(particleLayer, cx, cy - BOT_SPRITE_SIZE * 0.28, 0xffffff, 16, 2.6, 32)
           );
           state.particles.push(
-            ...createParticles(particleLayer, cx, cy, 0xfde68a, 14, 2.4, 24)
+            ...createParticles(particleLayer, cx, cy, 0xfde68a, 16, 2.4, 30)
           );
           state.particles.push(
-            ...createParticles(particleLayer, cx, bodyBottomY - CELL * 0.2, 0xfff7cc, 10, 1.9, 20)
+            ...createParticles(particleLayer, cx, cy + (BOT_FOOT_Y - CELL / 2) - CELL * 0.2, 0xfff7cc, 12, 1.9, 26)
           );
 
+          const shineVfx = new Container();
+          shineVfx.x = gx * CELL + followOffsetX;
+          shineVfx.y = gy * CELL + followOffsetY;
           const shineGfx = new Graphics();
+
           // Beam starts at mid-body and lights the full body height.
-          const beamTop = bodyMidY - CELL * 0.2;
-          const beamHeight = (bodyBottomY + CELL * 0.08) - beamTop;
-          shineGfx.rect(cx - 3, beamTop, 6, beamHeight);
+          const beamTop = -CELL * 0.2;
+          const beamHeight = (bodyBottom + CELL * 0.08) - beamTop;
+          shineGfx.rect(-3, beamTop, 6, beamHeight);
           shineGfx.fill({ color: 0xffffff, alpha: 0.88 });
-          shineGfx.rect(cx - 10, beamTop + CELL * 0.08, 20, beamHeight - CELL * 0.16);
+          shineGfx.rect(-10, beamTop + CELL * 0.08, 20, beamHeight - CELL * 0.16);
           shineGfx.fill({ color: 0xfde68a, alpha: 0.33 });
 
           // Lightning streaks from body-mid to random points over whole body area.
           for (let i = 0; i < 6; i++) {
-            const sx = cx + (Math.random() - 0.5) * CELL * 0.22;
-            const sy = bodyMidY + (Math.random() - 0.5) * CELL * 0.25;
-            const ex = cx + (Math.random() - 0.5) * CELL * 0.55;
-            const ey = bodyTopY + Math.random() * (bodyBottomY - bodyTopY);
-            const mx = cx + (Math.random() - 0.5) * CELL * 0.4;
+            const sx = (Math.random() - 0.5) * CELL * 0.22;
+            const sy = (Math.random() - 0.5) * CELL * 0.25;
+            const ex = (Math.random() - 0.5) * CELL * 0.55;
+            const ey = bodyTop + Math.random() * (bodyBottom - bodyTop);
+            const mx = (Math.random() - 0.5) * CELL * 0.4;
             const my = (sy + ey) * 0.5 + (Math.random() - 0.5) * CELL * 0.22;
             shineGfx.moveTo(sx, sy);
             shineGfx.lineTo(mx, my);
@@ -1313,8 +1361,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           // Star-type twinkles over a wider area.
           for (let i = 0; i < 11; i++) {
-            const sx = cx + (Math.random() - 0.5) * CELL * 1.9;
-            const sy = bodyTopY - CELL * 0.2 + Math.random() * (bodyBottomY - bodyTopY + CELL * 0.6);
+            const sx = (Math.random() - 0.5) * CELL * 1.9;
+            const sy = bodyTop - CELL * 0.2 + Math.random() * (bodyBottom - bodyTop + CELL * 0.6);
             const arm = CELL * (0.12 + Math.random() * 0.12);
             shineGfx.moveTo(sx - arm, sy);
             shineGfx.lineTo(sx + arm, sy);
@@ -1330,8 +1378,20 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             shineGfx.stroke({ color: 0xfff7cc, width: 1.1, alpha: 0.7 });
           }
 
-          particleLayer.addChild(shineGfx);
-          state.blastMarks.push({ x: cx, y: bodyMidY, gfx: shineGfx, life: 24, maxLife: 24 });
+          shineVfx.addChild(shineGfx);
+          particleLayer.addChild(shineVfx);
+          state.blastMarks.push({
+            x: cx,
+            y: cy - BOT_SPRITE_SIZE * 0.28,
+            gfx: shineVfx,
+            life: 72,
+            maxLife: 72,
+            followBotId: botId,
+            followOffsetX,
+            followOffsetY,
+          });
+
+          void playLevelUpSound();
 
           state.shakeX = (Math.random() - 0.5) * 2;
           state.shakeY = (Math.random() - 0.5) * 2;
@@ -1382,7 +1442,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               );
             }
             if (evt.type === 'level_up' && evt.pos) {
-              spawnLevelUpShine(evt.pos[0], evt.pos[1]);
+              spawnLevelUpShine(evt.pos[0], evt.pos[1], typeof evt.bot === 'string' ? evt.bot : undefined);
               if (typeof evt.bot === 'string') levelUpShineTriggered.add(evt.bot);
             }
             if (evt.type === 'creeper_explode' && evt.pos) {
@@ -1693,7 +1753,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const currentLevel = bot.level ?? 1;
           const prevLevel = state.lastBotLevel.get(bot.id) ?? currentLevel;
           if (currentLevel > prevLevel && !levelUpShineTriggered.has(bot.id)) {
-            spawnLevelUpShine(bot.x, bot.y);
+            spawnLevelUpShine(bot.x, bot.y, bot.id);
           }
           state.lastBotLevel.set(bot.id, currentLevel);
         }
@@ -1728,6 +1788,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         // Blast marks (explosion visuals that fade over time)
         for (let i = state.blastMarks.length - 1; i >= 0; i--) {
           const bm = state.blastMarks[i];
+          if (bm.followBotId) {
+            const dp = state.botDisplayPos.get(bm.followBotId);
+            if (dp) {
+              bm.gfx.x = dp.x + (bm.followOffsetX ?? 0);
+              bm.gfx.y = dp.y + (bm.followOffsetY ?? 0);
+            }
+          }
           bm.life--;
           bm.gfx.alpha = Math.max(0, bm.life / bm.maxLife);
           if (bm.life <= 0) {
@@ -1885,13 +1952,23 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     return b.health - a.health;
   });
 
-  // Accumulate recent events from nearby frames
-  const recentEvents: any[] = [];
-  for (let i = Math.max(0, frameIndex - 4); i <= frameIndex; i++) {
-    const evts = frames[i]?.events;
-    if (evts) recentEvents.push(...evts);
+  // Announcements: prioritize current frame, then backfill recent history.
+  const isAnnouncementEvent = (evt: any) => evt?.type === 'kill' || evt?.type === 'level_up' || evt?.type === 'levelup';
+  const displayEvents: any[] = [];
+  const seenAnnouncementIds = new Set<string>();
+  for (let i = frameIndex; i >= Math.max(0, frameIndex - 40); i--) {
+    const evts = frames[i]?.events ?? [];
+    for (let j = evts.length - 1; j >= 0; j--) {
+      const evt = evts[j];
+      if (!isAnnouncementEvent(evt)) continue;
+      const key = `${i}-${j}-${evt.type}-${evt.killer ?? ''}-${evt.victim ?? ''}-${evt.bot ?? ''}-${evt.newLevel ?? ''}`;
+      if (seenAnnouncementIds.has(key)) continue;
+      seenAnnouncementIds.add(key);
+      displayEvents.unshift(evt);
+      if (displayEvents.length >= 8) break;
+    }
+    if (displayEvents.length >= 8) break;
   }
-  const displayEvents = recentEvents.slice(-8);
 
   return (
     <div className={isFullscreen
@@ -1917,20 +1994,24 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           </button>
 
           {/* Event Log Overlay */}
-          {displayEvents.length > 0 && (
-            <div className={`absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
-              }`}>
-              <div className={`font-pixel text-mc-gold mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
-              {displayEvents.map((evt: any, i: number) => {
+          <div className={`absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
+            }`}>
+            <div className={`font-pixel text-mc-gold mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
+            {displayEvents.length === 0 ? (
+              <div className={`font-mono text-mc-textMuted leading-tight ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
+                Waiting for events...
+              </div>
+            ) : (
+              displayEvents.map((evt: any, i: number) => {
                 const { text, cls } = formatEvent(evt);
                 return (
                   <div key={i} className={`font-mono ${cls} truncate leading-tight ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
                     {text}
                   </div>
                 );
-              })}
-            </div>
-          )}
+              })
+            )}
+          </div>
         </div>
 
         {/* ── Scoreboard Panel ── */}
