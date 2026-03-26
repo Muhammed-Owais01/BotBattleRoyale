@@ -42,3 +42,8 @@ export function getBotSpriteKey(botName: string): BotCharacter {
 export function getBotSpritePath(botName: string): string {
   return `/sprites/bots/${getBotSpriteKey(botName)}.png`;
 }
+
+// Returns the face portrait path generated from bot sprites for compact UI kill feeds
+export function getBotFaceSpritePath(botName: string): string {
+  return `/sprites/bot-faces/${getBotSpriteKey(botName)}.png`;
+}

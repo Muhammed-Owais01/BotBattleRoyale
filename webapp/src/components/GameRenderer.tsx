@@ -6,7 +6,7 @@ import {
 } from 'pixi.js';
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
-import { getBotSpritePath } from '@/lib/botSprite';
+import { getBotSpritePath, getBotFaceSpritePath } from '@/lib/botSprite';
 import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X, Trophy } from 'lucide-react';
 
 /* ───────── types ───────── */
@@ -423,6 +423,13 @@ function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
 }
 
+function cleanCombatantName(name: any): string {
+  const raw = String(name ?? '').trim();
+  if (!raw) return 'unknown';
+  return raw.replace(/^killed\s+by\s+/i, '').trim();
+}
+
+
 /* ───────── skill name helpers for event log ───────── */
 const SKILL_NAMES: Record<string, string> = {
   ember_toss: 'Ember Toss', fireball: 'Fireball', inferno_wave: 'Inferno Wave',
@@ -437,7 +444,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
     case 'damage':
       return { text: `⚔ ${evt.attacker} → ${evt.target} (${evt.amount} dmg)`, cls: 'text-red-400' };
     case 'kill':
-      return { text: `💀 ${evt.killer} eliminated ${evt.victim}!`, cls: 'text-yellow-400 font-bold' };
+      return { text: `${cleanCombatantName(evt.killer)} -> ${cleanCombatantName(evt.victim)}`, cls: 'text-yellow-400 font-bold' };
     case 'item_collect':
       return { text: `✦ ${evt.bot} got ${evt.itemType}`, cls: 'text-emerald-400' };
     case 'push':
@@ -451,9 +458,9 @@ function formatEvent(evt: any): { text: string; cls: string } {
     case 'xp_gain':
       return { text: `⭐ ${evt.bot} +${evt.amount} XP (${evt.source})`, cls: 'text-yellow-300' };
     case 'level_up':
-      return { text: `🌟 ${evt.bot} promoted to Level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
+      return { text: `⬆ ${evt.bot} has reached level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
     case 'levelup':
-      return { text: `🌟 ${evt.bot} promoted to Level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
+      return { text: `⬆ ${evt.bot} has reached level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
     case 'treasure_collect':
       return { text: `🎁 ${evt.bot} opened treasure! +${evt.xp}XP & ${evt.bonus}`, cls: 'text-yellow-400 font-bold' };
     case 'creeper_spawn':
@@ -2269,7 +2276,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
   return (
     <div className={isFullscreen
-      ? 'fixed inset-0 z-[9999] bg-[#050510] flex flex-col'
+      ? 'fixed inset-0 z-[9999] bg-mc-black flex flex-col'
       : 'flex flex-col h-full'
     }>
       <div className="flex-1 min-h-0">
@@ -2285,7 +2292,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               alignItems: 'start',
             }}
           >
-            <div className="relative bg-[#050510] sw-card h-full overflow-hidden flex items-center justify-start">
+            <div className="relative bg-mc-black mc-block-border h-full overflow-hidden flex items-center justify-start shadow-mc-raised">
               <div ref={containerRef} className="w-full h-full flex items-center justify-start" />
 
               <button
@@ -2296,15 +2303,69 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
 
-              <div className="absolute bottom-2 left-2 bg-mc-black/90 mc-block-border pointer-events-none p-3 max-w-[45%]">
-                <div className="font-pixel text-mc-gold mb-0.5 text-xs">═ EVENTS ═</div>
+              <div className="absolute top-3 left-3 pointer-events-none max-w-[48%] flex flex-col gap-1">
                 {displayEvents.length === 0 ? (
-                  <div className="font-mono text-mc-textMuted leading-tight text-sm">Waiting for events...</div>
+                  <div className="font-mono text-mc-textPrimary leading-tight text-lg tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]">
+                    Waiting for events...
+                  </div>
                 ) : (
                   displayEvents.map((evt: any, i: number) => {
                     const { text, cls } = formatEvent(evt);
+                    if (evt?.type === 'kill') {
+                      const killer = cleanCombatantName(evt.killer);
+                      const victim = cleanCombatantName(evt.victim);
+                      return (
+                        <div
+                          key={i}
+                          className="flex items-center gap-1.5 leading-tight text-lg font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)] text-yellow-400"
+                        >
+                          <div
+                            style={{
+                              width: 24,
+                              height: 24,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(killer)}
+                              alt={killer}
+                              width={24}
+                              height={24}
+                              style={{ imageRendering: 'pixelated', width: 24, height: 24 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[120px]">{killer}</span>
+                          <span>{'->'}</span>
+                          <div
+                            style={{
+                              width: 24,
+                              height: 24,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(victim)}
+                              alt={victim}
+                              width={24}
+                              height={24}
+                              style={{ imageRendering: 'pixelated', width: 24, height: 24 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[120px]">{victim}</span>
+                        </div>
+                      );
+                    }
                     return (
-                      <div key={i} className={`font-mono ${cls} truncate leading-tight text-sm`}>
+                      <div
+                        key={i}
+                        className={`font-mono ${cls} truncate leading-tight text-lg font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]`}
+                      >
                         {text}
                       </div>
                     );
@@ -2313,17 +2374,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               </div>
             </div>
 
-            <div className="sw-card flex flex-col h-full overflow-hidden">
+            <div className="flex flex-col h-full overflow-hidden bg-mc-cobble mc-block-border shadow-mc-raised">
               <div
                 className="flex items-center gap-2 justify-between"
-                style={{ background: '#07071a', borderBottom: '2px solid #00e5ff44', padding: '10px 14px' }}
+                style={{ background: '#1a1a1a', borderBottom: '3px solid #8ccc50', padding: '10px 14px' }}
               >
                 <span
                   style={{
                     fontFamily: '"Press Start 2P", monospace',
                     fontSize: '0.65rem',
-                    color: '#00e5ff',
-                    textShadow: '0 0 8px #00e5ff88',
+                    color: '#8ccc50',
+                    textShadow: '2px 2px 0 #1a5c00',
                   }}
                 >
                   ⚔ LIVE RANKINGS
@@ -2346,24 +2407,24 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                     : 1100;
                   const xpPct = Math.max(0, Math.min(100, (botXP / Math.max(1, xpTarget)) * 100));
 
-                  let rowBorder = '#00e5ff22';
-                  let rowBg = '#0d0d2b';
+                  let rowBorder = '#555555';
+                  let rowBg = '#2d2d2d';
                   let rowShadow = 'none';
                   if (index === 0) {
-                    rowBorder = '#FFD700aa';
-                    rowBg = 'linear-gradient(to right, #1a1500, #0d0d2b)';
-                    rowShadow = '0 0 8px #FFD70033';
+                    rowBorder = '#FFD700';
+                    rowBg = 'linear-gradient(to right, #4a3a12, #2d2d2d)';
+                    rowShadow = 'inset 0 0 0 1px #8a6200';
                   } else if (index === 1) {
-                    rowBorder = '#aaaaaa55';
-                    rowBg = 'linear-gradient(to right, #111111, #0d0d2b)';
+                    rowBorder = '#9b9b9b';
+                    rowBg = 'linear-gradient(to right, #3a3a3a, #2d2d2d)';
                   } else if (index === 2) {
-                    rowBorder = '#cd7f3255';
-                    rowBg = 'linear-gradient(to right, #150a00, #0d0d2b)';
+                    rowBorder = '#b77a3a';
+                    rowBg = 'linear-gradient(to right, #463020, #2d2d2d)';
                   }
                   if (isUser) {
-                    rowBorder = '#cc44ffaa';
-                    rowBg = 'linear-gradient(to right, #110022, #0d0d2b)';
-                    rowShadow = '0 0 8px #cc44ff33';
+                    rowBorder = '#8ccc50';
+                    rowBg = 'linear-gradient(to right, #2a3a1a, #2d2d2d)';
+                    rowShadow = 'inset 0 0 0 1px #6aaa3a';
                   }
 
                   return (
@@ -2377,7 +2438,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                         padding: '8px 10px',
                         marginBottom: '6px',
                         background: rowBg,
-                        border: `2px solid ${isEliminated ? '#ff335533' : rowBorder}`,
+                        border: `2px solid ${isEliminated ? '#7b241c' : rowBorder}`,
                         transition: 'all 0.3s ease',
                         boxShadow: rowShadow,
                         opacity: isEliminated ? 0.4 : 1,
@@ -2392,7 +2453,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                         )}
                       </div>
 
-                      <div style={{ width: 28, height: 28, border: '1px solid #00e5ff44', background: '#07071a', flexShrink: 0 }}>
+                      <div style={{ width: 28, height: 28, border: '1px solid #6a6a6a', background: '#1a1a1a', flexShrink: 0 }}>
                         <img
                           src={getBotSpritePath(bot.id ?? 'unknown')}
                           alt={bot.id ?? 'unknown'}
@@ -2407,7 +2468,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                           style={{
                             fontFamily: '"Press Start 2P", monospace',
                             fontSize: '0.55rem',
-                            color: '#e0f7fa',
+                            color: '#f5f5f5',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -2416,7 +2477,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                         >
                           {bot.id}
                         </div>
-                        <div style={{ marginTop: 3, height: 4, background: '#1b1b36', border: '1px solid #00e5ff22', overflow: 'hidden' }}>
+                        <div style={{ marginTop: 3, height: 4, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
                           <div
                             style={{
                               height: '100%',
@@ -2426,12 +2487,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                             }}
                           />
                         </div>
-                        <div style={{ marginTop: 2, height: 3, background: '#1b1b36', border: '1px solid #FFD70022', overflow: 'hidden' }}>
+                        <div style={{ marginTop: 2, height: 3, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
                           <div
                             style={{
                               height: '100%',
                               width: `${xpPct}%`,
-                              background: '#00e5ff',
+                              background: '#8ccc50',
                               transition: 'width 180ms linear',
                             }}
                           />
@@ -2468,12 +2529,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               </div>
             </div>
 
-            <div className="sw-card flex flex-col h-full overflow-y-auto overflow-x-hidden">
-              <div style={{ background: '#07071a', borderBottom: '2px solid #00e5ff44', padding: '10px 14px', fontFamily: '"Press Start 2P", monospace', fontSize: '0.7rem', color: '#00e5ff', textShadow: '0 0 8px #00e5ff88' }}>
+            <div className="flex flex-col h-full overflow-y-auto overflow-x-hidden bg-mc-cobble mc-block-border shadow-mc-raised">
+              <div style={{ background: '#1a1a1a', borderBottom: '3px solid #8ccc50', padding: '12px 14px', fontFamily: '"Press Start 2P", monospace', fontSize: '0.8rem', color: '#8ccc50', textShadow: '2px 2px 0 #1a5c00' }}>
                 📖 ARENA LEGEND
               </div>
 
-              <div className="p-2">
+              <div className="p-3">
                 <div className="space-y-0.5 mb-1">
                   {OBSTACLE_LEGEND_DETAILS.map((item) => (
                     <button
@@ -2489,8 +2550,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                       onFocus={() => setHoveredLegendItem(item)}
                       onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
                     >
-                      <span style={spriteIconStyle(item.tex ?? 'basalt_top', 14)} />
-                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-base`}>
+                      <span style={spriteIconStyle(item.tex ?? 'basalt_top', 18)} />
+                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
                         {item.label}
                       </span>
                     </button>
@@ -2512,8 +2573,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                       onFocus={() => setHoveredLegendItem(item)}
                       onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
                     >
-                      <span style={spriteIconStyle(item.tex ?? 'sugar', 14)} />
-                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-base`}>
+                      <span style={spriteIconStyle(item.tex ?? 'sugar', 18)} />
+                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
                         {item.label}
                       </span>
                     </button>
@@ -2531,29 +2592,29 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                     onFocus={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
                     onBlur={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
                   >
-                    <span className="flex-shrink-0 w-[14px] h-[14px]" style={{ backgroundColor: CREEPER_LEGEND_DETAIL.color, borderRadius: 2 }} />
-                    <span className={`${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-base`}>
+                    <span className="flex-shrink-0 w-[18px] h-[18px]" style={{ backgroundColor: CREEPER_LEGEND_DETAIL.color, borderRadius: 2 }} />
+                    <span className={`${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
                       {CREEPER_LEGEND_DETAIL.label}
                     </span>
                   </button>
                 </div>
 
-                <div className="mt-2 p-2 bg-gradient-to-b from-mc-stone/60 to-mc-black/80 mc-block-border-inset min-h-[74px] space-y-1.5">
+                <div className="mt-2 p-3 bg-gradient-to-b from-mc-stone/60 to-mc-black/80 mc-block-border-inset min-h-[96px] space-y-2">
                   {hoveredLegendItem ? (
                     <>
                       <div className="flex items-center gap-1.5">
                         {hoveredLegendItem.tex ? (
-                          <span style={spriteIconStyle(hoveredLegendItem.tex, 16)} />
+                          <span style={spriteIconStyle(hoveredLegendItem.tex, 20)} />
                         ) : (
-                          <span className="flex-shrink-0 w-[16px] h-[16px]" style={{ backgroundColor: hoveredLegendItem.color, borderRadius: 2 }} />
+                          <span className="flex-shrink-0 w-[20px] h-[20px]" style={{ backgroundColor: hoveredLegendItem.color, borderRadius: 2 }} />
                         )}
-                        <div className="font-pixel text-mc-gold text-xs">{hoveredLegendItem.label}</div>
+                        <div className="font-pixel text-mc-gold text-sm">{hoveredLegendItem.label}</div>
                       </div>
-                      <div className="font-mono text-mc-textPrimary leading-tight text-sm">{hoveredLegendItem.line1}</div>
-                      <div className="font-mono text-mc-textMuted leading-tight text-sm">{hoveredLegendItem.line2}</div>
+                      <div className="font-mono text-mc-textPrimary leading-tight text-base">{hoveredLegendItem.line1}</div>
+                      <div className="font-mono text-mc-textMuted leading-tight text-base">{hoveredLegendItem.line2}</div>
                     </>
                   ) : (
-                    <div className="font-mono text-mc-textMuted leading-tight text-sm">Hover an item to see exact effects.</div>
+                    <div className="font-mono text-mc-textMuted leading-tight text-base">Hover an item to see exact effects.</div>
                   )}
                 </div>
               </div>
@@ -2570,14 +2631,67 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               >
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
-              <div className="absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none p-1.5 max-w-[50%]">
-                <div className="font-pixel text-mc-gold mb-0.5 text-[8px]">═ EVENTS ═</div>
+              <div className="absolute top-2 left-2 pointer-events-none max-w-[52%] flex flex-col gap-0.5">
                 {displayEvents.length === 0 ? (
-                  <div className="font-mono text-mc-textMuted leading-tight text-[9px]">Waiting for events...</div>
+                  <div className="font-mono text-mc-textPrimary leading-tight text-sm tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]">Waiting for events...</div>
                 ) : (
                   displayEvents.map((evt: any, i: number) => {
                     const { text, cls } = formatEvent(evt);
-                    return <div key={i} className={`font-mono ${cls} truncate leading-tight text-[9px]`}>{text}</div>;
+                    if (evt?.type === 'kill') {
+                      const killer = cleanCombatantName(evt.killer);
+                      const victim = cleanCombatantName(evt.victim);
+                      return (
+                        <div
+                          key={i}
+                          className="flex items-center gap-1.5 leading-tight text-sm font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)] text-yellow-400"
+                        >
+                          <div
+                            style={{
+                              width: 22,
+                              height: 22,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(killer)}
+                              alt={killer}
+                              width={22}
+                              height={22}
+                              style={{ imageRendering: 'pixelated', width: 22, height: 22 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[96px]">{killer}</span>
+                          <span>{'->'}</span>
+                          <div
+                            style={{
+                              width: 22,
+                              height: 22,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(victim)}
+                              alt={victim}
+                              width={22}
+                              height={22}
+                              style={{ imageRendering: 'pixelated', width: 22, height: 22 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[96px]">{victim}</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={i} className={`font-mono ${cls} truncate leading-tight text-sm font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]`}>
+                        {text}
+                      </div>
+                    );
                   })
                 )}
               </div>
