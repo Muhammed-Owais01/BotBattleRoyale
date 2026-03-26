@@ -8,6 +8,7 @@ import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from 
 import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
 import { getBotSpritePath } from '@/lib/botSprite';
 import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X } from 'lucide-react';
+import { AbilityVFXEngine } from './AbilityVFXEngine';
 
 /* ───────── types ───────── */
 interface BotFrame {
@@ -407,6 +408,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     shakeX: 0,
     shakeY: 0,
     lastStaticFrame: -1,
+    lastVfxFrame: -1,
   });
 
   const MAX_PARTICLES = 200;
@@ -428,8 +430,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
     const el = containerRef.current;
     let destroyed = false;
+    let vfxEngine: AbilityVFXEngine | null = null;
 
     const setup = async () => {
+      // Create and mount application();
       const app = new Application();
       const canvasW = GRID_W * CELL;
       const canvasH = GRID_H * CELL;
@@ -475,8 +479,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const pulseLayer = new Container();
       const dangerLayer = new Container();
       const skillVfxLayer = new Container();
+      vfxEngine = new AbilityVFXEngine(worldContainer, CELL); 
 
+      // Re-order layers to ensure correct depth: 
+      // Decals (low), Spells (mid-high), Overlay (highest)
       worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, skillVfxLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
+      // AbilityVFXEngine already added its containers to worldContainer in its constructor.
+      // We might want to fix the order specifically for some.
+      worldContainer.setChildIndex(vfxEngine.decalsContainer, 1); // Above bg
+      worldContainer.setChildIndex(vfxEngine.effectsContainer, worldContainer.children.length - 2); // Above particles
+      worldContainer.setChildIndex(vfxEngine.overlayContainer, worldContainer.children.length - 1); // On top
+
       app.stage.addChild(worldContainer);
 
       /* ── themed tiled background ── */
@@ -990,55 +1003,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           /* ── skill zone overlays (burning ground, storm zones, temp walls) ── */
           destroyContainerChildren(skillVfxLayer);
 
-          // Burning ground — flickering orange/red cells
-          if (frame.burningGround && frame.burningGround.length > 0) {
-            for (const bg of frame.burningGround) {
-              const [bx, by] = bg.pos.split(',').map(Number);
-              const g = new Graphics();
-              const flicker = 0.3 + Math.random() * 0.3;
-              g.rect(bx * CELL + 2, by * CELL + 2, CELL - 4, CELL - 4);
-              g.fill({ color: 0xff4400, alpha: flicker });
-              g.rect(bx * CELL + 6, by * CELL + 6, CELL - 12, CELL - 12);
-              g.fill({ color: 0xffaa00, alpha: flicker * 0.7 });
-              skillVfxLayer.addChild(g);
-            }
-          }
+          // (Grid-based burning ground and temp walls are now handled by vfxEngine)
 
-          // Storm zones — swirling purple/cyan circles
-          if (frame.stormZones && frame.stormZones.length > 0) {
-            for (const sz of frame.stormZones) {
-              const sx = sz.cx * CELL + CELL / 2;
-              const sy = sz.cy * CELL + CELL / 2;
-              const sr = sz.radius * CELL;
-              const g = new Graphics();
-              g.circle(sx, sy, sr);
-              g.fill({ color: 0x4338ca, alpha: 0.12 });
-              g.circle(sx, sy, sr);
-              g.stroke({ color: 0x818cf8, width: 2, alpha: 0.5 });
-              g.circle(sx, sy, sr * 0.6);
-              g.stroke({ color: 0x06b6d4, width: 1, alpha: 0.3 });
-              skillVfxLayer.addChild(g);
-            }
-          }
 
-          // Temp walls — stone-colored barrier blocks
-          if (frame.tempWalls && frame.tempWalls.length > 0) {
-            for (const [wx, wy] of frame.tempWalls) {
-              const g = new Graphics();
-              g.roundRect(wx * CELL + 1, wy * CELL + 1, CELL - 2, CELL - 2, 3);
-              g.fill({ color: 0x6b7280, alpha: 0.8 });
-              g.roundRect(wx * CELL + 1, wy * CELL + 1, CELL - 2, CELL - 2, 3);
-              g.stroke({ color: 0x9ca3af, width: 1, alpha: 0.6 });
-              // Stone texture cross pattern
-              g.moveTo(wx * CELL + 4, wy * CELL + CELL / 2);
-              g.lineTo(wx * CELL + CELL - 4, wy * CELL + CELL / 2);
-              g.stroke({ color: 0x4b5563, width: 1, alpha: 0.4 });
-              g.moveTo(wx * CELL + CELL / 2, wy * CELL + 4);
-              g.lineTo(wx * CELL + CELL / 2, wy * CELL + CELL - 4);
-              g.stroke({ color: 0x4b5563, width: 1, alpha: 0.4 });
-              skillVfxLayer.addChild(g);
-            }
-          }
 
         } /* end frameChanged */
 
@@ -1407,349 +1374,113 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         const levelUpShineTriggered = new Set<string>();
 
         /* ── events → particles (capped to prevent unbounded growth) ── */
-        if (t > 0.5 && prevFrame && frame.events && state.particles.length < MAX_PARTICLES) {
-          for (const evt of frame.events) {
-            if (state.particles.length >= MAX_PARTICLES) break;
-            if (evt.type === 'damage' && evt.pos) {
-              if (typeof evt.target === 'string') flashBotHit(evt.target);
-              state.particles.push(
-                ...createParticles(particleLayer,
-                  evt.pos[0] * CELL + CELL / 2,
-                  evt.pos[1] * CELL + CELL / 2,
-                  0xff4444, 6, 2, 20)
-              );
-              state.shakeX = (Math.random() - 0.5) * 3;
-              state.shakeY = (Math.random() - 0.5) * 3;
-            }
-            if (evt.type === 'kill' && evt.pos) {
-              state.particles.push(
-                ...createParticles(particleLayer,
-                  evt.pos[0] * CELL + CELL / 2,
-                  evt.pos[1] * CELL + CELL / 2,
-                  0xffaa00, 16, 4, 40)
-              );
-              state.shakeX = (Math.random() - 0.5) * 6;
-              state.shakeY = (Math.random() - 0.5) * 6;
-            }
-            if (evt.type === 'item_collect' && evt.pos) {
-              const c = ITEM_COLORS[evt.itemType] ?? 0xffffff;
-              state.particles.push(
-                ...createParticles(particleLayer,
-                  evt.pos[0] * CELL + CELL / 2,
-                  evt.pos[1] * CELL + CELL / 2,
-                  c, 8, 1.5, 25)
-              );
-            }
-            if (evt.type === 'treasure_collect' && evt.pos) {
-              state.particles.push(
-                ...createParticles(particleLayer,
-                  evt.pos[0] * CELL + CELL / 2,
-                  evt.pos[1] * CELL + CELL / 2,
-                  0xfbbf24, 14, 3, 35)
-              );
-            }
-            if (evt.type === 'level_up' && evt.pos) {
-              spawnLevelUpShine(evt.pos[0], evt.pos[1], typeof evt.bot === 'string' ? evt.bot : undefined);
-              if (typeof evt.bot === 'string') levelUpShineTriggered.add(evt.bot);
-            }
-            if (evt.type === 'creeper_explode' && evt.pos) {
-              const bx = evt.pos[0] * CELL + CELL / 2;
-              const by = evt.pos[1] * CELL + CELL / 2;
-              state.particles.push(
-                ...createParticles(particleLayer, bx, by, 0xff4444, 20, 5, 50)
-              );
-              state.particles.push(
-                ...createParticles(particleLayer, bx, by, 0xffaa00, 12, 3, 35)
-              );
-              state.shakeX = (Math.random() - 0.5) * 8;
-              state.shakeY = (Math.random() - 0.5) * 8;
-              const blastGfx = new Graphics();
-              blastGfx.circle(bx, by, CELL * 1.5);
-              blastGfx.fill({ color: 0xff4400, alpha: 0.4 });
-              blastGfx.circle(bx, by, CELL);
-              blastGfx.fill({ color: 0xff6600, alpha: 0.5 });
-              blastGfx.circle(bx, by, CELL * 0.5);
-              blastGfx.fill({ color: 0xffaa00, alpha: 0.6 });
-              for (let r = 0; r < 8; r++) {
-                const a = (r / 8) * Math.PI * 2;
-                const len = CELL * (0.6 + Math.random() * 0.4);
-                blastGfx.moveTo(bx, by);
-                blastGfx.lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len);
-                blastGfx.stroke({ color: 0xff8800, width: 2, alpha: 0.6 });
-              }
-              particleLayer.addChild(blastGfx);
-              state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 90, maxLife: 90 });
-            }
-            if (evt.type === 'creeper_killed' && evt.pos) {
-              const kx = evt.pos[0] * CELL + CELL / 2;
-              const ky = evt.pos[1] * CELL + CELL / 2;
-              state.particles.push(
-                ...createParticles(particleLayer, kx, ky, 0xff2222, 12, 3, 30)
-              );
-              const deathGfx = new Graphics();
-              deathGfx.circle(kx, ky, CELL * 0.5);
-              deathGfx.fill({ color: 0xff0000, alpha: 0.5 });
-              particleLayer.addChild(deathGfx);
-              state.blastMarks.push({ x: kx, y: ky, gfx: deathGfx, life: 40, maxLife: 40 });
-            }
+        /* ── ONE-TIME EVENT PROCESSING (prevents particle spam) ── */
+        if (t > 0.5 && state.lastVfxFrame !== state.frameIndex) {
+          state.lastVfxFrame = state.frameIndex;
+          if (frame.events) {
+            
+            // Delegate all ability/spell visuals to the dedicated engine
+            // Pass a proxy that always provides the current world-center position of the bot
+            if (vfxEngine) vfxEngine.processEvents(frame.events, (botId: string) => {
+              const entry = state.botGfx.get(botId);
+              if (!entry) return undefined;
+              return {
+                get x() { return entry.container.x + CELL / 2; },
+                get y() { return entry.container.y + CELL / 2; },
+                get parent() { return entry.container.parent; }
+              } as any;
+            });
 
-            // ── Skill VFX events ──
-
-            // Projectile (Ember Toss, Fireball travel)
-            if (evt.type === 'skill_projectile' && evt.endPos) {
-              const ex = evt.endPos[0] * CELL + CELL / 2;
-              const ey = evt.endPos[1] * CELL + CELL / 2;
-              const isInferno = evt.skillId === 'fireball' || evt.skillId === 'ember_toss';
-              const color = isInferno ? 0xFF6B35 : 0x4FC3F7;
-              const count = evt.skillId === 'fireball' ? 10 : 6;
-              state.particles.push(
-                ...createParticles(particleLayer, ex, ey, color, count, 2.5, 25)
-              );
-              if (evt.hitTarget) {
+            // Handle UI/impact events directly in GameRenderer
+            for (const evt of frame.events) {
+              if (state.particles.length >= MAX_PARTICLES) break;
+              
+              if (evt.type === 'damage' && evt.pos) {
+                if (typeof evt.target === 'string') flashBotHit(evt.target);
+                state.particles.push(
+                  ...createParticles(particleLayer,
+                    evt.pos[0] * CELL + CELL / 2,
+                    evt.pos[1] * CELL + CELL / 2,
+                    0xff4444, 6, 2, 20)
+                );
                 state.shakeX = (Math.random() - 0.5) * 3;
                 state.shakeY = (Math.random() - 0.5) * 3;
               }
-            }
-
-            // Explosion (Fireball splash)
-            if (evt.type === 'skill_explosion' && evt.pos) {
-              const ex = evt.pos[0] * CELL + CELL / 2;
-              const ey = evt.pos[1] * CELL + CELL / 2;
-              // Big orange/red burst
-              state.particles.push(
-                ...createParticles(particleLayer, ex, ey, 0xFF4400, 14, 4, 35)
-              );
-              state.particles.push(
-                ...createParticles(particleLayer, ex, ey, 0xFFAA00, 8, 2.5, 28)
-              );
-              state.shakeX = (Math.random() - 0.5) * 5;
-              state.shakeY = (Math.random() - 0.5) * 5;
-              // Blast mark ring
-              const blastR = new Graphics();
-              blastR.circle(ex, ey, CELL * (evt.radius ?? 1) + CELL / 2);
-              blastR.fill({ color: 0xff4400, alpha: 0.3 });
-              blastR.circle(ex, ey, CELL * 0.6);
-              blastR.fill({ color: 0xffaa00, alpha: 0.5 });
-              particleLayer.addChild(blastR);
-              state.blastMarks.push({ x: ex, y: ey, gfx: blastR, life: 50, maxLife: 50 });
-            }
-
-            // Bolt (Shock Bolt)
-            if (evt.type === 'skill_bolt' && evt.endPos) {
-              const ex = evt.endPos[0] * CELL + CELL / 2;
-              const ey = evt.endPos[1] * CELL + CELL / 2;
-              state.particles.push(
-                ...createParticles(particleLayer, ex, ey, 0x4FC3F7, 8, 3, 22)
-              );
-              // Draw bolt line briefly
-              if (evt.startPos) {
-                const sx = evt.startPos[0] * CELL + CELL / 2;
-                const sy = evt.startPos[1] * CELL + CELL / 2;
-                const boltGfx = new Graphics();
-                boltGfx.moveTo(sx, sy);
-                // Jagged bolt: 3 segments with random offsets
-                const dx = ex - sx, dy = ey - sy;
-                for (let seg = 1; seg <= 3; seg++) {
-                  const frac = seg / 4;
-                  const mx = sx + dx * frac + (Math.random() - 0.5) * 8;
-                  const my = sy + dy * frac + (Math.random() - 0.5) * 8;
-                  boltGfx.lineTo(mx, my);
-                }
-                boltGfx.lineTo(ex, ey);
-                boltGfx.stroke({ color: 0x4FC3F7, width: 2, alpha: 0.8 });
-                boltGfx.stroke({ color: 0xffffff, width: 1, alpha: 0.5 });
-                particleLayer.addChild(boltGfx);
-                state.blastMarks.push({ x: ex, y: ey, gfx: boltGfx, life: 25, maxLife: 25 });
+              if (evt.type === 'kill' && evt.pos) {
+                state.particles.push(
+                  ...createParticles(particleLayer,
+                    evt.pos[0] * CELL + CELL / 2,
+                    evt.pos[1] * CELL + CELL / 2,
+                    0xffaa00, 16, 4, 40)
+                );
+                state.shakeX = (Math.random() - 0.5) * 6;
+                state.shakeY = (Math.random() - 0.5) * 6;
               }
-              if (evt.hitTarget) {
+              if (evt.type === 'item_collect' && evt.pos) {
+                const c = ITEM_COLORS[evt.itemType] ?? 0xffffff;
+                state.particles.push(
+                  ...createParticles(particleLayer,
+                    evt.pos[0] * CELL + CELL / 2,
+                    evt.pos[1] * CELL + CELL / 2,
+                    c, 8, 1.5, 25)
+                );
+              }
+              if (evt.type === 'treasure_collect' && evt.pos) {
+                state.particles.push(
+                  ...createParticles(particleLayer,
+                    evt.pos[0] * CELL + CELL / 2,
+                    evt.pos[1] * CELL + CELL / 2,
+                    0xfbbf24, 14, 3, 35)
+                );
+              }
+              if (evt.type === 'level_up' && evt.pos) {
+                spawnLevelUpShine(evt.pos[0], evt.pos[1], typeof evt.bot === 'string' ? evt.bot : undefined);
+                if (typeof evt.bot === 'string') levelUpShineTriggered.add(evt.bot);
+              }
+              if (evt.type === 'creeper_explode' && evt.pos) {
+                const bx = evt.pos[0] * CELL + CELL / 2;
+                const by = evt.pos[1] * CELL + CELL / 2;
+                state.particles.push(...createParticles(particleLayer, bx, by, 0xff4444, 20, 5, 50));
+                state.particles.push(...createParticles(particleLayer, bx, by, 0xffaa00, 12, 3, 35));
+                state.shakeX = (Math.random() - 0.5) * 8;
+                state.shakeY = (Math.random() - 0.5) * 8;
+                const blastGfx = new Graphics();
+                blastGfx.circle(bx, by, CELL * 1.5).fill({ color: 0xff4400, alpha: 0.4 });
+                blastGfx.circle(bx, by, CELL).fill({ color: 0xff6600, alpha: 0.5 });
+                blastGfx.circle(bx, by, CELL * 0.5).fill({ color: 0xffaa00, alpha: 0.6 });
+                for (let r = 0; r < 8; r++) {
+                  const a = (r / 8) * Math.PI * 2;
+                  const len = CELL * (0.6 + Math.random() * 0.4);
+                  blastGfx.moveTo(bx, by).lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len).stroke({ color: 0xff8800, width: 2, alpha: 0.6 });
+                }
+                particleLayer.addChild(blastGfx);
+                state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 90, maxLife: 90 });
+              }
+              if (evt.type === 'creeper_killed' && evt.pos) {
+                const kx = evt.pos[0] * CELL + CELL / 2;
+                const ky = evt.pos[1] * CELL + CELL / 2;
+                state.particles.push(...createParticles(particleLayer, kx, ky, 0xff2222, 12, 3, 30));
+                const deathGfx = new Graphics();
+                deathGfx.circle(kx, ky, CELL * 0.5).fill({ color: 0xff0000, alpha: 0.5 });
+                particleLayer.addChild(deathGfx);
+                state.blastMarks.push({ x: kx, y: ky, gfx: deathGfx, life: 40, maxLife: 40 });
+              }
+              
+              // Residual skill events that aren't strictly main abilities
+              if (evt.type === 'skill_unlock' && evt.pos) {
+                const ux = evt.pos[0] * CELL + CELL / 2;
+                const uy = evt.pos[1] * CELL + CELL / 2;
+                state.particles.push(...createParticles(particleLayer, ux, uy, 0x67E8F9, 10, 3, 30));
+                state.particles.push(...createParticles(particleLayer, ux, uy, 0xFDE68A, 6, 2, 25));
+              }
+              if (evt.type === 'skill_damage' && evt.pos) {
+                if (typeof evt.target === 'string') flashBotHit(evt.target);
+                const dx = evt.pos[0] * CELL + CELL / 2;
+                const dy = evt.pos[1] * CELL + CELL / 2;
+                state.particles.push(...createParticles(particleLayer, dx, dy, 0xFF6B35, 6, 2, 20));
                 state.shakeX = (Math.random() - 0.5) * 2;
                 state.shakeY = (Math.random() - 0.5) * 2;
               }
-            }
-
-            // Lightning Strike (auto-target, from sky)
-            if (evt.type === 'skill_lightning' && evt.targetPos) {
-              const tx = evt.targetPos[0] * CELL + CELL / 2;
-              const ty = evt.targetPos[1] * CELL + CELL / 2;
-              // Bright cyan sparks at target
-              state.particles.push(
-                ...createParticles(particleLayer, tx, ty, 0x67E8F9, 12, 4, 30)
-              );
-              state.particles.push(
-                ...createParticles(particleLayer, tx, ty, 0xffffff, 4, 2, 15)
-              );
-              // Jagged lightning line from above
-              const lightGfx = new Graphics();
-              let lx = tx + (Math.random() - 0.5) * CELL * 3;
-              let ly = Math.max(0, ty - CELL * 8);
-              lightGfx.moveTo(lx, ly);
-              const segs = 6;
-              for (let s = 1; s <= segs; s++) {
-                const frac = s / segs;
-                lx = tx + (Math.random() - 0.5) * CELL * (1 - frac) * 3;
-                ly = ty - CELL * 8 * (1 - frac);
-                lightGfx.lineTo(lx, ly);
-              }
-              lightGfx.lineTo(tx, ty);
-              lightGfx.stroke({ color: 0xffffff, width: 3, alpha: 0.9 });
-              lightGfx.stroke({ color: 0x67E8F9, width: 6, alpha: 0.3 });
-              // Bright flash circle at target
-              lightGfx.circle(tx, ty, CELL * 0.6);
-              lightGfx.fill({ color: 0xffffff, alpha: 0.5 });
-              particleLayer.addChild(lightGfx);
-              state.blastMarks.push({ x: tx, y: ty, gfx: lightGfx, life: 30, maxLife: 30 });
-              state.shakeX = (Math.random() - 0.5) * 5;
-              state.shakeY = (Math.random() - 0.5) * 5;
-            }
-
-            // Zone (Tempest creation)
-            if (evt.type === 'skill_zone' && evt.pos) {
-              const zx = evt.pos[0] * CELL + CELL / 2;
-              const zy = evt.pos[1] * CELL + CELL / 2;
-              state.particles.push(
-                ...createParticles(particleLayer, zx, zy, 0x818CF8, 10, 3, 30)
-              );
-            }
-
-            // Buff (Stone Skin, Phase Shift activation)
-            if (evt.type === 'skill_buff' && evt.pos) {
-              const bx = evt.pos[0] * CELL + CELL / 2;
-              const by = evt.pos[1] * CELL + CELL / 2;
-              const color = evt.skillId === 'stone_skin' ? 0x9E9E9E
-                : evt.skillId === 'phase_shift' ? 0xAB47BC : 0xffffff;
-              state.particles.push(
-                ...createParticles(particleLayer, bx, by, color, 10, 2, 25)
-              );
-            }
-
-            // Barrier wall placement
-            if (evt.type === 'skill_barrier' && evt.positions) {
-              for (const [wx, wy] of evt.positions) {
-                const bx = wx * CELL + CELL / 2;
-                const by = wy * CELL + CELL / 2;
-                state.particles.push(
-                  ...createParticles(particleLayer, bx, by, 0x9E9E9E, 4, 1.5, 20)
-                );
-              }
-            }
-
-            // Transform (Iron Golem)
-            if (evt.type === 'skill_transform' && evt.pos) {
-              const tx = evt.pos[0] * CELL + CELL / 2;
-              const ty = evt.pos[1] * CELL + CELL / 2;
-              state.particles.push(
-                ...createParticles(particleLayer, tx, ty, 0xD97706, 14, 3, 35)
-              );
-              state.particles.push(
-                ...createParticles(particleLayer, tx, ty, 0x9E9E9E, 8, 2, 25)
-              );
-              state.shakeX = (Math.random() - 0.5) * 4;
-              state.shakeY = (Math.random() - 0.5) * 4;
-            }
-
-            // Dash (purple trail)
-            if (evt.type === 'skill_dash' && evt.startPos && evt.endPos) {
-              const sx = evt.startPos[0] * CELL + CELL / 2;
-              const sy = evt.startPos[1] * CELL + CELL / 2;
-              const ex = evt.endPos[0] * CELL + CELL / 2;
-              const ey = evt.endPos[1] * CELL + CELL / 2;
-              // Afterimage trail
-              const trailGfx = new Graphics();
-              trailGfx.moveTo(sx, sy);
-              trailGfx.lineTo(ex, ey);
-              trailGfx.stroke({ color: 0xAB47BC, width: CELL * 0.4, alpha: 0.3 });
-              trailGfx.stroke({ color: 0xE1BEE7, width: 2, alpha: 0.5 });
-              // Afterimage dots along the path
-              for (let f = 0.2; f <= 0.8; f += 0.3) {
-                trailGfx.circle(
-                  sx + (ex - sx) * f,
-                  sy + (ey - sy) * f,
-                  CELL * 0.25
-                );
-                trailGfx.fill({ color: 0xAB47BC, alpha: 0.2 });
-              }
-              particleLayer.addChild(trailGfx);
-              state.blastMarks.push({ x: ex, y: ey, gfx: trailGfx, life: 30, maxLife: 30 });
-              state.particles.push(
-                ...createParticles(particleLayer, ex, ey, 0xAB47BC, 6, 2, 20)
-              );
-            }
-
-            // Teleport (Shadow Strike)
-            if (evt.type === 'skill_teleport' && evt.fromPos && evt.toPos) {
-              const fx = evt.fromPos[0] * CELL + CELL / 2;
-              const fy = evt.fromPos[1] * CELL + CELL / 2;
-              const tx = evt.toPos[0] * CELL + CELL / 2;
-              const ty = evt.toPos[1] * CELL + CELL / 2;
-              // Disappear puff at origin
-              state.particles.push(
-                ...createParticles(particleLayer, fx, fy, 0x7B1FA2, 10, 3, 25)
-              );
-              // Appear burst + slash at destination
-              state.particles.push(
-                ...createParticles(particleLayer, tx, ty, 0xAB47BC, 12, 3.5, 30)
-              );
-              state.particles.push(
-                ...createParticles(particleLayer, tx, ty, 0xffffff, 4, 2, 15)
-              );
-              // Slash lines at destination
-              const slashGfx = new Graphics();
-              for (let s = 0; s < 3; s++) {
-                const angle = (s / 3) * Math.PI + Math.random() * 0.5;
-                const len = CELL * 0.6;
-                slashGfx.moveTo(tx - Math.cos(angle) * len, ty - Math.sin(angle) * len);
-                slashGfx.lineTo(tx + Math.cos(angle) * len, ty + Math.sin(angle) * len);
-                slashGfx.stroke({ color: 0xE1BEE7, width: 2, alpha: 0.7 });
-              }
-              particleLayer.addChild(slashGfx);
-              state.blastMarks.push({ x: tx, y: ty, gfx: slashGfx, life: 25, maxLife: 25 });
-              state.shakeX = (Math.random() - 0.5) * 4;
-              state.shakeY = (Math.random() - 0.5) * 4;
-            }
-
-            // Cone (Inferno Wave)
-            if (evt.type === 'skill_cone' && evt.cells) {
-              for (const [cx, cy] of evt.cells) {
-                const fx = cx * CELL + CELL / 2;
-                const fy = cy * CELL + CELL / 2;
-                state.particles.push(
-                  ...createParticles(particleLayer, fx, fy, 0xFF6B35, 3, 2, 20)
-                );
-              }
-              // Flash overlay on all cone cells
-              const coneGfx = new Graphics();
-              for (const [cx, cy] of evt.cells) {
-                coneGfx.rect(cx * CELL + 2, cy * CELL + 2, CELL - 4, CELL - 4);
-                coneGfx.fill({ color: 0xFF4400, alpha: 0.35 });
-              }
-              particleLayer.addChild(coneGfx);
-              state.blastMarks.push({ x: 0, y: 0, gfx: coneGfx, life: 35, maxLife: 35 });
-              state.shakeX = (Math.random() - 0.5) * 6;
-              state.shakeY = (Math.random() - 0.5) * 6;
-            }
-
-            // Skill unlock celebration
-            if (evt.type === 'skill_unlock' && evt.pos) {
-              const ux = evt.pos[0] * CELL + CELL / 2;
-              const uy = evt.pos[1] * CELL + CELL / 2;
-              state.particles.push(
-                ...createParticles(particleLayer, ux, uy, 0x67E8F9, 10, 3, 30)
-              );
-              state.particles.push(
-                ...createParticles(particleLayer, ux, uy, 0xFDE68A, 6, 2, 25)
-              );
-            }
-
-            // Skill damage hits
-            if (evt.type === 'skill_damage' && evt.pos) {
-              if (typeof evt.target === 'string') flashBotHit(evt.target);
-              const dx = evt.pos[0] * CELL + CELL / 2;
-              const dy = evt.pos[1] * CELL + CELL / 2;
-              state.particles.push(
-                ...createParticles(particleLayer, dx, dy, 0xFF6B35, 6, 2, 20)
-              );
-              state.shakeX = (Math.random() - 0.5) * 2;
-              state.shakeY = (Math.random() - 0.5) * 2;
             }
           }
         }
@@ -1829,6 +1560,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           }
         }
 
+        // Advance VFX Engine
+        if (vfxEngine) vfxEngine.update(ticker.deltaMS / 1000);
+
         const dtMS = ticker.deltaMS;
 
         // ── live mode (real-time trainer) ──
@@ -1891,6 +1625,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.particles = [];
       stateRef.current.blastMarks = [];
       stateRef.current.lastStaticFrame = -1;
+      stateRef.current.lastVfxFrame = -1;
+      if (vfxEngine) vfxEngine.destroy();
     };
   }, [theme]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
