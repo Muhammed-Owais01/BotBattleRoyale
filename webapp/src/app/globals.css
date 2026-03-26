@@ -28,6 +28,10 @@ body {
   overflow-x: hidden;
 }
 
+body.game-renderer-fullscreen .app-navbar {
+  display: none !important;
+}
+
 /* ===== Scrollbar ===== */
 ::-webkit-scrollbar {
   width: 6px;

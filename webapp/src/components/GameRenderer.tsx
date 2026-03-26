@@ -91,6 +91,7 @@ interface Props {
   theme?: ArenaTheme;
   onFrameChange?: (frameIndex: number) => void;
   live?: boolean;
+  highlightBotId?: string;
 }
 
 /* ───────── constants ───────── */
@@ -98,6 +99,9 @@ const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
 const BOT_SPRITE_SIZE = CELL * 2; // ~101px, clearly larger on-field bots
 const BOT_FOOT_Y = CELL - 2; // visual foot contact point within a tile
+const BOT_SPRITE_TOP_Y = BOT_FOOT_Y - BOT_SPRITE_SIZE;
+const BOT_NAMEPLATE_Y = BOT_SPRITE_TOP_Y - 8;
+const BOT_LEVEL_LABEL_Y = BOT_NAMEPLATE_Y - 20;
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -123,6 +127,99 @@ const OBSTACLE_COLORS: Record<string, number> = {
 const ITEM_COLORS: Record<string, number> = {
   speed: 0x06b6d4, damage: 0xb91c1c, health: 0x10b981, shield: 0x8b5cf6, magnet: 0xf59e0b,
   treasure: 0xfbbf24, exp_bottle: 0x22d3ee,
+};
+
+interface LegendDetail {
+  label: string;
+  line1: string;
+  line2: string;
+  tex?: string;
+  color?: string;
+}
+
+const OBSTACLE_LEGEND_DETAILS: LegendDetail[] = [
+  {
+    tex: 'basalt_top',
+    label: 'Rock (breakable)',
+    line1: 'Blocks movement and can be destroyed by repeated pushes.',
+    line2: 'Rock HP ranges from 30 to 60.',
+  },
+  {
+    tex: 'lava',
+    label: 'Pit',
+    line1: 'Deals 15 damage on contact.',
+    line2: 'Also stuns the bot for the next turn.',
+  },
+  {
+    tex: 'polished_blackstone',
+    label: 'Ramp',
+    line1: 'Launches bots 2 cells in the ramp direction.',
+    line2: 'Can chain into hazards if the landing path is unsafe.',
+  },
+  {
+    tex: 'mud',
+    label: 'Mud',
+    line1: 'Sticky terrain that stuns the bot.',
+    line2: 'Stunned bots are forced to stay on their next turn.',
+  },
+  {
+    tex: 'blue_ice',
+    label: 'Ice',
+    line1: 'Causes sliding movement in the travel direction.',
+    line2: 'Slide continues until blocked by an obstacle or wall.',
+  },
+];
+
+const ITEM_LEGEND_DETAILS: LegendDetail[] = [
+  {
+    tex: 'sugar',
+    label: 'Speed',
+    line1: 'Applies speed buff for 12 turns.',
+    line2: 'Bot can take 2 moves per turn while active.',
+  },
+  {
+    tex: 'iron_sword',
+    label: 'Damage',
+    line1: 'Applies damage buff for 12 turns.',
+    line2: 'Push damage is doubled while active.',
+  },
+  {
+    tex: 'cooked_beef',
+    label: 'Health',
+    line1: 'Restores up to 30 HP instantly.',
+    line2: 'Healing is capped at 100 max HP.',
+  },
+  {
+    tex: 'iron_chestplate',
+    label: 'Shield',
+    line1: 'Adds up to 30 shield HP (max 50).',
+    line2: 'Also applies shield status for 12 turns.',
+  },
+  {
+    tex: 'compass_12',
+    label: 'Magnet',
+    line1: 'Applies magnet buff for 12 turns.',
+    line2: 'Pulls the nearest item each turn.',
+  },
+  {
+    tex: 'gold_ingot',
+    label: 'Treasure',
+    line1: 'Grants 15-35 XP immediately.',
+    line2: 'Also grants a random bonus: HP, shield, speed, or damage.',
+  },
+  {
+    tex: 'experience_bottle',
+    label: 'XP Bottle',
+    line1: 'Applies XP boost for 10 turns.',
+    line2: 'Doubles all XP gained while active.',
+  },
+] as const;
+
+const CREEPER_LEGEND_DETAIL: LegendDetail = {
+  label: 'Creeper',
+  color: '#2ecc40',
+  line1: 'Aggros nearby bots and explodes after a 3-turn fuse.',
+  line2: 'Explosion deals 25 damage in radius 2.',
 };
 
 const BUFF_INFO: Record<string, { label: string; cls: string }> = {
@@ -170,6 +267,22 @@ function hashCode(s: string) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
   return Math.abs(h);
+}
+
+const OTHER_BOT_NAME_COLORS = [
+  0x67e8f9,
+  0x93c5fd,
+  0xa7f3d0,
+  0xfde68a,
+  0xf9a8d4,
+  0xc4b5fd,
+  0xfca5a5,
+  0x86efac,
+];
+
+function getBotNameColor(botName: string, highlight: boolean): number {
+  if (highlight) return 0xfacc15;
+  return OTHER_BOT_NAME_COLORS[hashCode(botName) % OTHER_BOT_NAME_COLORS.length] ?? 0x67e8f9;
 }
 
 const PALETTES: [number, number, number][][] = [
@@ -238,25 +351,27 @@ function createBotSprite(
 }
 
 // Creates the cyan nameplate shown above the bot
-function createBotNameplate(botName: string): Text {
+function createBotNameplate(botName: string, highlight = false): Text {
   const safeName = botName || 'unknown';
+  const fillColor = getBotNameColor(safeName, highlight);
   const plate = new Text({
     text: safeName,
     style: new TextStyle({
-      fontFamily: '"Press Start 2P", monospace',
-      fontSize: 9,
-      fill: 0x67e8f9,
+      fontFamily: ' "Press Start 2P", monospace',
+      fontSize: highlight ? 20 : 17,
+      fill: highlight ? [0xfffbeb, 0xfacc15, 0xf59e0b] : fillColor,
       stroke: { color: 0x000000, width: 3 },
       dropShadow: {
-        alpha: 0.8,
-        blur: 2,
-        color: 0x000000,
-        distance: 1,
+        alpha: highlight ? 0.95 : 0.8,
+        blur: highlight ? 4 : 2,
+        color: highlight ? 0xf59e0b : 0x000000,
+        distance: highlight ? 2 : 1,
       },
       align: 'center',
     }),
   });
-  plate.anchor.set(0.5, 1);
+  // Top anchor keeps the label from shifting upward when font size increases.
+  plate.anchor.set(0.5, 0);
   return plate;
 }
 
@@ -378,7 +493,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const botTexturesReadyRef = useRef(false);
@@ -415,6 +530,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hoveredLegendItem, setHoveredLegendItem] = useState<LegendDetail | null>(null);
 
   // Keep a ref to the latest frames to avoid re-initializing Pixi whenever the array grows (important for live mode)
   const framesRef = useRef(frames);
@@ -461,6 +577,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       canvas.style.objectFit = 'contain';
+      canvas.style.objectPosition = 'center center';
+      canvas.style.display = 'block';
 
       const state = stateRef.current;
 
@@ -1058,6 +1176,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             c.addChild(shadow);
 
             const safeName = bot.id ?? 'unknown';
+            const isHighlighted = !!highlightBotId && bot.id === highlightBotId;
             const sprite = createBotSprite(safeName, CELL / 2, BOT_FOOT_Y);
             c.addChild(sprite);
 
@@ -1069,13 +1188,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const hpBar = new Graphics();
             c.addChild(hpBar);
 
-            const nameplate = createBotNameplate(safeName.slice(0, 12));
+            const nameplate = createBotNameplate(safeName.slice(0, 12), isHighlighted);
             nameplate.x = CELL / 2;
-            nameplate.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 8;
+            nameplate.y = BOT_NAMEPLATE_Y;
             c.addChild(nameplate);
 
             const levelStyle = new TextStyle({
-              fontSize: 11,
+              fontSize: 16,
               fill: 0xfcd34d,
               fontWeight: 'bold',
               fontFamily: '"Press Start 2P", monospace',
@@ -1088,9 +1207,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               }
             });
             const levelLabel = new Text({ text: `Lv${bot.level ?? 1}`, style: levelStyle });
-            levelLabel.anchor.set(0.5, 1);
+            levelLabel.anchor.set(0.5, 0);
             levelLabel.x = CELL / 2;
-            levelLabel.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 22;
+            levelLabel.y = BOT_LEVEL_LABEL_Y;
             c.addChild(levelLabel);
 
             const trail = new Graphics();
@@ -1172,7 +1291,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           botEntry.container.visible = true;
 
           // Update label dynamically with current level
+          const isHighlighted = !!highlightBotId && bot.id === highlightBotId;
           botEntry.nameplate.text = `${bot.id.slice(0, 12)}`;
+          const nextFill = getBotNameColor(bot.id, isHighlighted);
+          if (!isHighlighted) {
+            botEntry.nameplate.alpha = 1;
+            botEntry.nameplate.style.fill = nextFill;
+          } else {
+            const shinePulse = 0.9 + Math.sin(globalTime * 5 + botHash) * 0.1;
+            botEntry.nameplate.alpha = shinePulse;
+            botEntry.nameplate.style.fill = [0xfffbeb, 0xfacc15, 0xf59e0b];
+          }
           botEntry.levelLabel.text = `Lv${bot.level ?? 1}`;
 
           if (prevFrame) {
@@ -1957,6 +2086,29 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     return () => { document.body.style.overflow = ''; };
   }, [isFullscreen]);
 
+  // Signal global layout when game fullscreen is active (used to hide top navbar).
+  useEffect(() => {
+    document.body.classList.toggle('game-renderer-fullscreen', isFullscreen);
+    return () => {
+      document.body.classList.remove('game-renderer-fullscreen');
+    };
+  }, [isFullscreen]);
+
+  // In fullscreen, render the map slightly smaller so top/bottom boundaries
+  // are always visible across browser zoom and display scaling differences.
+  useEffect(() => {
+    const app = appRef.current;
+    if (!app) return;
+    const canvas = app.canvas as HTMLCanvasElement;
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.objectFit = 'contain';
+    canvas.style.objectPosition = isFullscreen ? 'left center' : 'center center';
+    canvas.style.transformOrigin = 'center center';
+    canvas.style.transform = isFullscreen ? 'scale(0.96)' : 'scale(1)';
+    app.stage.y = isFullscreen ? 4 : 0;
+  }, [isFullscreen]);
+
   if (frames.length === 0) return null;
 
   /* ── derived data for scoreboard ── */
@@ -1996,8 +2148,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       <div className="flex flex-1 min-h-0">
 
         {/* ── Game Canvas + Event Overlay ── */}
-        <div className="flex-1 relative bg-[#050510] flex items-center justify-center overflow-hidden">
-          <div ref={containerRef} className="w-full h-full flex items-center justify-center" />
+        <div className={`flex-1 relative bg-[#050510] flex items-center overflow-hidden ${isFullscreen ? 'justify-start' : 'justify-center'}`}>
+          <div
+            ref={containerRef}
+            className={`w-full h-full flex items-center ${isFullscreen ? 'justify-start' : 'justify-center'}`}
+          />
 
           {/* Fullscreen Toggle */}
           <button
@@ -2178,41 +2333,95 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             <div className="border-t border-mc-border my-2" />
             <div className={`font-pixel text-mc-gold/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
             <div className="space-y-0.5 mb-1">
-              {([
-                ['basalt_top', 'Rock (breakable)'],
-                ['lava', 'Pit (dmg+stun)'],
-                ['polished_blackstone', 'Ramp (launch)'],
-                ['mud', 'Mud (sticky)'],
-                ['blue_ice', 'Ice (sliding)'],
-              ] as const).map(([tex, t]) => (
-                <div key={t} className="flex items-center gap-1">
-                  <span style={spriteIconStyle(tex, isFullscreen ? 14 : 10)} />
-                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
-                </div>
+              {OBSTACLE_LEGEND_DETAILS.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
+                    hoveredLegendItem?.label === item.label
+                      ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                      : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                  }`}
+                  onMouseEnter={() => setHoveredLegendItem(item)}
+                  onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                  onFocus={() => setHoveredLegendItem(item)}
+                  onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                >
+                  <span style={spriteIconStyle(item.tex ?? 'basalt_top', isFullscreen ? 14 : 10)} />
+                  <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
+                    {item.label}
+                  </span>
+                </button>
               ))}
             </div>
             <div className="space-y-0.5">
-              {([
-                ['sugar', 'Speed'],
-                ['iron_sword', 'Damage'],
-                ['cooked_beef', 'Health'],
-                ['iron_chestplate', 'Shield'],
-                ['compass_12', 'Magnet'],
-                ['gold_ingot', 'Treasure'],
-                ['experience_bottle', 'XP Bottle'],
-              ] as const).map(([tex, t]) => (
-                <div key={t} className="flex items-center gap-1">
-                  <span style={spriteIconStyle(tex, isFullscreen ? 14 : 10)} />
-                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
-                </div>
+              {ITEM_LEGEND_DETAILS.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
+                    hoveredLegendItem?.label === item.label
+                      ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                      : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                  }`}
+                  onMouseEnter={() => setHoveredLegendItem(item)}
+                  onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                  onFocus={() => setHoveredLegendItem(item)}
+                  onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                >
+                  <span style={spriteIconStyle(item.tex ?? 'sugar', isFullscreen ? 14 : 10)} />
+                  <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
+                    {item.label}
+                  </span>
+                </button>
               ))}
-              <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
+                  hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label
+                    ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                    : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                }`}
+                onMouseEnter={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
+                onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
+                onFocus={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
+                onBlur={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
+              >
                 <span
                   className={`flex-shrink-0 ${isFullscreen ? 'w-[14px] h-[14px]' : 'w-[10px] h-[10px]'}`}
-                  style={{ backgroundColor: '#2ecc40', borderRadius: 2 }}
+                  style={{ backgroundColor: CREEPER_LEGEND_DETAIL.color, borderRadius: 2 }}
                 />
-                <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>Creeper</span>
-              </div>
+                <span className={`${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
+                  {CREEPER_LEGEND_DETAIL.label}
+                </span>
+              </button>
+            </div>
+            <div className={`mt-2 p-2 bg-gradient-to-b from-mc-stone/60 to-mc-black/80 mc-block-border-inset min-h-[74px] ${isFullscreen ? 'space-y-1.5' : 'space-y-0.5'}`}>
+              {hoveredLegendItem ? (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    {hoveredLegendItem.tex ? (
+                      <span style={spriteIconStyle(hoveredLegendItem.tex, isFullscreen ? 16 : 12)} />
+                    ) : (
+                      <span
+                        className={`flex-shrink-0 ${isFullscreen ? 'w-[16px] h-[16px]' : 'w-[12px] h-[12px]'}`}
+                        style={{ backgroundColor: hoveredLegendItem.color, borderRadius: 2 }}
+                      />
+                    )}
+                    <div className={`font-pixel text-mc-gold ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>{hoveredLegendItem.label}</div>
+                  </div>
+                  <div className={`font-mono text-mc-textPrimary leading-tight ${isFullscreen ? 'text-[11px]' : 'text-[9px]'}`}>
+                    {hoveredLegendItem.line1}
+                  </div>
+                  <div className={`font-mono text-mc-textMuted leading-tight ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>
+                    {hoveredLegendItem.line2}
+                  </div>
+                </>
+              ) : (
+                <div className={`font-mono text-mc-textMuted leading-tight ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>
+                  Hover an item to see exact effects.
+                </div>
+              )}
             </div>
           </div>
         </div>

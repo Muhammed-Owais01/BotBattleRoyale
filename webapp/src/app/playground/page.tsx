@@ -352,6 +352,7 @@ export default function PlaygroundPage() {
                 results={gameResult.results}
                 theme={arenaTheme}
                 onFrameChange={setCurrentFrameIndex}
+                highlightBotId={user ? `${user.username}_bot` : undefined}
               />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-mc-textMuted gap-6">
