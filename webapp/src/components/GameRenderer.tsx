@@ -7,7 +7,7 @@ import {
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
 import { getBotSpritePath } from '@/lib/botSprite';
-import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X, Trophy } from 'lucide-react';
 
 /* ───────── types ───────── */
 interface BotFrame {
@@ -135,6 +135,12 @@ interface LegendDetail {
   line2: string;
   tex?: string;
   color?: string;
+}
+
+interface LeaderboardStats {
+  wins: number;
+  totalKills: number;
+  totalDamage: number;
 }
 
 const OBSTACLE_LEGEND_DETAILS: LegendDetail[] = [
@@ -532,12 +538,40 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [speed, setSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<LegendDetail | null>(null);
+  const [rankAnimations, setRankAnimations] = useState<Record<string, 'rank-up' | 'rank-down'>>({});
+  const [scoreFlashBotId, setScoreFlashBotId] = useState<string | null>(null);
+  const [matchSeconds, setMatchSeconds] = useState(0);
+  const [leaderboardStatsByBot, setLeaderboardStatsByBot] = useState<Record<string, LeaderboardStats>>({});
+  const previousRanksRef = useRef<Record<string, number>>({});
 
   // Keep a ref to the latest frames to avoid re-initializing Pixi whenever the array grows (important for live mode)
   const framesRef = useRef(frames);
   useEffect(() => {
     framesRef.current = frames;
   }, [frames]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/leaderboard')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!active || !data?.leaderboard) return;
+        const next: Record<string, LeaderboardStats> = {};
+        for (const row of data.leaderboard) {
+          const botId = row?.bot_id;
+          if (!botId) continue;
+          next[botId] = {
+            wins: row.wins ?? 0,
+            totalKills: row.total_kills ?? 0,
+            totalDamage: row.total_damage ?? 0,
+          };
+        }
+        setLeaderboardStatsByBot(next);
+      })
+      .catch(() => { });
+
+    return () => { active = false; };
+  }, []);
 
   /* ── initialize PixiJS ── */
   useEffect(() => {
@@ -2052,6 +2086,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.botFacing.clear();
       stateRef.current.lastStaticFrame = -1;
       setFrameIndex(0);
+      setMatchSeconds(0);
       setPlaying(true);
     } else {
       setPlaying(!playing);
@@ -2074,6 +2109,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     stateRef.current.botFacing.clear();
     stateRef.current.lastStaticFrame = -1;
     setFrameIndex(0);
+    setMatchSeconds(0);
     setPlaying(true);
   };
 
@@ -2126,17 +2162,42 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     app.stage.y = isFullscreen ? 4 : 0;
   }, [isFullscreen]);
 
-  if (frames.length === 0) return null;
+  useEffect(() => {
+    if (!isFullscreen || !playing) return;
+    const tick = window.setInterval(() => {
+      setMatchSeconds(prev => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [isFullscreen, playing]);
 
-  /* ── derived data for scoreboard ── */
+  /* ── derived data for fullscreen sidebars ── */
   const currentFrame = frames[Math.min(frameIndex, frames.length - 1)];
   const aliveCount = currentFrame?.bots.filter(b => b.alive).length ?? 0;
   const totalBots = currentFrame?.bots.length ?? 0;
+  const userBotId = highlightBotId;
+  const mm = String(Math.floor(matchSeconds / 60)).padStart(2, '0');
+  const ss = String(matchSeconds % 60).padStart(2, '0');
 
-  // Sort: alive first (by health desc), then dead
-  const sortedBots = [...(currentFrame?.bots ?? [])].sort((a, b) => {
+  // Live rankings sort: active bots by score/kills first, eliminated bots pinned to bottom.
+  const rankedBots = [...(currentFrame?.bots ?? [])].sort((a, b) => {
     if (a.alive !== b.alive) return a.alive ? -1 : 1;
+    const scoreDiff = (b.xp ?? 0) - (a.xp ?? 0);
+    if (scoreDiff !== 0) return scoreDiff;
+    const killDiff = (b.kills ?? 0) - (a.kills ?? 0);
+    if (killDiff !== 0) return killDiff;
     return b.health - a.health;
+  });
+
+  // Scoreboard rows: keep current match order and merge available lifetime aggregates.
+  const scoreboardRows = rankedBots.map((bot) => {
+    const lifetime = leaderboardStatsByBot[bot.id] ?? { wins: 0, totalKills: 0, totalDamage: 0 };
+    return {
+      bot,
+      wins: lifetime.wins,
+      lifetimeKills: lifetime.totalKills,
+      lifetimeDamage: lifetime.totalDamage,
+      lifetimeXp: null as number | null,
+    };
   });
 
   // Announcements: prioritize current frame, then backfill recent history.
@@ -2157,291 +2218,372 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     if (displayEvents.length >= 8) break;
   }
 
+  useEffect(() => {
+    const newRanks: Record<string, number> = {};
+    for (let i = 0; i < rankedBots.length; i++) {
+      newRanks[rankedBots[i].id] = i + 1;
+    }
+
+    const previous = previousRanksRef.current;
+    const movement: Record<string, 'rank-up' | 'rank-down'> = {};
+    for (const [id, rank] of Object.entries(newRanks)) {
+      const prevRank = previous[id];
+      if (!prevRank || prevRank === rank) continue;
+      movement[id] = rank < prevRank ? 'rank-up' : 'rank-down';
+    }
+
+    previousRanksRef.current = newRanks;
+    if (Object.keys(movement).length === 0) return;
+
+    setRankAnimations(movement);
+    const timer = window.setTimeout(() => setRankAnimations({}), 400);
+    return () => window.clearTimeout(timer);
+  }, [frameIndex, currentFrame]);
+
+  useEffect(() => {
+    const events = currentFrame?.events ?? [];
+    if (events.length === 0) return;
+
+    const scoringEvent = [...events].reverse().find((evt: any) => {
+      return [
+        'kill',
+        'damage',
+        'skill_damage',
+        'xp_gain',
+        'treasure_collect',
+        'item_collect',
+        'creeper_killed',
+      ].includes(evt?.type);
+    });
+
+    if (!scoringEvent) return;
+    const actorId = scoringEvent.killer ?? scoringEvent.attacker ?? scoringEvent.bot ?? null;
+    if (!actorId) return;
+
+    setScoreFlashBotId(actorId);
+    const timer = window.setTimeout(() => setScoreFlashBotId(null), 500);
+    return () => window.clearTimeout(timer);
+  }, [frameIndex, currentFrame]);
+
+  if (frames.length === 0) return null;
+
   return (
     <div className={isFullscreen
       ? 'fixed inset-0 z-[9999] bg-[#050510] flex flex-col'
       : 'flex flex-col h-full'
     }>
-      <div className="flex flex-1 min-h-0">
-
-        {/* ── Game Canvas + Event Overlay ── */}
-        <div className={`flex-1 relative bg-[#050510] flex items-center overflow-hidden ${isFullscreen ? 'justify-start' : 'justify-center'}`}>
+      <div className="flex-1 min-h-0">
+        {isFullscreen ? (
           <div
-            ref={containerRef}
-            className={`w-full h-full flex items-center ${isFullscreen ? 'justify-start' : 'justify-center'}`}
-          />
-
-          {/* Fullscreen Toggle */}
-          <button
-            onClick={() => setIsFullscreen(!isFullscreen)}
-            className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
-            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
+            className="h-full"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 280px 280px',
+              gap: '12px',
+              height: '100%',
+              padding: '12px',
+              alignItems: 'start',
+            }}
           >
-            {isFullscreen
-              ? <Minimize2 className="w-4 h-4" />
-              : <Maximize2 className="w-4 h-4" />
-            }
-          </button>
+            <div className="relative bg-[#050510] sw-card h-full overflow-hidden flex items-center justify-start">
+              <div ref={containerRef} className="w-full h-full flex items-center justify-start" />
 
-          {/* Event Log Overlay */}
-          <div className={`absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
-            }`}>
-            <div className={`font-pixel text-mc-gold mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
-            {displayEvents.length === 0 ? (
-              <div className={`font-mono text-mc-textMuted leading-tight ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
-                Waiting for events...
-              </div>
-            ) : (
-              displayEvents.map((evt: any, i: number) => {
-                const { text, cls } = formatEvent(evt);
-                return (
-                  <div key={i} className={`font-mono ${cls} truncate leading-tight ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
-                    {text}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* ── Scoreboard Panel ── */}
-        <div className={`bg-mc-black border-l-4 border-mc-grass overflow-y-auto flex-shrink-0 ${isFullscreen ? 'w-72' : 'w-52'
-          }`}>
-          <div className={isFullscreen ? 'p-4' : 'p-2.5'}>
-            {/* Title */}
-            <div className={`font-pixel text-mc-gold tracking-widest text-center mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'
-              }`}>
-              ═══ SCOREBOARD ═══
-            </div>
-
-            {/* Game Info */}
-            <div className={`font-mono space-y-0.5 mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'}`}>
-              {currentFrame?.phase && (
-                <div className="flex justify-between">
-                  <span className="text-mc-textMuted">Phase:</span>
-                  <span className={currentFrame.phase === 'spawn' ? 'text-purple-400' : 'text-mc-gold'}>
-                    {currentFrame.phase === 'spawn' ? '🌀 SPAWN' : '⚔️ BATTLE'}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-mc-textMuted">Turn:</span>
-                <span className="text-mc-textPrimary">{currentFrame?.turn ?? 0}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-mc-textMuted">Alive:</span>
-                <span className="text-mc-grass">
-                  {aliveCount}<span className="text-mc-cobbleLight">/{totalBots}</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Pulse Status */}
-            {currentFrame?.pulse?.active && (
-              <div className={`font-mono text-mc-redstone text-center py-1 mb-2 bg-mc-redstone/10 mc-block-border animate-pulse ${isFullscreen ? 'text-sm' : 'text-[10px]'
-                }`}>
-                ⚠ PULSE ACTIVE ⚠
-                <div className={isFullscreen ? 'text-xs text-mc-redstone/70' : 'text-[9px] text-mc-redstone/70'}>
-                  radius: {Math.round(currentFrame.pulse.radius ?? 0)}
-                </div>
-              </div>
-            )}
-
-            {/* Divider */}
-            <div className="border-t border-mc-border my-2" />
-
-            {/* Rankings */}
-            <div className={`font-pixel text-mc-textMuted mb-1.5 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>Rankings:</div>
-            <div className={isFullscreen ? 'space-y-2' : 'space-y-1'}>
-              {sortedBots.slice(0, 16).map((bot, i) => {
-                const hpPct = Math.max(0, Math.min(100, bot.health));
-                const hpColor = hpPct > 60
-                  ? 'bg-emerald-500'
-                  : hpPct > 30
-                    ? 'bg-amber-500'
-                    : 'bg-red-500';
-                const botLevel = bot.level ?? 1;
-                const botXP = bot.xp ?? 0;
-                return (
-                  <div key={bot.id} className={bot.alive ? '' : 'opacity-30'}>
-                    <div className="flex items-center gap-1.5">
-                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${i === 0 ? 'text-mc-gold' :
-                        i === 1 ? 'text-mc-textMuted' :
-                          i === 2 ? 'text-mc-dirt' :
-                            'text-mc-cobbleLight'
-                        }`}>{i + 1}</span>
-                      <img
-                        src={getBotSpritePath(bot.id ?? 'unknown')}
-                        alt={bot.id ?? 'unknown'}
-                        className={`rounded-sm flex-shrink-0 border border-cyan-400/60 ${isFullscreen ? 'w-4 h-4' : 'w-3 h-3'}`}
-                        style={{ imageRendering: 'pixelated', backgroundColor: '#0d0d2b' }}
-                      />
-                      <span className={`font-mono text-mc-textPrimary truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
-                        {bot.id.length > 12 ? bot.id.slice(0, 11) + '\u2026' : bot.id}
-                        <span className={`font-mono font-bold text-mc-gold ml-1 ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>Lv{botLevel}</span>
-                      </span>
-                      <span className={`font-mono text-mc-textMuted tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
-                        {Math.round(bot.health)}
-                      </span>
-                    </div>
-                    {/* HP Bar */}
-                    <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-mc-stone overflow-hidden ${isFullscreen ? 'h-[5px]' : 'h-[3px]'}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-200 ${hpColor}`}
-                          style={{ width: `${hpPct}%` }}
-                        />
-                      </div>
-                      {(bot.armor ?? 0) > 0 && (
-                        <span className={`text-sky-400 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{Math.round((bot.armor ?? 0) * 100)}%🛡</span>
-                      )}
-                      {(bot.kills ?? 0) > 0 && (
-                        <span className={`text-red-400 font-mono ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{bot.kills}💀</span>
-                      )}
-                    </div>
-                    {/* XP Bar */}
-                    <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-mc-stone/50 overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
-                        <div
-                          className="h-full bg-mc-gold/70 transition-all duration-200"
-                          style={{ width: `${Math.min(100, (botXP / Math.max(1, botLevel < 10 ? [50, 120, 200, 300, 420, 560, 720, 900, 1100][botLevel - 1] ?? 1100 : 1100)) * 100)}%` }}
-                        />
-                      </div>
-                      <span className={`text-mc-gold/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>
-                    </div>
-                    {/* Shield Bar */}
-                    {bot.shieldHp > 0 && (
-                      <div className="ml-4 mt-0.5 h-[2px] bg-mc-stone overflow-hidden">
-                        <div
-                          className="h-full bg-mc-sky/70"
-                          style={{ width: `${Math.min(100, (bot.shieldHp / 30) * 100)}%` }}
-                        />
-                      </div>
-                    )}
-                    {/* Buff Tags */}
-                    {bot.alive && bot.buffs && (
-                      <div className="ml-4 mt-0.5 flex gap-0.5 flex-wrap">
-                        {Object.entries(bot.buffs).map(([key, val]) => {
-                          const info = BUFF_INFO[key];
-                          if (!info || !val || val <= 0) return null;
-                          return (
-                            <span
-                              key={key}
-                              className={`leading-none px-0.5 rounded border ${info.cls} ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}
-                            >
-                              {info.label}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {/* Stunned */}
-                    {bot.stunned && bot.alive && (
-                      <div className={`ml-4 text-yellow-400 font-mono animate-pulse ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
-                        ⭐ STUNNED
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Legend */}
-            <div className="border-t border-mc-border my-2" />
-            <div className={`font-pixel text-mc-gold/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
-            <div className="space-y-0.5 mb-1">
-              {OBSTACLE_LEGEND_DETAILS.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
-                    hoveredLegendItem?.label === item.label
-                      ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
-                      : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
-                  }`}
-                  onMouseEnter={() => setHoveredLegendItem(item)}
-                  onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
-                  onFocus={() => setHoveredLegendItem(item)}
-                  onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
-                >
-                  <span style={spriteIconStyle(item.tex ?? 'basalt_top', isFullscreen ? 14 : 10)} />
-                  <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
-                    {item.label}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="space-y-0.5">
-              {ITEM_LEGEND_DETAILS.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
-                    hoveredLegendItem?.label === item.label
-                      ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
-                      : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
-                  }`}
-                  onMouseEnter={() => setHoveredLegendItem(item)}
-                  onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
-                  onFocus={() => setHoveredLegendItem(item)}
-                  onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
-                >
-                  <span style={spriteIconStyle(item.tex ?? 'sugar', isFullscreen ? 14 : 10)} />
-                  <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
-                    {item.label}
-                  </span>
-                </button>
-              ))}
               <button
-                type="button"
-                className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
-                  hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label
-                    ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
-                    : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
-                }`}
-                onMouseEnter={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
-                onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
-                onFocus={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
-                onBlur={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
+                onClick={() => setIsFullscreen(!isFullscreen)}
+                className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
+                title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+
+              <div className="absolute bottom-2 left-2 bg-mc-black/90 mc-block-border pointer-events-none p-3 max-w-[45%]">
+                <div className="font-pixel text-mc-gold mb-0.5 text-xs">═ EVENTS ═</div>
+                {displayEvents.length === 0 ? (
+                  <div className="font-mono text-mc-textMuted leading-tight text-sm">Waiting for events...</div>
+                ) : (
+                  displayEvents.map((evt: any, i: number) => {
+                    const { text, cls } = formatEvent(evt);
+                    return (
+                      <div key={i} className={`font-mono ${cls} truncate leading-tight text-sm`}>
+                        {text}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="sw-card flex flex-col h-full overflow-hidden">
+              <div
+                className="flex items-center gap-2 justify-between"
+                style={{ background: '#07071a', borderBottom: '2px solid #00e5ff44', padding: '10px 14px' }}
               >
                 <span
-                  className={`flex-shrink-0 ${isFullscreen ? 'w-[14px] h-[14px]' : 'w-[10px] h-[10px]'}`}
-                  style={{ backgroundColor: CREEPER_LEGEND_DETAIL.color, borderRadius: 2 }}
-                />
-                <span className={`${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
-                  {CREEPER_LEGEND_DETAIL.label}
+                  style={{
+                    fontFamily: '"Press Start 2P", monospace',
+                    fontSize: '0.65rem',
+                    color: '#00e5ff',
+                    textShadow: '0 0 8px #00e5ff88',
+                  }}
+                >
+                  ⚔ LIVE RANKINGS
                 </span>
-              </button>
+                <span style={{ fontFamily: '"VT323", monospace', fontSize: '1.1rem', color: '#FFD700' }}>
+                  {mm}:{ss} T{currentFrame?.turn ?? 0}
+                </span>
+              </div>
+              <div className="flex-1 overflow-y-auto p-2">
+                {rankedBots.map((bot, index) => {
+                  const isTop = index < 3;
+                  const isUser = !!userBotId && bot.id === userBotId;
+                  const isEliminated = !bot.alive;
+                  const rankAnim = rankAnimations[bot.id];
+                  const hpPct = Math.max(0, Math.min(100, bot.health ?? 0));
+                  const botLevel = Math.max(1, bot.level ?? 1);
+                  const botXP = Math.max(0, bot.xp ?? 0);
+                  const xpTarget = botLevel < 10
+                    ? ([50, 120, 200, 300, 420, 560, 720, 900, 1100][botLevel - 1] ?? 1100)
+                    : 1100;
+                  const xpPct = Math.max(0, Math.min(100, (botXP / Math.max(1, xpTarget)) * 100));
+
+                  let rowBorder = '#00e5ff22';
+                  let rowBg = '#0d0d2b';
+                  let rowShadow = 'none';
+                  if (index === 0) {
+                    rowBorder = '#FFD700aa';
+                    rowBg = 'linear-gradient(to right, #1a1500, #0d0d2b)';
+                    rowShadow = '0 0 8px #FFD70033';
+                  } else if (index === 1) {
+                    rowBorder = '#aaaaaa55';
+                    rowBg = 'linear-gradient(to right, #111111, #0d0d2b)';
+                  } else if (index === 2) {
+                    rowBorder = '#cd7f3255';
+                    rowBg = 'linear-gradient(to right, #150a00, #0d0d2b)';
+                  }
+                  if (isUser) {
+                    rowBorder = '#cc44ffaa';
+                    rowBg = 'linear-gradient(to right, #110022, #0d0d2b)';
+                    rowShadow = '0 0 8px #cc44ff33';
+                  }
+
+                  return (
+                    <div
+                      key={bot.id}
+                      className={`${rankAnim === 'rank-up' ? 'sw-rank-up' : ''} ${rankAnim === 'rank-down' ? 'sw-rank-down' : ''}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        marginBottom: '6px',
+                        background: rowBg,
+                        border: `2px solid ${isEliminated ? '#ff335533' : rowBorder}`,
+                        transition: 'all 0.3s ease',
+                        boxShadow: rowShadow,
+                        opacity: isEliminated ? 0.4 : 1,
+                      }}
+                    >
+                      <div style={{ width: 28, textAlign: 'center' }}>
+                        <span style={{ marginRight: isEliminated ? 2 : 0 }}>{isEliminated ? '☠' : ''}</span>
+                        {isTop ? (
+                          <Trophy size={14} color={index === 0 ? '#FFD700' : index === 1 ? '#aaaaaa' : '#cd7f32'} style={{ display: 'inline' }} />
+                        ) : (
+                          <span style={{ fontFamily: '"Press Start 2P", monospace', fontSize: '0.5rem', color: '#4a6070' }}>{index + 1}</span>
+                        )}
+                      </div>
+
+                      <div style={{ width: 28, height: 28, border: '1px solid #00e5ff44', background: '#07071a', flexShrink: 0 }}>
+                        <img
+                          src={getBotSpritePath(bot.id ?? 'unknown')}
+                          alt={bot.id ?? 'unknown'}
+                          width={28}
+                          height={28}
+                          style={{ imageRendering: 'pixelated', width: 28, height: 28 }}
+                        />
+                      </div>
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontFamily: '"Press Start 2P", monospace',
+                            fontSize: '0.55rem',
+                            color: '#e0f7fa',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            textDecoration: isEliminated ? 'line-through' : 'none',
+                          }}
+                        >
+                          {bot.id}
+                        </div>
+                        <div style={{ marginTop: 3, height: 4, background: '#1b1b36', border: '1px solid #00e5ff22', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              height: '100%',
+                              width: `${hpPct}%`,
+                              background: hpPct > 60 ? '#00ff88' : hpPct > 30 ? '#FFD700' : '#ff4444',
+                              transition: 'width 180ms linear',
+                            }}
+                          />
+                        </div>
+                        <div style={{ marginTop: 2, height: 3, background: '#1b1b36', border: '1px solid #FFD70022', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              height: '100%',
+                              width: `${xpPct}%`,
+                              background: '#00e5ff',
+                              transition: 'width 180ms linear',
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          fontFamily: '"VT323", monospace',
+                          fontSize: '1.5rem',
+                          color: '#00ff88',
+                          textShadow: '0 0 8px #00ff8866',
+                          minWidth: 36,
+                          textAlign: 'right',
+                        }}
+                      >
+                        {bot.xp ?? 0}
+                      </div>
+
+                      <div
+                        style={{
+                          fontFamily: '"VT323", monospace',
+                          fontSize: '1.1rem',
+                          color: '#ff4444',
+                          minWidth: 36,
+                          textAlign: 'right',
+                        }}
+                      >
+                        ☠ {bot.kills ?? 0}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            <div className={`mt-2 p-2 bg-gradient-to-b from-mc-stone/60 to-mc-black/80 mc-block-border-inset min-h-[74px] ${isFullscreen ? 'space-y-1.5' : 'space-y-0.5'}`}>
-              {hoveredLegendItem ? (
-                <>
-                  <div className="flex items-center gap-1.5">
-                    {hoveredLegendItem.tex ? (
-                      <span style={spriteIconStyle(hoveredLegendItem.tex, isFullscreen ? 16 : 12)} />
-                    ) : (
-                      <span
-                        className={`flex-shrink-0 ${isFullscreen ? 'w-[16px] h-[16px]' : 'w-[12px] h-[12px]'}`}
-                        style={{ backgroundColor: hoveredLegendItem.color, borderRadius: 2 }}
-                      />
-                    )}
-                    <div className={`font-pixel text-mc-gold ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>{hoveredLegendItem.label}</div>
-                  </div>
-                  <div className={`font-mono text-mc-textPrimary leading-tight ${isFullscreen ? 'text-[11px]' : 'text-[9px]'}`}>
-                    {hoveredLegendItem.line1}
-                  </div>
-                  <div className={`font-mono text-mc-textMuted leading-tight ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>
-                    {hoveredLegendItem.line2}
-                  </div>
-                </>
-              ) : (
-                <div className={`font-mono text-mc-textMuted leading-tight ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>
-                  Hover an item to see exact effects.
+
+            <div className="sw-card flex flex-col h-full overflow-y-auto overflow-x-hidden">
+              <div style={{ background: '#07071a', borderBottom: '2px solid #00e5ff44', padding: '10px 14px', fontFamily: '"Press Start 2P", monospace', fontSize: '0.7rem', color: '#00e5ff', textShadow: '0 0 8px #00e5ff88' }}>
+                📖 ARENA LEGEND
+              </div>
+
+              <div className="p-2">
+                <div className="space-y-0.5 mb-1">
+                  {OBSTACLE_LEGEND_DETAILS.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
+                        hoveredLegendItem?.label === item.label
+                          ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                          : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                      }`}
+                      onMouseEnter={() => setHoveredLegendItem(item)}
+                      onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                      onFocus={() => setHoveredLegendItem(item)}
+                      onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                    >
+                      <span style={spriteIconStyle(item.tex ?? 'basalt_top', 14)} />
+                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-base`}>
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
                 </div>
-              )}
+
+                <div className="space-y-0.5">
+                  {ITEM_LEGEND_DETAILS.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
+                        hoveredLegendItem?.label === item.label
+                          ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                          : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                      }`}
+                      onMouseEnter={() => setHoveredLegendItem(item)}
+                      onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                      onFocus={() => setHoveredLegendItem(item)}
+                      onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                    >
+                      <span style={spriteIconStyle(item.tex ?? 'sugar', 14)} />
+                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-base`}>
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${
+                      hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label
+                        ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                        : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                    }`}
+                    onMouseEnter={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
+                    onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
+                    onFocus={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
+                    onBlur={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
+                  >
+                    <span className="flex-shrink-0 w-[14px] h-[14px]" style={{ backgroundColor: CREEPER_LEGEND_DETAIL.color, borderRadius: 2 }} />
+                    <span className={`${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-base`}>
+                      {CREEPER_LEGEND_DETAIL.label}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="mt-2 p-2 bg-gradient-to-b from-mc-stone/60 to-mc-black/80 mc-block-border-inset min-h-[74px] space-y-1.5">
+                  {hoveredLegendItem ? (
+                    <>
+                      <div className="flex items-center gap-1.5">
+                        {hoveredLegendItem.tex ? (
+                          <span style={spriteIconStyle(hoveredLegendItem.tex, 16)} />
+                        ) : (
+                          <span className="flex-shrink-0 w-[16px] h-[16px]" style={{ backgroundColor: hoveredLegendItem.color, borderRadius: 2 }} />
+                        )}
+                        <div className="font-pixel text-mc-gold text-xs">{hoveredLegendItem.label}</div>
+                      </div>
+                      <div className="font-mono text-mc-textPrimary leading-tight text-sm">{hoveredLegendItem.line1}</div>
+                      <div className="font-mono text-mc-textMuted leading-tight text-sm">{hoveredLegendItem.line2}</div>
+                    </>
+                  ) : (
+                    <div className="font-mono text-mc-textMuted leading-tight text-sm">Hover an item to see exact effects.</div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex h-full">
+            <div className="flex-1 relative bg-[#050510] flex items-center overflow-hidden justify-center">
+              <div ref={containerRef} className="w-full h-full flex items-center justify-center" />
+              <button
+                onClick={() => setIsFullscreen(!isFullscreen)}
+                className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
+                title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+              <div className="absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none p-1.5 max-w-[50%]">
+                <div className="font-pixel text-mc-gold mb-0.5 text-[8px]">═ EVENTS ═</div>
+                {displayEvents.length === 0 ? (
+                  <div className="font-mono text-mc-textMuted leading-tight text-[9px]">Waiting for events...</div>
+                ) : (
+                  displayEvents.map((evt: any, i: number) => {
+                    const { text, cls } = formatEvent(evt);
+                    return <div key={i} className={`font-mono ${cls} truncate leading-tight text-[9px]`}>{text}</div>;
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Controls Bar ── */}
