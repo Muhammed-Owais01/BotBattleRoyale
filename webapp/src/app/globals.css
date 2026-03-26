@@ -28,6 +28,10 @@ body {
   overflow-x: hidden;
 }
 
+body.game-renderer-fullscreen .app-navbar {
+  display: none !important;
+}
+
 /* ===== Scrollbar ===== */
 ::-webkit-scrollbar {
   width: 6px;
@@ -102,6 +106,24 @@ body {
 
 .animate-sw-line-unlock {
   animation: swLineUnlock 500ms ease-out;
+}
+
+@keyframes rankUp {
+  0% { transform: translateY(4px); background: #002200; }
+  100% { transform: translateY(0px); background: inherit; }
+}
+
+@keyframes rankDown {
+  0% { transform: translateY(-4px); background: #220000; }
+  100% { transform: translateY(0px); background: inherit; }
+}
+
+.sw-rank-up {
+  animation: rankUp 400ms ease;
+}
+
+.sw-rank-down {
+  animation: rankDown 400ms ease;
 }
 
 @keyframes mcLoad {

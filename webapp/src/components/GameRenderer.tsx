@@ -6,8 +6,8 @@ import {
 } from 'pixi.js';
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
-import { getBotSpritePath } from '@/lib/botSprite';
-import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X } from 'lucide-react';
+import { getBotSpritePath, getBotFaceSpritePath } from '@/lib/botSprite';
+import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X, Trophy } from 'lucide-react';
 import { AbilityVFXEngine } from './AbilityVFXEngine';
 
 /* ───────── types ───────── */
@@ -92,6 +92,7 @@ interface Props {
   theme?: ArenaTheme;
   onFrameChange?: (frameIndex: number) => void;
   live?: boolean;
+  highlightBotId?: string;
 }
 
 /* ───────── constants ───────── */
@@ -99,6 +100,9 @@ const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
 const BOT_SPRITE_SIZE = CELL * 2; // ~101px, clearly larger on-field bots
 const BOT_FOOT_Y = CELL - 2; // visual foot contact point within a tile
+const BOT_SPRITE_TOP_Y = BOT_FOOT_Y - BOT_SPRITE_SIZE;
+const BOT_NAMEPLATE_Y = BOT_SPRITE_TOP_Y - 8;
+const BOT_LEVEL_LABEL_Y = BOT_NAMEPLATE_Y - 20;
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -124,6 +128,105 @@ const OBSTACLE_COLORS: Record<string, number> = {
 const ITEM_COLORS: Record<string, number> = {
   speed: 0x06b6d4, damage: 0xb91c1c, health: 0x10b981, shield: 0x8b5cf6, magnet: 0xf59e0b,
   treasure: 0xfbbf24, exp_bottle: 0x22d3ee,
+};
+
+interface LegendDetail {
+  label: string;
+  line1: string;
+  line2: string;
+  tex?: string;
+  color?: string;
+}
+
+interface LeaderboardStats {
+  wins: number;
+  totalKills: number;
+  totalDamage: number;
+}
+
+const OBSTACLE_LEGEND_DETAILS: LegendDetail[] = [
+  {
+    tex: 'basalt_top',
+    label: 'Rock (breakable)',
+    line1: 'Blocks movement and can be destroyed by repeated pushes.',
+    line2: 'Rock HP ranges from 30 to 60.',
+  },
+  {
+    tex: 'lava',
+    label: 'Pit',
+    line1: 'Deals 15 damage on contact.',
+    line2: 'Also stuns the bot for the next turn.',
+  },
+  {
+    tex: 'polished_blackstone',
+    label: 'Ramp',
+    line1: 'Launches bots 2 cells in the ramp direction.',
+    line2: 'Can chain into hazards if the landing path is unsafe.',
+  },
+  {
+    tex: 'mud',
+    label: 'Mud',
+    line1: 'Sticky terrain that stuns the bot.',
+    line2: 'Stunned bots are forced to stay on their next turn.',
+  },
+  {
+    tex: 'blue_ice',
+    label: 'Ice',
+    line1: 'Causes sliding movement in the travel direction.',
+    line2: 'Slide continues until blocked by an obstacle or wall.',
+  },
+];
+
+const ITEM_LEGEND_DETAILS: LegendDetail[] = [
+  {
+    tex: 'sugar',
+    label: 'Speed',
+    line1: 'Applies speed buff for 12 turns.',
+    line2: 'Bot can take 2 moves per turn while active.',
+  },
+  {
+    tex: 'iron_sword',
+    label: 'Damage',
+    line1: 'Applies damage buff for 12 turns.',
+    line2: 'Push damage is doubled while active.',
+  },
+  {
+    tex: 'cooked_beef',
+    label: 'Health',
+    line1: 'Restores up to 30 HP instantly.',
+    line2: 'Healing is capped at 100 max HP.',
+  },
+  {
+    tex: 'iron_chestplate',
+    label: 'Shield',
+    line1: 'Adds up to 30 shield HP (max 50).',
+    line2: 'Also applies shield status for 12 turns.',
+  },
+  {
+    tex: 'compass_12',
+    label: 'Magnet',
+    line1: 'Applies magnet buff for 12 turns.',
+    line2: 'Pulls the nearest item each turn.',
+  },
+  {
+    tex: 'gold_ingot',
+    label: 'Treasure',
+    line1: 'Grants 15-35 XP immediately.',
+    line2: 'Also grants a random bonus: HP, shield, speed, or damage.',
+  },
+  {
+    tex: 'experience_bottle',
+    label: 'XP Bottle',
+    line1: 'Applies XP boost for 10 turns.',
+    line2: 'Doubles all XP gained while active.',
+  },
+] as const;
+
+const CREEPER_LEGEND_DETAIL: LegendDetail = {
+  label: 'Creeper',
+  color: '#2ecc40',
+  line1: 'Aggros nearby bots and explodes after a 3-turn fuse.',
+  line2: 'Explosion deals 25 damage in radius 2.',
 };
 
 const BUFF_INFO: Record<string, { label: string; cls: string }> = {
@@ -171,6 +274,22 @@ function hashCode(s: string) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
   return Math.abs(h);
+}
+
+const OTHER_BOT_NAME_COLORS = [
+  0x67e8f9,
+  0x93c5fd,
+  0xa7f3d0,
+  0xfde68a,
+  0xf9a8d4,
+  0xc4b5fd,
+  0xfca5a5,
+  0x86efac,
+];
+
+function getBotNameColor(botName: string, highlight: boolean): number {
+  if (highlight) return 0xfacc15;
+  return OTHER_BOT_NAME_COLORS[hashCode(botName) % OTHER_BOT_NAME_COLORS.length] ?? 0x67e8f9;
 }
 
 const PALETTES: [number, number, number][][] = [
@@ -239,25 +358,27 @@ function createBotSprite(
 }
 
 // Creates the cyan nameplate shown above the bot
-function createBotNameplate(botName: string): Text {
+function createBotNameplate(botName: string, highlight = false): Text {
   const safeName = botName || 'unknown';
+  const fillColor = getBotNameColor(safeName, highlight);
   const plate = new Text({
     text: safeName,
     style: new TextStyle({
-      fontFamily: '"Press Start 2P", monospace',
-      fontSize: 9,
-      fill: 0x67e8f9,
+      fontFamily: ' "Press Start 2P", monospace',
+      fontSize: highlight ? 20 : 17,
+      fill: highlight ? [0xfffbeb, 0xfacc15, 0xf59e0b] : fillColor,
       stroke: { color: 0x000000, width: 3 },
       dropShadow: {
-        alpha: 0.8,
-        blur: 2,
-        color: 0x000000,
-        distance: 1,
+        alpha: highlight ? 0.95 : 0.8,
+        blur: highlight ? 4 : 2,
+        color: highlight ? 0xf59e0b : 0x000000,
+        distance: highlight ? 2 : 1,
       },
       align: 'center',
     }),
   });
-  plate.anchor.set(0.5, 1);
+  // Top anchor keeps the label from shifting upward when font size increases.
+  plate.anchor.set(0.5, 0);
   return plate;
 }
 
@@ -303,6 +424,13 @@ function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
 }
 
+function cleanCombatantName(name: any): string {
+  const raw = String(name ?? '').trim();
+  if (!raw) return 'unknown';
+  return raw.replace(/^killed\s+by\s+/i, '').trim();
+}
+
+
 /* ───────── skill name helpers for event log ───────── */
 const SKILL_NAMES: Record<string, string> = {
   ember_toss: 'Ember Toss', fireball: 'Fireball', inferno_wave: 'Inferno Wave',
@@ -317,7 +445,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
     case 'damage':
       return { text: `⚔ ${evt.attacker} → ${evt.target} (${evt.amount} dmg)`, cls: 'text-red-400' };
     case 'kill':
-      return { text: `💀 ${evt.killer} eliminated ${evt.victim}!`, cls: 'text-yellow-400 font-bold' };
+      return { text: `${cleanCombatantName(evt.killer)} -> ${cleanCombatantName(evt.victim)}`, cls: 'text-yellow-400 font-bold' };
     case 'item_collect':
       return { text: `✦ ${evt.bot} got ${evt.itemType}`, cls: 'text-emerald-400' };
     case 'push':
@@ -331,9 +459,9 @@ function formatEvent(evt: any): { text: string; cls: string } {
     case 'xp_gain':
       return { text: `⭐ ${evt.bot} +${evt.amount} XP (${evt.source})`, cls: 'text-yellow-300' };
     case 'level_up':
-      return { text: `🌟 ${evt.bot} promoted to Level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
+      return { text: `⬆ ${evt.bot} has reached level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
     case 'levelup':
-      return { text: `🌟 ${evt.bot} promoted to Level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
+      return { text: `⬆ ${evt.bot} has reached level ${evt.newLevel}`, cls: 'text-amber-300 font-bold' };
     case 'treasure_collect':
       return { text: `🎁 ${evt.bot} opened treasure! +${evt.xp}XP & ${evt.bonus}`, cls: 'text-yellow-400 font-bold' };
     case 'creeper_spawn':
@@ -379,7 +507,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const botTexturesReadyRef = useRef(false);
@@ -402,6 +530,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       trail: Graphics; baseScaleX: number; baseScaleY: number;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
+    botFacing: new Map<string, 1 | -1>(),
     lastBotLevel: new Map<string, number>(),
     deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     hitFlashTimers: new Map<string, ReturnType<typeof setTimeout>>(),
@@ -417,12 +546,41 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hoveredLegendItem, setHoveredLegendItem] = useState<LegendDetail | null>(null);
+  const [rankAnimations, setRankAnimations] = useState<Record<string, 'rank-up' | 'rank-down'>>({});
+  const [scoreFlashBotId, setScoreFlashBotId] = useState<string | null>(null);
+  const [matchSeconds, setMatchSeconds] = useState(0);
+  const [leaderboardStatsByBot, setLeaderboardStatsByBot] = useState<Record<string, LeaderboardStats>>({});
+  const previousRanksRef = useRef<Record<string, number>>({});
 
   // Keep a ref to the latest frames to avoid re-initializing Pixi whenever the array grows (important for live mode)
   const framesRef = useRef(frames);
   useEffect(() => {
     framesRef.current = frames;
   }, [frames]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/leaderboard')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!active || !data?.leaderboard) return;
+        const next: Record<string, LeaderboardStats> = {};
+        for (const row of data.leaderboard) {
+          const botId = row?.bot_id;
+          if (!botId) continue;
+          next[botId] = {
+            wins: row.wins ?? 0,
+            totalKills: row.total_kills ?? 0,
+            totalDamage: row.total_damage ?? 0,
+          };
+        }
+        setLeaderboardStatsByBot(next);
+      })
+      .catch(() => { });
+
+    return () => { active = false; };
+  }, []);
 
   /* ── initialize PixiJS ── */
   useEffect(() => {
@@ -465,6 +623,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       canvas.style.width = '100%';
       canvas.style.height = '100%';
       canvas.style.objectFit = 'contain';
+      canvas.style.objectPosition = 'center center';
+      canvas.style.display = 'block';
 
       const state = stateRef.current;
 
@@ -479,7 +639,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const pulseLayer = new Container();
       const dangerLayer = new Container();
       const skillVfxLayer = new Container();
-      vfxEngine = new AbilityVFXEngine(worldContainer, CELL); 
+      vfxEngine = new AbilityVFXEngine(worldContainer, CELL);
 
       // Re-order layers to ensure correct depth: 
       // Decals (low), Spells (mid-high), Overlay (highest)
@@ -1025,6 +1185,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             c.addChild(shadow);
 
             const safeName = bot.id ?? 'unknown';
+            const isHighlighted = !!highlightBotId && bot.id === highlightBotId;
             const sprite = createBotSprite(safeName, CELL / 2, BOT_FOOT_Y);
             c.addChild(sprite);
 
@@ -1036,13 +1197,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const hpBar = new Graphics();
             c.addChild(hpBar);
 
-            const nameplate = createBotNameplate(safeName.slice(0, 12));
+            const nameplate = createBotNameplate(safeName.slice(0, 12), isHighlighted);
             nameplate.x = CELL / 2;
-            nameplate.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 8;
+            nameplate.y = BOT_NAMEPLATE_Y;
             c.addChild(nameplate);
 
             const levelStyle = new TextStyle({
-              fontSize: 11,
+              fontSize: 16,
               fill: 0xfcd34d,
               fontWeight: 'bold',
               fontFamily: '"Press Start 2P", monospace',
@@ -1055,9 +1216,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               }
             });
             const levelLabel = new Text({ text: `Lv${bot.level ?? 1}`, style: levelStyle });
-            levelLabel.anchor.set(0.5, 1);
+            levelLabel.anchor.set(0.5, 0);
             levelLabel.x = CELL / 2;
-            levelLabel.y = BOT_FOOT_Y - BOT_SPRITE_SIZE - 22;
+            levelLabel.y = BOT_LEVEL_LABEL_Y;
             c.addChild(levelLabel);
 
             const trail = new Graphics();
@@ -1130,16 +1291,38 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const botHash = bot.id.charCodeAt(0) + (bot.id.charCodeAt(1) || 0) * 7;
           const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.2;
           const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
+
+          // Keep bots facing left by default; flip horizontally when moving right.
+          let facingX = state.botFacing.get(bot.id) ?? 1;
+          if (prevFrame) {
+            const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
+            if (prev) {
+              if (bot.x > prev.x) facingX = -1;
+              else if (bot.x < prev.x) facingX = 1;
+            }
+          }
+          state.botFacing.set(bot.id, facingX);
+
           botEntry.sprite.x = CELL / 2;
           botEntry.sprite.y = BOT_FOOT_Y + bobY;
-          botEntry.sprite.scale.set(botEntry.baseScaleX * bobScale, botEntry.baseScaleY * bobScale);
+          botEntry.sprite.scale.set(Math.abs(botEntry.baseScaleX) * facingX * bobScale, botEntry.baseScaleY * bobScale);
 
           botEntry.container.x = bx + state.shakeX;
           botEntry.container.y = by + state.shakeY;
           botEntry.container.visible = true;
 
           // Update label dynamically with current level
+          const isHighlighted = !!highlightBotId && bot.id === highlightBotId;
           botEntry.nameplate.text = `${bot.id.slice(0, 12)}`;
+          const nextFill = getBotNameColor(bot.id, isHighlighted);
+          if (!isHighlighted) {
+            botEntry.nameplate.alpha = 1;
+            botEntry.nameplate.style.fill = nextFill;
+          } else {
+            const shinePulse = 0.9 + Math.sin(globalTime * 5 + botHash) * 0.1;
+            botEntry.nameplate.alpha = shinePulse;
+            botEntry.nameplate.style.fill = [0xfffbeb, 0xfacc15, 0xf59e0b];
+          }
           botEntry.levelLabel.text = `Lv${bot.level ?? 1}`;
 
           if (prevFrame) {
@@ -1221,7 +1404,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.hpBar.stroke({ color: 0x92400e, width: 2, alpha: 0.5 });
           }
 
-          botEntry.sprite.scale.set(botEntry.baseScaleX * spriteScale, botEntry.baseScaleY * spriteScale);
+          botEntry.sprite.scale.set(Math.abs(botEntry.baseScaleX) * facingX * spriteScale, botEntry.baseScaleY * spriteScale);
         }
 
         // Remove dead bots with brief white flash before cleanup.
@@ -1243,6 +1426,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               latest.container.destroy({ children: false });
               state.botGfx.delete(id);
               state.botDisplayPos.delete(id);
+              state.botFacing.delete(id);
               state.lastBotLevel.delete(id);
               state.deathCleanupTimers.delete(id);
             }, 150);
@@ -1378,7 +1562,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         if (t > 0.5 && state.lastVfxFrame !== state.frameIndex) {
           state.lastVfxFrame = state.frameIndex;
           if (frame.events) {
-            
+
             // Delegate all ability/spell visuals to the dedicated engine
             // Pass a proxy that always provides the current world-center position of the bot
             if (vfxEngine) vfxEngine.processEvents(frame.events, (botId: string) => {
@@ -1394,7 +1578,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             // Handle UI/impact events directly in GameRenderer
             for (const evt of frame.events) {
               if (state.particles.length >= MAX_PARTICLES) break;
-              
+
               if (evt.type === 'damage' && evt.pos) {
                 if (typeof evt.target === 'string') flashBotHit(evt.target);
                 state.particles.push(
@@ -1465,7 +1649,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 particleLayer.addChild(deathGfx);
                 state.blastMarks.push({ x: kx, y: ky, gfx: deathGfx, life: 40, maxLife: 40 });
               }
-              
+
               // Residual skill events that aren't strictly main abilities
               if (evt.type === 'skill_unlock' && evt.pos) {
                 const ux = evt.pos[0] * CELL + CELL / 2;
@@ -1621,6 +1805,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.hitFlashTimers.clear();
       stateRef.current.botGfx.clear();
       stateRef.current.botDisplayPos.clear();
+      stateRef.current.botFacing.clear();
       stateRef.current.lastBotLevel.clear();
       stateRef.current.particles = [];
       stateRef.current.blastMarks = [];
@@ -1641,8 +1826,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.frameIndex = 0;
       stateRef.current.elapsed = 0;
       stateRef.current.botDisplayPos.clear();
+      stateRef.current.botFacing.clear();
       stateRef.current.lastStaticFrame = -1;
       setFrameIndex(0);
+      setMatchSeconds(0);
       setPlaying(true);
     } else {
       setPlaying(!playing);
@@ -1662,8 +1849,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     stateRef.current.frameIndex = 0;
     stateRef.current.elapsed = 0;
     stateRef.current.botDisplayPos.clear();
+    stateRef.current.botFacing.clear();
     stateRef.current.lastStaticFrame = -1;
     setFrameIndex(0);
+    setMatchSeconds(0);
     setPlaying(true);
   };
 
@@ -1693,17 +1882,65 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     return () => { document.body.style.overflow = ''; };
   }, [isFullscreen]);
 
-  if (frames.length === 0) return null;
+  // Signal global layout when game fullscreen is active (used to hide top navbar).
+  useEffect(() => {
+    document.body.classList.toggle('game-renderer-fullscreen', isFullscreen);
+    return () => {
+      document.body.classList.remove('game-renderer-fullscreen');
+    };
+  }, [isFullscreen]);
 
-  /* ── derived data for scoreboard ── */
+  // In fullscreen, render the map slightly smaller so top/bottom boundaries
+  // are always visible across browser zoom and display scaling differences.
+  useEffect(() => {
+    const app = appRef.current;
+    if (!app) return;
+    const canvas = app.canvas as HTMLCanvasElement;
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.objectFit = 'contain';
+    canvas.style.objectPosition = isFullscreen ? 'left center' : 'center center';
+    canvas.style.transformOrigin = 'center center';
+    canvas.style.transform = isFullscreen ? 'scale(0.96)' : 'scale(1)';
+    app.stage.y = isFullscreen ? 4 : 0;
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    if (!isFullscreen || !playing) return;
+    const tick = window.setInterval(() => {
+      setMatchSeconds(prev => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [isFullscreen, playing]);
+
+  /* ── derived data for fullscreen sidebars ── */
   const currentFrame = frames[Math.min(frameIndex, frames.length - 1)];
   const aliveCount = currentFrame?.bots.filter(b => b.alive).length ?? 0;
   const totalBots = currentFrame?.bots.length ?? 0;
+  const userBotId = highlightBotId;
+  const mm = String(Math.floor(matchSeconds / 60)).padStart(2, '0');
+  const ss = String(matchSeconds % 60).padStart(2, '0');
 
-  // Sort: alive first (by health desc), then dead
-  const sortedBots = [...(currentFrame?.bots ?? [])].sort((a, b) => {
+  // Live rankings sort: active bots by score/kills first, eliminated bots pinned to bottom.
+  const rankedBots = [...(currentFrame?.bots ?? [])].sort((a, b) => {
     if (a.alive !== b.alive) return a.alive ? -1 : 1;
+    const scoreDiff = (b.xp ?? 0) - (a.xp ?? 0);
+    if (scoreDiff !== 0) return scoreDiff;
+    const killDiff = (b.kills ?? 0) - (a.kills ?? 0);
+    if (killDiff !== 0) return killDiff;
     return b.health - a.health;
+  });
+
+  // Scoreboard rows: keep current match order and merge available lifetime aggregates.
+  const scoreboardRows = rankedBots.map((bot) => {
+    const lifetime = leaderboardStatsByBot[bot.id] ?? { wins: 0, totalKills: 0, totalDamage: 0 };
+    return {
+      bot,
+      wins: lifetime.wins,
+      lifetimeKills: lifetime.totalKills,
+      lifetimeDamage: lifetime.totalDamage,
+      lifetimeXp: null as number | null,
+    };
   });
 
   // Announcements: prioritize current frame, then backfill recent history.
@@ -1724,234 +1961,476 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     if (displayEvents.length >= 8) break;
   }
 
+  useEffect(() => {
+    const newRanks: Record<string, number> = {};
+    for (let i = 0; i < rankedBots.length; i++) {
+      newRanks[rankedBots[i].id] = i + 1;
+    }
+
+    const previous = previousRanksRef.current;
+    const movement: Record<string, 'rank-up' | 'rank-down'> = {};
+    for (const [id, rank] of Object.entries(newRanks)) {
+      const prevRank = previous[id];
+      if (!prevRank || prevRank === rank) continue;
+      movement[id] = rank < prevRank ? 'rank-up' : 'rank-down';
+    }
+
+    previousRanksRef.current = newRanks;
+    if (Object.keys(movement).length === 0) return;
+
+    setRankAnimations(movement);
+    const timer = window.setTimeout(() => setRankAnimations({}), 400);
+    return () => window.clearTimeout(timer);
+  }, [frameIndex, currentFrame]);
+
+  useEffect(() => {
+    const events = currentFrame?.events ?? [];
+    if (events.length === 0) return;
+
+    const scoringEvent = [...events].reverse().find((evt: any) => {
+      return [
+        'kill',
+        'damage',
+        'skill_damage',
+        'xp_gain',
+        'treasure_collect',
+        'item_collect',
+        'creeper_killed',
+      ].includes(evt?.type);
+    });
+
+    if (!scoringEvent) return;
+    const actorId = scoringEvent.killer ?? scoringEvent.attacker ?? scoringEvent.bot ?? null;
+    if (!actorId) return;
+
+    setScoreFlashBotId(actorId);
+    const timer = window.setTimeout(() => setScoreFlashBotId(null), 500);
+    return () => window.clearTimeout(timer);
+  }, [frameIndex, currentFrame]);
+
+  if (frames.length === 0) return null;
+
   return (
     <div className={isFullscreen
-      ? 'fixed inset-0 z-[9999] bg-[#050510] flex flex-col'
+      ? 'fixed inset-0 z-[9999] bg-mc-black flex flex-col'
       : 'flex flex-col h-full'
     }>
-      <div className="flex flex-1 min-h-0">
-
-        {/* ── Game Canvas + Event Overlay ── */}
-        <div className="flex-1 relative bg-[#050510] flex items-center justify-center overflow-hidden">
-          <div ref={containerRef} className="w-full h-full flex items-center justify-center" />
-
-          {/* Fullscreen Toggle */}
-          <button
-            onClick={() => setIsFullscreen(!isFullscreen)}
-            className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
-            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
+      <div className="flex-1 min-h-0">
+        {isFullscreen ? (
+          <div
+            className="h-full"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 280px 280px',
+              gap: '12px',
+              height: '100%',
+              padding: '12px',
+              alignItems: 'start',
+            }}
           >
-            {isFullscreen
-              ? <Minimize2 className="w-4 h-4" />
-              : <Maximize2 className="w-4 h-4" />
-            }
-          </button>
+            <div className="relative bg-mc-black mc-block-border h-full overflow-hidden flex items-center justify-start shadow-mc-raised">
+              <div ref={containerRef} className="w-full h-full flex items-center justify-start" />
 
-          {/* Event Log Overlay */}
-          <div className={`absolute bottom-1 left-1 bg-mc-black/90 mc-block-border pointer-events-none ${isFullscreen ? 'p-3 max-w-[40%]' : 'p-1.5 max-w-[50%]'
-            }`}>
-            <div className={`font-pixel text-mc-gold mb-0.5 ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>═ EVENTS ═</div>
-            {displayEvents.length === 0 ? (
-              <div className={`font-mono text-mc-textMuted leading-tight ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
-                Waiting for events...
-              </div>
-            ) : (
-              displayEvents.map((evt: any, i: number) => {
-                const { text, cls } = formatEvent(evt);
-                return (
-                  <div key={i} className={`font-mono ${cls} truncate leading-tight ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
-                    {text}
+              <button
+                onClick={() => setIsFullscreen(!isFullscreen)}
+                className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
+                title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+
+              <div className="absolute top-3 left-3 pointer-events-none max-w-[48%] flex flex-col gap-1">
+                {displayEvents.length === 0 ? (
+                  <div className="font-mono text-mc-textPrimary leading-tight text-lg tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]">
+                    Waiting for events...
                   </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* ── Scoreboard Panel ── */}
-        <div className={`bg-mc-black border-l-4 border-mc-grass overflow-y-auto flex-shrink-0 ${isFullscreen ? 'w-72' : 'w-52'
-          }`}>
-          <div className={isFullscreen ? 'p-4' : 'p-2.5'}>
-            {/* Title */}
-            <div className={`font-pixel text-mc-gold tracking-widest text-center mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'
-              }`}>
-              ═══ SCOREBOARD ═══
+                ) : (
+                  displayEvents.map((evt: any, i: number) => {
+                    const { text, cls } = formatEvent(evt);
+                    if (evt?.type === 'kill') {
+                      const killer = cleanCombatantName(evt.killer);
+                      const victim = cleanCombatantName(evt.victim);
+                      return (
+                        <div
+                          key={i}
+                          className="flex items-center gap-1.5 leading-tight text-lg font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)] text-yellow-400"
+                        >
+                          <div
+                            style={{
+                              width: 24,
+                              height: 24,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(killer)}
+                              alt={killer}
+                              width={24}
+                              height={24}
+                              style={{ imageRendering: 'pixelated', width: 24, height: 24 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[120px]">{killer}</span>
+                          <span>{'->'}</span>
+                          <div
+                            style={{
+                              width: 24,
+                              height: 24,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(victim)}
+                              alt={victim}
+                              width={24}
+                              height={24}
+                              style={{ imageRendering: 'pixelated', width: 24, height: 24 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[120px]">{victim}</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={i}
+                        className={`font-mono ${cls} truncate leading-tight text-lg font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]`}
+                      >
+                        {text}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
 
-            {/* Game Info */}
-            <div className={`font-mono space-y-0.5 mb-2 ${isFullscreen ? 'text-sm' : 'text-[10px]'}`}>
-              {currentFrame?.phase && (
-                <div className="flex justify-between">
-                  <span className="text-mc-textMuted">Phase:</span>
-                  <span className={currentFrame.phase === 'spawn' ? 'text-purple-400' : 'text-mc-gold'}>
-                    {currentFrame.phase === 'spawn' ? '🌀 SPAWN' : '⚔️ BATTLE'}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-mc-textMuted">Turn:</span>
-                <span className="text-mc-textPrimary">{currentFrame?.turn ?? 0}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-mc-textMuted">Alive:</span>
-                <span className="text-mc-grass">
-                  {aliveCount}<span className="text-mc-cobbleLight">/{totalBots}</span>
+            <div className="flex flex-col h-full overflow-hidden bg-mc-cobble mc-block-border shadow-mc-raised">
+              <div
+                className="flex items-center gap-2 justify-between"
+                style={{ background: '#1a1a1a', borderBottom: '3px solid #8ccc50', padding: '10px 14px' }}
+              >
+                <span
+                  style={{
+                    fontFamily: '"Press Start 2P", monospace',
+                    fontSize: '0.65rem',
+                    color: '#8ccc50',
+                    textShadow: '2px 2px 0 #1a5c00',
+                  }}
+                >
+                  ⚔ LIVE RANKINGS
+                </span>
+                <span style={{ fontFamily: '"VT323", monospace', fontSize: '1.1rem', color: '#FFD700' }}>
+                  {mm}:{ss} T{currentFrame?.turn ?? 0}
                 </span>
               </div>
-            </div>
+              <div className="flex-1 overflow-y-auto p-2">
+                {rankedBots.map((bot, index) => {
+                  const isTop = index < 3;
+                  const isUser = !!userBotId && bot.id === userBotId;
+                  const isEliminated = !bot.alive;
+                  const rankAnim = rankAnimations[bot.id];
+                  const hpPct = Math.max(0, Math.min(100, bot.health ?? 0));
+                  const botLevel = Math.max(1, bot.level ?? 1);
+                  const botXP = Math.max(0, bot.xp ?? 0);
+                  const xpTarget = botLevel < 10
+                    ? ([50, 120, 200, 300, 420, 560, 720, 900, 1100][botLevel - 1] ?? 1100)
+                    : 1100;
+                  const xpPct = Math.max(0, Math.min(100, (botXP / Math.max(1, xpTarget)) * 100));
 
-            {/* Pulse Status */}
-            {currentFrame?.pulse?.active && (
-              <div className={`font-mono text-mc-redstone text-center py-1 mb-2 bg-mc-redstone/10 mc-block-border animate-pulse ${isFullscreen ? 'text-sm' : 'text-[10px]'
-                }`}>
-                ⚠ PULSE ACTIVE ⚠
-                <div className={isFullscreen ? 'text-xs text-mc-redstone/70' : 'text-[9px] text-mc-redstone/70'}>
-                  radius: {Math.round(currentFrame.pulse.radius ?? 0)}
-                </div>
+                  let rowBorder = '#555555';
+                  let rowBg = '#2d2d2d';
+                  let rowShadow = 'none';
+                  if (index === 0) {
+                    rowBorder = '#FFD700';
+                    rowBg = 'linear-gradient(to right, #4a3a12, #2d2d2d)';
+                    rowShadow = 'inset 0 0 0 1px #8a6200';
+                  } else if (index === 1) {
+                    rowBorder = '#9b9b9b';
+                    rowBg = 'linear-gradient(to right, #3a3a3a, #2d2d2d)';
+                  } else if (index === 2) {
+                    rowBorder = '#b77a3a';
+                    rowBg = 'linear-gradient(to right, #463020, #2d2d2d)';
+                  }
+                  if (isUser) {
+                    rowBorder = '#8ccc50';
+                    rowBg = 'linear-gradient(to right, #2a3a1a, #2d2d2d)';
+                    rowShadow = 'inset 0 0 0 1px #6aaa3a';
+                  }
+
+                  return (
+                    <div
+                      key={bot.id}
+                      className={`${rankAnim === 'rank-up' ? 'sw-rank-up' : ''} ${rankAnim === 'rank-down' ? 'sw-rank-down' : ''}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        marginBottom: '6px',
+                        background: rowBg,
+                        border: `2px solid ${isEliminated ? '#7b241c' : rowBorder}`,
+                        transition: 'all 0.3s ease',
+                        boxShadow: rowShadow,
+                        opacity: isEliminated ? 0.4 : 1,
+                      }}
+                    >
+                      <div style={{ width: 28, textAlign: 'center' }}>
+                        <span style={{ marginRight: isEliminated ? 2 : 0 }}>{isEliminated ? '☠' : ''}</span>
+                        {isTop ? (
+                          <Trophy size={14} color={index === 0 ? '#FFD700' : index === 1 ? '#aaaaaa' : '#cd7f32'} style={{ display: 'inline' }} />
+                        ) : (
+                          <span style={{ fontFamily: '"Press Start 2P", monospace', fontSize: '0.5rem', color: '#4a6070' }}>{index + 1}</span>
+                        )}
+                      </div>
+
+                      <div style={{ width: 28, height: 28, border: '1px solid #6a6a6a', background: '#1a1a1a', flexShrink: 0 }}>
+                        <img
+                          src={getBotSpritePath(bot.id ?? 'unknown')}
+                          alt={bot.id ?? 'unknown'}
+                          width={28}
+                          height={28}
+                          style={{ imageRendering: 'pixelated', width: 28, height: 28 }}
+                        />
+                      </div>
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontFamily: '"Press Start 2P", monospace',
+                            fontSize: '0.55rem',
+                            color: '#f5f5f5',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            textDecoration: isEliminated ? 'line-through' : 'none',
+                          }}
+                        >
+                          {bot.id}
+                        </div>
+                        <div style={{ marginTop: 3, height: 4, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              height: '100%',
+                              width: `${hpPct}%`,
+                              background: hpPct > 60 ? '#00ff88' : hpPct > 30 ? '#FFD700' : '#ff4444',
+                              transition: 'width 180ms linear',
+                            }}
+                          />
+                        </div>
+                        <div style={{ marginTop: 2, height: 3, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              height: '100%',
+                              width: `${xpPct}%`,
+                              background: '#8ccc50',
+                              transition: 'width 180ms linear',
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          fontFamily: '"VT323", monospace',
+                          fontSize: '1.5rem',
+                          color: '#00ff88',
+                          textShadow: '0 0 8px #00ff8866',
+                          minWidth: 36,
+                          textAlign: 'right',
+                        }}
+                      >
+                        {bot.xp ?? 0}
+                      </div>
+
+                      <div
+                        style={{
+                          fontFamily: '"VT323", monospace',
+                          fontSize: '1.1rem',
+                          color: '#ff4444',
+                          minWidth: 36,
+                          textAlign: 'right',
+                        }}
+                      >
+                        ☠ {bot.kills ?? 0}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            )}
-
-            {/* Divider */}
-            <div className="border-t border-mc-border my-2" />
-
-            {/* Rankings */}
-            <div className={`font-pixel text-mc-textMuted mb-1.5 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>Rankings:</div>
-            <div className={isFullscreen ? 'space-y-2' : 'space-y-1'}>
-              {sortedBots.slice(0, 16).map((bot, i) => {
-                const hpPct = Math.max(0, Math.min(100, bot.health));
-                const hpColor = hpPct > 60
-                  ? 'bg-emerald-500'
-                  : hpPct > 30
-                    ? 'bg-amber-500'
-                    : 'bg-red-500';
-                const botLevel = bot.level ?? 1;
-                const botXP = bot.xp ?? 0;
-                return (
-                  <div key={bot.id} className={bot.alive ? '' : 'opacity-30'}>
-                    <div className="flex items-center gap-1.5">
-                      <span className={`font-mono text-right ${isFullscreen ? 'text-xs w-4' : 'text-[9px] w-3'} ${i === 0 ? 'text-mc-gold' :
-                        i === 1 ? 'text-mc-textMuted' :
-                          i === 2 ? 'text-mc-dirt' :
-                            'text-mc-cobbleLight'
-                        }`}>{i + 1}</span>
-                      <img
-                        src={getBotSpritePath(bot.id ?? 'unknown')}
-                        alt={bot.id ?? 'unknown'}
-                        className={`rounded-sm flex-shrink-0 border border-cyan-400/60 ${isFullscreen ? 'w-4 h-4' : 'w-3 h-3'}`}
-                        style={{ imageRendering: 'pixelated', backgroundColor: '#0d0d2b' }}
-                      />
-                      <span className={`font-mono text-mc-textPrimary truncate flex-1 ${isFullscreen ? 'text-sm' : 'text-[9px]'}`}>
-                        {bot.id.length > 12 ? bot.id.slice(0, 11) + '\u2026' : bot.id}
-                        <span className={`font-mono font-bold text-mc-gold ml-1 ${isFullscreen ? 'text-[10px]' : 'text-[8px]'}`}>Lv{botLevel}</span>
-                      </span>
-                      <span className={`font-mono text-mc-textMuted tabular-nums ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>
-                        {Math.round(bot.health)}
-                      </span>
-                    </div>
-                    {/* HP Bar */}
-                    <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-mc-stone overflow-hidden ${isFullscreen ? 'h-[5px]' : 'h-[3px]'}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-200 ${hpColor}`}
-                          style={{ width: `${hpPct}%` }}
-                        />
-                      </div>
-                      {(bot.armor ?? 0) > 0 && (
-                        <span className={`text-sky-400 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{Math.round((bot.armor ?? 0) * 100)}%🛡</span>
-                      )}
-                      {(bot.kills ?? 0) > 0 && (
-                        <span className={`text-red-400 font-mono ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{bot.kills}💀</span>
-                      )}
-                    </div>
-                    {/* XP Bar */}
-                    <div className="ml-4 mt-0.5 flex items-center gap-1">
-                      <div className={`flex-1 bg-mc-stone/50 overflow-hidden ${isFullscreen ? 'h-[3px]' : 'h-[2px]'}`}>
-                        <div
-                          className="h-full bg-mc-gold/70 transition-all duration-200"
-                          style={{ width: `${Math.min(100, (botXP / Math.max(1, botLevel < 10 ? [50, 120, 200, 300, 420, 560, 720, 900, 1100][botLevel - 1] ?? 1100 : 1100)) * 100)}%` }}
-                        />
-                      </div>
-                      <span className={`text-mc-gold/70 font-mono ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}>{botXP}xp</span>
-                    </div>
-                    {/* Shield Bar */}
-                    {bot.shieldHp > 0 && (
-                      <div className="ml-4 mt-0.5 h-[2px] bg-mc-stone overflow-hidden">
-                        <div
-                          className="h-full bg-mc-sky/70"
-                          style={{ width: `${Math.min(100, (bot.shieldHp / 30) * 100)}%` }}
-                        />
-                      </div>
-                    )}
-                    {/* Buff Tags */}
-                    {bot.alive && bot.buffs && (
-                      <div className="ml-4 mt-0.5 flex gap-0.5 flex-wrap">
-                        {Object.entries(bot.buffs).map(([key, val]) => {
-                          const info = BUFF_INFO[key];
-                          if (!info || !val || val <= 0) return null;
-                          return (
-                            <span
-                              key={key}
-                              className={`leading-none px-0.5 rounded border ${info.cls} ${isFullscreen ? 'text-[9px]' : 'text-[7px]'}`}
-                            >
-                              {info.label}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {/* Stunned */}
-                    {bot.stunned && bot.alive && (
-                      <div className={`ml-4 text-yellow-400 font-mono animate-pulse ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>
-                        ⭐ STUNNED
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
             </div>
 
-            {/* Legend */}
-            <div className="border-t border-mc-border my-2" />
-            <div className={`font-pixel text-mc-gold/70 mb-1 ${isFullscreen ? 'text-xs' : 'text-[9px]'}`}>── Legend ──</div>
-            <div className="space-y-0.5 mb-1">
-              {([
-                ['basalt_top', 'Rock (breakable)'],
-                ['lava', 'Pit (dmg+stun)'],
-                ['polished_blackstone', 'Ramp (launch)'],
-                ['mud', 'Mud (sticky)'],
-                ['blue_ice', 'Ice (sliding)'],
-              ] as const).map(([tex, t]) => (
-                <div key={t} className="flex items-center gap-1">
-                  <span style={spriteIconStyle(tex, isFullscreen ? 14 : 10)} />
-                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
+            <div className="flex flex-col h-full overflow-y-auto overflow-x-hidden bg-mc-cobble mc-block-border shadow-mc-raised">
+              <div style={{ background: '#1a1a1a', borderBottom: '3px solid #8ccc50', padding: '12px 14px', fontFamily: '"Press Start 2P", monospace', fontSize: '0.8rem', color: '#8ccc50', textShadow: '2px 2px 0 #1a5c00' }}>
+                📖 ARENA LEGEND
+              </div>
+
+              <div className="p-3">
+                <div className="space-y-0.5 mb-1">
+                  {OBSTACLE_LEGEND_DETAILS.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${hoveredLegendItem?.label === item.label
+                          ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                          : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                        }`}
+                      onMouseEnter={() => setHoveredLegendItem(item)}
+                      onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                      onFocus={() => setHoveredLegendItem(item)}
+                      onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                    >
+                      <span style={spriteIconStyle(item.tex ?? 'basalt_top', 18)} />
+                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <div className="space-y-0.5">
-              {([
-                ['sugar', 'Speed'],
-                ['iron_sword', 'Damage'],
-                ['cooked_beef', 'Health'],
-                ['iron_chestplate', 'Shield'],
-                ['compass_12', 'Magnet'],
-                ['gold_ingot', 'Treasure'],
-                ['experience_bottle', 'XP Bottle'],
-              ] as const).map(([tex, t]) => (
-                <div key={t} className="flex items-center gap-1">
-                  <span style={spriteIconStyle(tex, isFullscreen ? 14 : 10)} />
-                  <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>{t}</span>
+
+                <div className="space-y-0.5">
+                  {ITEM_LEGEND_DETAILS.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${hoveredLegendItem?.label === item.label
+                          ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                          : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                        }`}
+                      onMouseEnter={() => setHoveredLegendItem(item)}
+                      onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                      onFocus={() => setHoveredLegendItem(item)}
+                      onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
+                    >
+                      <span style={spriteIconStyle(item.tex ?? 'sugar', 18)} />
+                      <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label
+                        ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                        : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                      }`}
+                    onMouseEnter={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
+                    onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
+                    onFocus={() => setHoveredLegendItem(CREEPER_LEGEND_DETAIL)}
+                    onBlur={() => setHoveredLegendItem((current) => (current?.label === CREEPER_LEGEND_DETAIL.label ? null : current))}
+                  >
+                    <span className="flex-shrink-0 w-[18px] h-[18px]" style={{ backgroundColor: CREEPER_LEGEND_DETAIL.color, borderRadius: 2 }} />
+                    <span className={`${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
+                      {CREEPER_LEGEND_DETAIL.label}
+                    </span>
+                  </button>
                 </div>
-              ))}
-              <div className="flex items-center gap-1">
-                <span
-                  className={`flex-shrink-0 ${isFullscreen ? 'w-[14px] h-[14px]' : 'w-[10px] h-[10px]'}`}
-                  style={{ backgroundColor: '#2ecc40', borderRadius: 2 }}
-                />
-                <span className={`text-mc-textMuted ${isFullscreen ? 'text-xs' : 'text-[8px]'}`}>Creeper</span>
+
+                <div className="mt-2 p-3 bg-gradient-to-b from-mc-stone/60 to-mc-black/80 mc-block-border-inset min-h-[96px] space-y-2">
+                  {hoveredLegendItem ? (
+                    <>
+                      <div className="flex items-center gap-1.5">
+                        {hoveredLegendItem.tex ? (
+                          <span style={spriteIconStyle(hoveredLegendItem.tex, 20)} />
+                        ) : (
+                          <span className="flex-shrink-0 w-[20px] h-[20px]" style={{ backgroundColor: hoveredLegendItem.color, borderRadius: 2 }} />
+                        )}
+                        <div className="font-pixel text-mc-gold text-sm">{hoveredLegendItem.label}</div>
+                      </div>
+                      <div className="font-mono text-mc-textPrimary leading-tight text-base">{hoveredLegendItem.line1}</div>
+                      <div className="font-mono text-mc-textMuted leading-tight text-base">{hoveredLegendItem.line2}</div>
+                    </>
+                  ) : (
+                    <div className="font-mono text-mc-textMuted leading-tight text-base">Hover an item to see exact effects.</div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex h-full">
+            <div className="flex-1 relative bg-[#050510] flex items-center overflow-hidden justify-center">
+              <div ref={containerRef} className="w-full h-full flex items-center justify-center" />
+              <button
+                onClick={() => setIsFullscreen(!isFullscreen)}
+                className="absolute top-2 right-2 z-10 p-1.5 bg-mc-black mc-block-border text-mc-textMuted hover:text-mc-textPrimary hover:shadow-mc-glow transition-all group"
+                title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)'}
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+              <div className="absolute top-2 left-2 pointer-events-none max-w-[52%] flex flex-col gap-0.5">
+                {displayEvents.length === 0 ? (
+                  <div className="font-mono text-mc-textPrimary leading-tight text-sm tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]">Waiting for events...</div>
+                ) : (
+                  displayEvents.map((evt: any, i: number) => {
+                    const { text, cls } = formatEvent(evt);
+                    if (evt?.type === 'kill') {
+                      const killer = cleanCombatantName(evt.killer);
+                      const victim = cleanCombatantName(evt.victim);
+                      return (
+                        <div
+                          key={i}
+                          className="flex items-center gap-1.5 leading-tight text-sm font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)] text-yellow-400"
+                        >
+                          <div
+                            style={{
+                              width: 22,
+                              height: 22,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(killer)}
+                              alt={killer}
+                              width={22}
+                              height={22}
+                              style={{ imageRendering: 'pixelated', width: 22, height: 22 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[96px]">{killer}</span>
+                          <span>{'->'}</span>
+                          <div
+                            style={{
+                              width: 22,
+                              height: 22,
+                              border: '1px solid #6a6a6a',
+                              background: '#1a1a1a',
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <img
+                              src={getBotFaceSpritePath(victim)}
+                              alt={victim}
+                              width={22}
+                              height={22}
+                              style={{ imageRendering: 'pixelated', width: 22, height: 22 }}
+                            />
+                          </div>
+                          <span className="truncate max-w-[96px]">{victim}</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={i} className={`font-mono ${cls} truncate leading-tight text-sm font-bold tracking-wide drop-shadow-[2px_2px_0_rgba(0,0,0,0.95)]`}>
+                        {text}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Controls Bar ── */}
@@ -1985,6 +2464,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             stateRef.current.frameIndex = idx;
             stateRef.current.elapsed = SPEED_MS;
             stateRef.current.botDisplayPos.clear();
+            stateRef.current.botFacing.clear();
             stateRef.current.lastStaticFrame = -1;
             setFrameIndex(idx);
           }}

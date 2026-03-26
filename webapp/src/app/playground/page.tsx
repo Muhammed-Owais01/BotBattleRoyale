@@ -184,6 +184,22 @@ export default function PlaygroundPage() {
     );
   }
 
+    /*
+     Playground layout and live-data findings (pre-change audit):
+     1) This page defines the overall playground layout and embeds the arena via <GameRenderer /> in the main viewer column.
+     2) Arena sizing/position are controlled in two places:
+       - Wrapper card here: fixed height 700px with maxHeight calc(100vh - 250px).
+       - Renderer canvas styles in GameRenderer: objectFit contain; in fullscreen, objectPosition is left center.
+     3) The right-of-arena UI currently lives inside GameRenderer as a single scoreboard/legend panel (not in this page).
+     4) Available state/data in this page:
+       - Active bots list for submissions (bots: BotSubmission[] with bot_name, is_active, submitted_at).
+       - gameResult payload from /api/playground/run including frames[], results[], total_turns, optional botErrors.
+       - currentFrameIndex tracked through GameRenderer onFrameChange callback.
+       - No dedicated lifetime stats object is stored in this page state.
+     5) Real-time updates are frame-driven: GameRenderer advances internal frameIndex during playback and calls onFrameChange.
+       UI that reads currentFrame/frame events updates live without page refresh via React state updates.
+    */
+
 
   return (
     <div className="max-w-[1800px] mx-auto px-6 py-6 font-mono">
@@ -352,6 +368,7 @@ export default function PlaygroundPage() {
                 results={gameResult.results}
                 theme={arenaTheme}
                 onFrameChange={setCurrentFrameIndex}
+                highlightBotId={user ? `${user.username}_bot` : undefined}
               />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-mc-textMuted gap-6">
