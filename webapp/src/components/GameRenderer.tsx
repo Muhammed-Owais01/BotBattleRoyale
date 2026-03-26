@@ -516,6 +516,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       trail: Graphics; baseScaleX: number; baseScaleY: number;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
+    botFacing: new Map<string, 1 | -1>(),
     lastBotLevel: new Map<string, number>(),
     deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     hitFlashTimers: new Map<string, ReturnType<typeof setTimeout>>(),
@@ -1282,9 +1283,21 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const botHash = bot.id.charCodeAt(0) + (bot.id.charCodeAt(1) || 0) * 7;
           const bobY = Math.sin(globalTime * 2.5 + botHash) * 1.2;
           const bobScale = 1 + Math.sin(globalTime * 3 + botHash + 1) * 0.015;
+
+          // Keep bots facing left by default; flip horizontally when moving right.
+          let facingX = state.botFacing.get(bot.id) ?? 1;
+          if (prevFrame) {
+            const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
+            if (prev) {
+              if (bot.x > prev.x) facingX = -1;
+              else if (bot.x < prev.x) facingX = 1;
+            }
+          }
+          state.botFacing.set(bot.id, facingX);
+
           botEntry.sprite.x = CELL / 2;
           botEntry.sprite.y = BOT_FOOT_Y + bobY;
-          botEntry.sprite.scale.set(botEntry.baseScaleX * bobScale, botEntry.baseScaleY * bobScale);
+          botEntry.sprite.scale.set(Math.abs(botEntry.baseScaleX) * facingX * bobScale, botEntry.baseScaleY * bobScale);
 
           botEntry.container.x = bx + state.shakeX;
           botEntry.container.y = by + state.shakeY;
@@ -1383,7 +1396,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.hpBar.stroke({ color: 0x92400e, width: 2, alpha: 0.5 });
           }
 
-          botEntry.sprite.scale.set(botEntry.baseScaleX * spriteScale, botEntry.baseScaleY * spriteScale);
+          botEntry.sprite.scale.set(Math.abs(botEntry.baseScaleX) * facingX * spriteScale, botEntry.baseScaleY * spriteScale);
         }
 
         // Remove dead bots with brief white flash before cleanup.
@@ -1405,6 +1418,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               latest.container.destroy({ children: false });
               state.botGfx.delete(id);
               state.botDisplayPos.delete(id);
+              state.botFacing.delete(id);
               state.lastBotLevel.delete(id);
               state.deathCleanupTimers.delete(id);
             }, 150);
@@ -2016,6 +2030,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.hitFlashTimers.clear();
       stateRef.current.botGfx.clear();
       stateRef.current.botDisplayPos.clear();
+      stateRef.current.botFacing.clear();
       stateRef.current.lastBotLevel.clear();
       stateRef.current.particles = [];
       stateRef.current.blastMarks = [];
@@ -2034,6 +2049,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.frameIndex = 0;
       stateRef.current.elapsed = 0;
       stateRef.current.botDisplayPos.clear();
+      stateRef.current.botFacing.clear();
       stateRef.current.lastStaticFrame = -1;
       setFrameIndex(0);
       setPlaying(true);
@@ -2055,6 +2071,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     stateRef.current.frameIndex = 0;
     stateRef.current.elapsed = 0;
     stateRef.current.botDisplayPos.clear();
+    stateRef.current.botFacing.clear();
     stateRef.current.lastStaticFrame = -1;
     setFrameIndex(0);
     setPlaying(true);
@@ -2458,6 +2475,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             stateRef.current.frameIndex = idx;
             stateRef.current.elapsed = SPEED_MS;
             stateRef.current.botDisplayPos.clear();
+            stateRef.current.botFacing.clear();
             stateRef.current.lastStaticFrame = -1;
             setFrameIndex(idx);
           }}
