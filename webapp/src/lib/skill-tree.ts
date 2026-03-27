@@ -142,8 +142,8 @@ export const SKILL_TREE: SkillDefinition[] = [
     parentId: null,
     actions: ['STONE_SKIN'],
     description:
-      '40% damage reduction for 4 turns. Uses the turn (no move).',
-    stats: { dr: 0.4, duration: 4 },
+      '40% damage reduction for 6 turns. Uses the turn (no move).',
+    stats: { dr: 0.4, duration: 6 },
     vfx: { color: BRANCH_COLORS.fortify, particleCount: 12 },
   },
   {
@@ -170,8 +170,8 @@ export const SKILL_TREE: SkillDefinition[] = [
     parentId: 'barrier_wall',
     actions: ['IRON_GOLEM'],
     description:
-      'Transform 5 turns: +50 shield, x2 push dmg, stun immune. Speed halved.',
-    stats: { shield: 50, pushMult: 2, duration: 5 },
+      'Transform 7 turns: +50 shield, x2 push dmg, stun immune. Speed halved.',
+    stats: { shield: 50, pushMult: 2, duration: 7 },
     vfx: { color: BRANCH_COLORS.fortify, particleCount: 24 },
   },
 

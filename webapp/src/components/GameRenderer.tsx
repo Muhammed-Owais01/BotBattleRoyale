@@ -1462,30 +1462,28 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           // ── Skill visual modifiers ──
           botEntry.sprite.alpha = 1;
+          botEntry.sprite.tint = 0xffffff;
           let spriteScale = bobScale;
 
-          // Phase Shift — ghostly transparent blue
+          // Phase Shift — ethereal body treatment (no ring overlay)
           if (bot.phaseShift) {
-            botEntry.sprite.alpha = 0.35;
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 5);
-            botEntry.hpBar.stroke({ color: 0x60a5fa, width: 2, alpha: 0.5 });
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 8);
-            botEntry.hpBar.stroke({ color: 0x93c5fd, width: 1, alpha: 0.25 });
+            const phasePulse = 0.92 + Math.sin(globalTime * 10 + botHash) * 0.06;
+            botEntry.sprite.alpha = 0.56;
+            botEntry.sprite.tint = 0x9FDBFF;
+            spriteScale *= phasePulse;
           }
 
-          // Iron Golem — enlarged + golden shield aura
+          // Iron Golem — larger, heavier-looking body (no ring overlay)
           if (bot.ironGolem) {
-            spriteScale *= 1.25;
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 6);
-            botEntry.hpBar.stroke({ color: 0xd97706, width: 3, alpha: 0.6 });
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
-            botEntry.hpBar.fill({ color: 0xfbbf24, alpha: 0.1 });
+            spriteScale *= 1.45;
+            botEntry.sprite.tint = 0xb9b9b9;
           }
 
-          // Stone Skin — earthy brown ring
+          // Stone Skin — gray stone body
           if (bot.stoneSkin && !bot.ironGolem) {
-            botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 4);
-            botEntry.hpBar.stroke({ color: 0x92400e, width: 2, alpha: 0.5 });
+            // Apply the stone look to the actual sprite texture.
+            botEntry.sprite.tint = 0x8a8a8a;
+            botEntry.sprite.alpha = 0.97;
           }
 
           botEntry.sprite.scale.set(Math.abs(botEntry.baseScaleX) * facingX * spriteScale, botEntry.baseScaleY * spriteScale);

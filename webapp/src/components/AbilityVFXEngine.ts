@@ -173,10 +173,15 @@ export class AbilityVFXEngine {
         const sprite = getBotSprite(evt.bot);
         if (sprite && evt.startPos && evt.endPos) this.dash(evt.startPos, evt.endPos, sprite);
       } 
+      // 8.5 Phase Shift
+      else if (evt.type === 'skill_buff' && evt.skillId === 'phase_shift' && evt.bot) {
+        const sprite = getBotSprite(evt.bot);
+        if (sprite) this.phaseShift(sprite, evt.duration || 2);
+      }
       // 9. Stone Skin
       else if (evt.type === 'skill_buff' && evt.skillId === 'stone_skin' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
-        if (sprite) this.stoneSkin(sprite, evt.duration || 5);
+        if (sprite) this.stoneSkin(sprite, evt.duration || 6);
       } 
       // 10. Barrier Wall
       else if (evt.type === 'skill_barrier' && evt.bot && evt.positions) {
@@ -1150,47 +1155,334 @@ export class AbilityVFXEngine {
 
   // --- 8. Dash ---
   private dash(start:[number,number], end:[number,number], bot: PIXI.Sprite) {
-    const s = this.t2p(start[0], start[1]), e = this.t2p(end[0], end[1]);
-    for(let i=0; i<5; i++) {
-       const ghost = this.acquire(this.wispPool);
-       if (!ghost) break;
-       const t = i/5;
-       const gx = s.x + (e.x-s.x)*t, gy = s.y + (e.y-s.y)*t;
-       this.addEffect({ type:'dash_g', life:0.2, maxLife:0.2, update:(dt,el)=> { ghost.clear().circle(gx, gy, 15).fill({color:0xFFFFFF, alpha:0.3*(1-el/0.2)}); }, cleanup:()=>this.free(ghost)});
+    const s = this.t2p(start[0], start[1]);
+    const e = this.t2p(end[0], end[1]);
+    const dx = e.x - s.x;
+    const dy = e.y - s.y;
+    const dist = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    const nx = -Math.sin(ang);
+    const ny = Math.cos(ang);
+
+    const trail = this.acquire(this.arcPool);
+    const core = this.acquire(this.boltPool);
+    if (trail) trail.blendMode = 'add';
+    if (core) core.blendMode = 'add';
+
+    // Blink-style displacement streak (arcane lane linking start to destination).
+    if (trail && core) {
+      this.addEffect({
+        type: 'dash_blink',
+        life: 0.18,
+        maxLife: 0.18,
+        update: (dt, el) => {
+          const t = el / 0.18;
+          const fade = 1 - t;
+
+          trail.clear();
+          core.clear();
+
+          const lane = Math.max(14, Math.min(26, dist * 0.12));
+          const jitter = Math.sin(el * 70) * 2.5;
+
+          trail.moveTo(s.x + nx * (lane + jitter), s.y + ny * (lane + jitter))
+            .lineTo(e.x + nx * (lane * 0.72 + jitter), e.y + ny * (lane * 0.72 + jitter))
+            .lineTo(e.x - nx * (lane * 0.72 - jitter), e.y - ny * (lane * 0.72 - jitter))
+            .lineTo(s.x - nx * (lane - jitter), s.y - ny * (lane - jitter))
+            .fill({ color: 0x7A4DFF, alpha: 0.3 * fade });
+
+          this.drawJaggedBolt(
+            core,
+            { x: s.x, y: s.y },
+            { x: e.x, y: e.y },
+            8,
+            10,
+            0xC8B8FF,
+            0.88 * fade,
+            2.4,
+          );
+
+          core.moveTo(s.x, s.y).lineTo(e.x, e.y)
+            .stroke({ color: 0xECF0FF, width: 1.1, alpha: 0.9 * fade });
+        },
+        cleanup: () => {
+          this.free(trail);
+          this.free(core);
+        }
+      });
+    } else {
+      if (trail) this.free(trail);
+      if (core) this.free(core);
     }
+
+    const burstAt = (x: number, y: number, baseColor: number) => {
+      const ring = this.acquire(this.ringPool);
+      if (ring) {
+        ring.blendMode = 'add';
+        this.addEffect({
+          type: 'dash_burst',
+          life: 0.2,
+          maxLife: 0.2,
+          update: (dt, el) => {
+            const t = el / 0.2;
+            ring.clear()
+              .circle(x, y, CELL * (0.18 + t * 0.75))
+              .stroke({ color: 0xD8D0FF, width: 2.4, alpha: 0.85 * (1 - t) })
+              .circle(x, y, CELL * (0.08 + t * 0.34))
+              .fill({ color: baseColor, alpha: 0.22 * (1 - t) });
+          },
+          cleanup: () => this.free(ring)
+        });
+      }
+
+      for (let i = 0; i < 12; i++) {
+        const p = this.acquire(this.particlePool);
+        if (!p) break;
+        const a = (i / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+        const speed = 90 + Math.random() * 90;
+        const life = 0.24 + Math.random() * 0.08;
+        let px = x;
+        let py = y;
+
+        this.addEffect({
+          type: 'dash_particle',
+          life,
+          maxLife: life,
+          update: (pdt, pel) => {
+            px += Math.cos(a) * speed * pdt;
+            py += Math.sin(a) * speed * pdt;
+            const t = pel / life;
+            p.clear().circle(px, py, 2.8 * (1 - t)).fill({ color: baseColor, alpha: 0.92 * (1 - t) });
+          },
+          cleanup: () => this.free(p)
+        });
+      }
+    };
+
+    burstAt(s.x, s.y, 0x9B7BFF);
+    burstAt(e.x, e.y, 0xD5CCFF);
+  }
+
+  private phaseShift(bot: PIXI.Sprite, duration: number) {
+    const aura = this.acquire(this.wispPool);
+    const wisps = [this.acquire(this.wispPool), this.acquire(this.wispPool), this.acquire(this.wispPool)].filter(Boolean) as PIXI.Graphics[];
+    if (!aura || wisps.length < 2) {
+      if (aura) this.free(aura);
+      wisps.forEach(w => this.free(w));
+      return;
+    }
+
+    aura.blendMode = 'add';
+    wisps.forEach(w => { w.blendMode = 'add'; });
+
+    this.addEffect({
+      type: 'phase_shift',
+      life: duration,
+      maxLife: duration,
+      update: (dt, el) => {
+        if (!bot.parent) return;
+        const pulse = 0.72 + 0.28 * Math.sin(el * 7.4);
+
+        aura.clear();
+        aura.circle(bot.x, bot.y, CELL * (0.22 + 0.03 * Math.sin(el * 5.8)))
+          .fill({ color: 0x9FDBFF, alpha: 0.26 * pulse });
+        aura.circle(bot.x, bot.y - CELL * 0.08, CELL * (0.48 + 0.05 * Math.sin(el * 4.5)))
+          .fill({ color: 0x5C8BFF, alpha: 0.14 * pulse });
+
+        for (let i = 0; i < wisps.length; i++) {
+          const w = wisps[i];
+          const orbit = el * (1.8 + i * 0.44);
+          const ra = CELL * (0.22 + i * 0.09);
+          const ox = Math.cos(orbit + i * 2.1) * ra;
+          const oy = Math.sin(orbit * 1.15 + i * 1.7) * ra * 0.62;
+          const tail = CELL * (0.22 + i * 0.06);
+          const dir = orbit + Math.PI / 2;
+
+          w.clear();
+          w.moveTo(bot.x + ox, bot.y + oy)
+            .lineTo(bot.x + ox - Math.cos(dir) * tail, bot.y + oy - Math.sin(dir) * tail)
+            .stroke({ color: i % 2 === 0 ? 0xA8E8FF : 0x98B6FF, width: 2.2 - i * 0.35, alpha: (0.5 - i * 0.12) * pulse });
+        }
+
+        if (this.frameCount % 3 === 0) {
+          const mote = this.acquire(this.particlePool);
+          if (mote) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = CELL * (0.14 + Math.random() * 0.28);
+            const lifeM = 0.26;
+            let mx = bot.x + Math.cos(a) * rr;
+            let my = bot.y + Math.sin(a) * rr;
+            const rise = 20 + Math.random() * 16;
+
+            this.addEffect({
+              type: 'phase_mote',
+              life: lifeM,
+              maxLife: lifeM,
+              update: (mdt, mel) => {
+                my -= rise * mdt;
+                mx += Math.sin(mel * 24 + a) * 6 * mdt;
+                const t = mel / lifeM;
+                mote.clear().circle(mx, my, 2.1 * (1 - t)).fill({ color: 0xD9F4FF, alpha: 0.85 * (1 - t) });
+              },
+              cleanup: () => this.free(mote)
+            });
+          }
+        }
+      },
+      cleanup: () => {
+        this.free(aura);
+        wisps.forEach(w => this.free(w));
+      }
+    });
   }
 
   // --- 9. Stone Skin ---
   private stoneSkin(bot: PIXI.Sprite, duration: number) {
-    const ring = this.acquire(this.ringPool);
-    if (!ring) return;
     this.addEffect({
       type:'stone', life:duration, maxLife:duration,
       update:(dt,el)=> {
         if (!bot.parent) return;
-        ring.clear().circle(bot.x, bot.y, CELL*0.6).stroke({color:0x886644, width:4, alpha:0.5});
+
+        if (this.frameCount % 5 === 0) {
+          const mote = this.acquire(this.particlePool);
+          if (mote) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = CELL * (0.28 + Math.random() * 0.26);
+            let mx = bot.x + Math.cos(a) * rr;
+            let my = bot.y + Math.sin(a) * rr;
+            const lifeM = 0.22;
+            this.addEffect({
+              type: 'stone_mote', life: lifeM, maxLife: lifeM,
+              update: (mdt, mel) => {
+                mx += Math.cos(a) * 9 * mdt;
+                my += Math.sin(a) * 9 * mdt - 6 * mdt;
+                const mt = mel / lifeM;
+                mote.clear().circle(mx, my, 2.6 * (1 - mt)).fill({ color: 0xA0A0A0, alpha: 0.8 * (1 - mt) });
+              },
+              cleanup: () => this.free(mote)
+            });
+          }
+        }
       },
-      cleanup:()=>this.free(ring)
+      cleanup:()=> {}
     });
   }
 
   // --- 10. Barrier Wall ---
   private barrierWall(botSprite: PIXI.Sprite, positions: [number, number][], duration: number) {
-    const arc = this.acquire(this.arcPool);
-    if (!arc) return;
-    const cx = positions.reduce((s, p) => s + p[0], 0) / positions.length * CELL + CELL/2;
-    const cy = positions.reduce((s, p) => s + p[1], 0) / positions.length * CELL + CELL/2;
+    const shell = this.acquire(this.arcPool);
+    const glow = this.acquire(this.arcPool);
+    const crackle = this.acquire(this.boltPool);
+    if (!shell || !glow || !crackle) {
+      if (shell) this.free(shell);
+      if (glow) this.free(glow);
+      if (crackle) this.free(crackle);
+      return;
+    }
+
+    shell.blendMode = 'normal';
+    glow.blendMode = 'add';
+    crackle.blendMode = 'add';
+
+    const cx = positions.reduce((s, p) => s + p[0], 0) / positions.length * CELL + CELL / 2;
+    const cy = positions.reduce((s, p) => s + p[1], 0) / positions.length * CELL + CELL / 2;
+
     this.addEffect({
       type: 'barrier', life: duration, maxLife: duration,
       update: (dt, el) => {
         if (!botSprite.parent) return;
-        const angle = Math.atan2(cy - botSprite.y, cx - botSprite.x), spread = Math.PI/2.2, r = CELL*6.0;
-        arc.x = botSprite.x; arc.y = botSprite.y;
-        arc.clear();
-        arc.arc(0, 0, r, angle-spread, angle+spread).stroke({color:0x4499FF, width:4, alpha:0.8});
-        arc.moveTo(0, 0).arc(0, 0, r, angle-spread, angle+spread).lineTo(0, 0).fill({color:0x0044FF, alpha:0.1});
+
+        const angle = Math.atan2(cy - botSprite.y, cx - botSprite.x);
+        const spread = Math.PI / 2.2;
+        const r = CELL * 6.0;
+        const pulse = 0.8 + 0.2 * Math.sin(el * 6.2);
+
+        shell.x = botSprite.x;
+        shell.y = botSprite.y;
+        glow.x = botSprite.x;
+        glow.y = botSprite.y;
+        crackle.x = botSprite.x;
+        crackle.y = botSprite.y;
+
+        shell.clear();
+        glow.clear();
+        crackle.clear();
+
+        // Layered cone body (same style direction as original, but richer).
+        shell.moveTo(0, 0)
+          .arc(0, 0, r, angle - spread, angle + spread)
+          .lineTo(0, 0)
+          .fill({ color: 0x0d2f74, alpha: 0.16 * pulse });
+
+        shell.moveTo(0, 0)
+          .arc(0, 0, r * 0.88, angle - spread * 0.93, angle + spread * 0.93)
+          .lineTo(0, 0)
+          .fill({ color: 0x1b4ea6, alpha: 0.13 * pulse });
+
+        shell.arc(0, 0, r * 0.99, angle - spread, angle + spread)
+          .stroke({ color: 0x9dd4ff, width: 3.8, alpha: 0.62 * pulse });
+
+        shell.arc(0, 0, r * 0.82, angle - spread * 0.9, angle + spread * 0.9)
+          .stroke({ color: 0x5ea7ff, width: 2.1, alpha: 0.5 * pulse });
+
+        // Moving charge bands across the cone face.
+        for (let i = 0; i < 4; i++) {
+          const rr = r * (0.38 + i * 0.12 + Math.sin(el * 2.8 + i) * 0.02);
+          const bandSpread = spread * (0.7 + i * 0.06);
+          const a0 = angle - bandSpread + Math.sin(el * 4.2 + i) * 0.07;
+          const a1 = a0 + 0.24 + Math.sin(el * 3.1 + i * 1.4) * 0.08;
+          glow.arc(0, 0, rr, a0, a1)
+            .stroke({ color: 0xd7f0ff, width: 2.0 - i * 0.2, alpha: (0.5 - i * 0.08) * pulse });
+        }
+
+        // Electric crackle filaments on the rim.
+        for (let i = 0; i < 3; i++) {
+          const p0 = Math.random();
+          const p1 = Math.min(1, p0 + 0.14 + Math.random() * 0.18);
+          const a0 = angle - spread + p0 * spread * 2;
+          const a1 = angle - spread + p1 * spread * 2;
+          const r0 = r * (0.74 + Math.random() * 0.18);
+          const r1 = r * (0.78 + Math.random() * 0.2);
+          this.drawJaggedBolt(
+            crackle,
+            { x: Math.cos(a0) * r0, y: Math.sin(a0) * r0 },
+            { x: Math.cos(a1) * r1, y: Math.sin(a1) * r1 },
+            4,
+            8,
+            0xc8f1ff,
+            0.46 * pulse,
+            1.5
+          );
+        }
+
+        if (this.frameCount % 4 === 0) {
+          const spark = this.acquire(this.particlePool);
+          if (spark) {
+            const a = angle - spread + Math.random() * spread * 2;
+            const rr = r * (0.72 + Math.random() * 0.22);
+            let sx = botSprite.x + Math.cos(a) * rr;
+            let sy = botSprite.y + Math.sin(a) * rr;
+            const lifeS = 0.24;
+            const vx = Math.cos(a + Math.PI / 2) * (14 + Math.random() * 16);
+            const vy = Math.sin(a + Math.PI / 2) * (14 + Math.random() * 16);
+            this.addEffect({
+              type: 'barrier_spark', life: lifeS, maxLife: lifeS,
+              update: (sdt, sel) => {
+                sx += vx * sdt;
+                sy += vy * sdt;
+                const st = sel / lifeS;
+                spark.clear().circle(sx, sy, 2.4 * (1 - st)).fill({ color: 0xbfefff, alpha: 0.85 * (1 - st) });
+              },
+              cleanup: () => this.free(spark)
+            });
+          }
+        }
       },
-      cleanup: () => this.free(arc)
+      cleanup: () => {
+        this.free(shell);
+        this.free(glow);
+        this.free(crackle);
+      }
     });
   }
 

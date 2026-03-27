@@ -64,9 +64,9 @@ class Bot {
    *   tempest         (T3, cd:6) — "TEMPEST" — storm zone (radius 3) for 4 turns, 6 dps, removes speed
    *
    * FORTIFY BRANCH (defense):
-   *   stone_skin  (T1, cd:5) — "STONE_SKIN" — 40% damage reduction for 4 turns
+  *   stone_skin  (T1, cd:5) — "STONE_SKIN" — 40% damage reduction for 6 turns
    *   barrier_wall(T2, cd:5) — "BARRIER_UP/DOWN/LEFT/RIGHT" — 3-wide temp wall, 2 cells ahead, lasts 5 turns
-   *   iron_golem  (T3, cd:8) — "IRON_GOLEM" — +50 shield, 2x push dmg, stun immune, 5 turns
+  *   iron_golem  (T3, cd:8) — "IRON_GOLEM" — +50 shield, 2x push dmg, stun immune, 7 turns
    *
    * SHADOW BRANCH (mobility):
    *   dash         (T1, cd:3) — "DASH_UP/DOWN/LEFT/RIGHT" — move 3 cells, pass through bots, collect items

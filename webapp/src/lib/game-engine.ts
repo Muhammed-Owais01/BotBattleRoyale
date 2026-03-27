@@ -157,7 +157,7 @@ export type GameEvent =
   | { type: 'skill_bolt'; bot: string; skillId: string; startPos: [number, number]; endPos: [number, number]; hitTarget?: string }
   | { type: 'skill_lightning'; bot: string; sourcePos: [number, number]; targetPos: [number, number]; target: string }
   | { type: 'skill_zone'; bot: string; skillId: string; pos: [number, number]; radius: number; duration: number }
-  | { type: 'skill_buff'; bot: string; skillId: string; pos: [number, number] }
+  | { type: 'skill_buff'; bot: string; skillId: string; pos: [number, number]; duration?: number }
   | { type: 'skill_barrier'; bot: string; positions: [number, number][]; duration: number }
   | { type: 'skill_transform'; bot: string; skillId: string; pos: [number, number]; duration: number }
   | { type: 'skill_channel'; bot: string; skillId: string; pos: [number, number]; duration: number; radius: number }
@@ -1407,7 +1407,7 @@ export class HeadlessGame {
   private skillStoneSkin(bot: BotWrapper) {
     const stats = SKILL_MAP['stone_skin'].stats;
     bot.stoneSkinTurns = stats.duration;
-    this.events.push({ type: 'skill_buff', bot: bot.id, skillId: 'stone_skin', pos: [bot.x, bot.y] });
+    this.events.push({ type: 'skill_buff', bot: bot.id, skillId: 'stone_skin', pos: [bot.x, bot.y], duration: stats.duration });
   }
 
   private skillBarrierWall(bot: BotWrapper, dir: Dir) {
@@ -1469,7 +1469,7 @@ export class HeadlessGame {
   private skillPhaseShift(bot: BotWrapper) {
     const stats = SKILL_MAP['phase_shift'].stats;
     bot.phaseShiftTurns = stats.duration;
-    this.events.push({ type: 'skill_buff', bot: bot.id, skillId: 'phase_shift', pos: [bot.x, bot.y] });
+    this.events.push({ type: 'skill_buff', bot: bot.id, skillId: 'phase_shift', pos: [bot.x, bot.y], duration: stats.duration });
   }
 
   private skillShadowStrike(bot: BotWrapper) {

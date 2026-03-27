@@ -27,9 +27,9 @@ const SKILLS: SkillDef[] = [
   { id: 'lightning_strike', name: 'Lightning Strike', branch: 'storm', tier: 2, cost: 1, cooldown: 10, parentId: 'shock_bolt', actions: ['LIGHTNING'], description: 'Auto-targets nearest enemy within 6 Manhattan. 15 dmg + stun.' },
   { id: 'tempest', name: 'Tempest', branch: 'storm', tier: 3, cost: 2, cooldown: 16, parentId: 'lightning_strike', actions: ['TEMPEST'], description: 'Storm zone (3-cell radius) for 4 turns. 6 dmg/turn. Disables speed buff.' },
 
-  { id: 'stone_skin', name: 'Stone Skin', branch: 'fortify', tier: 1, cost: 1, cooldown: 8, parentId: null, actions: ['STONE_SKIN'], description: '40% damage reduction for 4 turns. Uses the turn (no move).' },
+  { id: 'stone_skin', name: 'Stone Skin', branch: 'fortify', tier: 1, cost: 1, cooldown: 8, parentId: null, actions: ['STONE_SKIN'], description: '40% damage reduction for 6 turns. Uses the turn (no move).' },
   { id: 'barrier_wall', name: 'Barrier Wall', branch: 'fortify', tier: 2, cost: 1, cooldown: 12, parentId: 'stone_skin', actions: ['BARRIER_UP', 'BARRIER_DOWN', 'BARRIER_LEFT', 'BARRIER_RIGHT'], description: 'Summon 3-cell-wide temp wall 2 cells ahead. Blocks movement/projectiles 5 turns.' },
-  { id: 'iron_golem', name: 'Iron Golem', branch: 'fortify', tier: 3, cost: 2, cooldown: 18, parentId: 'barrier_wall', actions: ['IRON_GOLEM'], description: 'Transform 5 turns: +50 shield, x2 push dmg, stun immune. Speed halved.' },
+  { id: 'iron_golem', name: 'Iron Golem', branch: 'fortify', tier: 3, cost: 2, cooldown: 18, parentId: 'barrier_wall', actions: ['IRON_GOLEM'], description: 'Transform 7 turns: +50 shield, x2 push dmg, stun immune. Speed halved.' },
 
   { id: 'dash', name: 'Dash', branch: 'shadow', tier: 1, cost: 1, cooldown: 4, parentId: null, actions: ['DASH_UP', 'DASH_DOWN', 'DASH_LEFT', 'DASH_RIGHT'], description: 'Move 3 cells instantly, pass through bots (not walls). Collects items.' },
   { id: 'phase_shift', name: 'Phase Shift', branch: 'shadow', tier: 2, cost: 1, cooldown: 12, parentId: 'dash', actions: ['PHASE_SHIFT'], description: "Invulnerable 2 turns. Can't attack. Can still move/collect." },
