@@ -62,6 +62,7 @@ export default function SkillTestPage() {
     const [manualGame, setManualGame] = useState<HeadlessGame | null>(null);
     const [manualFrames, setManualFrames] = useState<any[]>([]);
     const [manualTick, setManualTick] = useState(0);
+    const [includeAggressiveBot, setIncludeAggressiveBot] = useState(true);
     const heldMoveRef = useRef<string | null>(null);
     const queuedSkillRef = useRef<string | null>(null);
     const lastDirRef = useRef<'UP' | 'DOWN' | 'LEFT' | 'RIGHT'>('RIGHT');
@@ -97,7 +98,8 @@ export default function SkillTestPage() {
     };
 
     // ── Manual Logic ──
-    const initManualControl = useCallback(() => {
+    const initManualControl = useCallback((opts?: { includeAggressive?: boolean }) => {
+        const includeAggressive = opts?.includeAggressive ?? includeAggressiveBot;
         const game = new HeadlessGame({ maxTurns: 5000 });
         
         // Manual character "Brain" that reads from our Refs
@@ -123,12 +125,12 @@ export default function SkillTestPage() {
             SKILL_TREE.forEach(s => playerBot.unlockedSkills.add(s.id));
         }
 
-        game.addDefaultBots(3); // Some dummies to test on
+        game.addDefaultBots(3, { includeAggressive }); // Some dummies to test on
         
         setManualGame(game);
         setManualFrames([game.captureFrame()]);
         setManualTick(0);
-    }, []);
+    }, [includeAggressiveBot]);
 
     // Manual Loop
     useEffect(() => {
@@ -205,6 +207,43 @@ export default function SkillTestPage() {
         }
     };
 
+    const fullscreenAbilityControls = (
+        <div className="space-y-1">
+            <button
+                onClick={() => {
+                    const next = !includeAggressiveBot;
+                    setIncludeAggressiveBot(next);
+                    setManualGame(null);
+                    initManualControl({ includeAggressive: next });
+                }}
+                className={`w-full flex items-center justify-between px-2 py-1 mc-block-border transition-all ${includeAggressiveBot ? 'bg-mc-gold/20 border-mc-gold' : 'bg-mc-black/50 border-[#444]'}`}
+            >
+                <span className="font-pixel text-[7px] text-mc-textPrimary">Aggressive Bot</span>
+                <span className="font-pixel text-[7px] text-white">{includeAggressiveBot ? 'ON' : 'OFF'}</span>
+            </button>
+            <div className="font-pixel text-[8px] uppercase text-mc-gold text-center">Ability Cast Panel</div>
+            <div className="grid grid-cols-3 gap-1">
+                {SKILL_TREE.map((skill) => (
+                    <button
+                        key={`fs-${skill.id}`}
+                        onClick={() => triggerSkill(skill.id)}
+                        className="group flex flex-col items-center justify-center bg-mc-black/90 mc-block-border p-1.5 hover:border-mc-gold transition-all"
+                        title={skill.name}
+                    >
+                        <div className="relative h-8 w-8 mc-block-border border-[#444] group-hover:border-mc-gold overflow-hidden">
+                            <img
+                                src={`/skill-icons/${skill.id}.webp`}
+                                alt={skill.name}
+                                className="w-full h-full object-cover"
+                            />
+                        </div>
+                        <span className="font-pixel text-[6px] text-white mt-1 text-center leading-tight line-clamp-1 w-full">{skill.name}</span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+
     return (
         <div className="min-h-screen bg-mc-stone p-6 lg:p-8 font-mono">
             <div className="max-w-[1600px] mx-auto">
@@ -251,13 +290,27 @@ export default function SkillTestPage() {
                                 <span className="font-pixel text-sm text-mc-black">Deploy Simulation</span>
                             </button>
                         ) : (
-                            <button
-                                onClick={() => { setManualGame(null); initManualControl(); }}
-                                className="mc-btn mc-btn-gold flex items-center justify-center gap-4 px-8 py-4 group shadow-mc-raised hover:scale-[1.02] active:scale-[0.98] transition-all"
-                            >
-                                <RefreshCw className="w-5 h-5 text-mc-black" />
-                                <span className="font-pixel text-sm text-mc-black">Reset Arena</span>
-                            </button>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    onClick={() => {
+                                        const next = !includeAggressiveBot;
+                                        setIncludeAggressiveBot(next);
+                                        setManualGame(null);
+                                        initManualControl({ includeAggressive: next });
+                                    }}
+                                    className={`mc-btn flex items-center justify-center gap-2 px-4 py-3 font-pixel text-[10px] ${includeAggressiveBot ? 'mc-btn-gold' : ''}`}
+                                >
+                                    <Cpu className={`w-4 h-4 ${includeAggressiveBot ? 'text-mc-black' : 'text-mc-textPrimary'}`} />
+                                    <span className={`${includeAggressiveBot ? 'text-mc-black' : 'text-mc-textPrimary'}`}>Aggressive {includeAggressiveBot ? 'ON' : 'OFF'}</span>
+                                </button>
+                                <button
+                                    onClick={() => { setManualGame(null); initManualControl(); }}
+                                    className="mc-btn mc-btn-gold flex items-center justify-center gap-4 px-8 py-4 group shadow-mc-raised hover:scale-[1.02] active:scale-[0.98] transition-all"
+                                >
+                                    <RefreshCw className="w-5 h-5 text-mc-black" />
+                                    <span className="font-pixel text-sm text-mc-black">Reset Arena</span>
+                                </button>
+                            </div>
                         )}
                     </div>
                 </header>
@@ -327,6 +380,18 @@ export default function SkillTestPage() {
 
                                 <div className="mt-8 bg-black/40 p-4 mc-block-border border-[#444] text-[10px] text-mc-textMuted space-y-2">
                                     <p className="text-mc-gold font-pixel text-[8px] uppercase mb-2 text-center">Controls</p>
+                                    <button
+                                        onClick={() => {
+                                            const next = !includeAggressiveBot;
+                                            setIncludeAggressiveBot(next);
+                                            setManualGame(null);
+                                            initManualControl({ includeAggressive: next });
+                                        }}
+                                        className={`w-full flex items-center justify-between px-2 py-1 mc-block-border transition-all ${includeAggressiveBot ? 'bg-mc-gold/20 border-mc-gold' : 'bg-mc-black/50 border-[#444]'}`}
+                                    >
+                                        <span>Aggressive Bot</span>
+                                        <span className="text-white">{includeAggressiveBot ? 'ON' : 'OFF'}</span>
+                                    </button>
                                     <div className="flex justify-between">
                                         <span>Movement</span>
                                         <span className="text-white">WASD</span>
@@ -367,6 +432,8 @@ export default function SkillTestPage() {
                                     results={[]}
                                     theme="moss_block"
                                     live={true}
+                                    fullscreenLiveControls={fullscreenAbilityControls}
+                                    enableManualCamera={true}
                                 />
                             )}
 

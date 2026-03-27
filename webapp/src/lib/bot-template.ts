@@ -71,7 +71,7 @@ class Bot {
    * SHADOW BRANCH (mobility):
    *   dash         (T1, cd:3) — "DASH_UP/DOWN/LEFT/RIGHT" — move 3 cells, pass through bots, collect items
    *   phase_shift  (T2, cd:6) — "PHASE_SHIFT" — invulnerable 2 turns (can't attack)
-   *   shadow_strike(T3, cd:5) — "SHADOW_STRIKE" — teleport to nearest enemy within 5, 20 dmg + knockback
+    *   shadow_strike(T3, cd:5) — "SHADOW_STRIKE" — channel 2s, then teleport to a random enemy and deal 20 dmg + knockback
    *
    * XP SYSTEM:
    *   - Kill: 25-50 XP per kill

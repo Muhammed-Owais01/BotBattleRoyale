@@ -1,13 +1,13 @@
 'use client';
 
-import { useRef, useEffect, useState, type CSSProperties } from 'react';
+import { useRef, useEffect, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import {
   Application, Container, Graphics, Sprite, Text, TextStyle,
 } from 'pixi.js';
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
 import { getBotSpritePath, getBotFaceSpritePath } from '@/lib/botSprite';
-import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X, Trophy } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, RotateCcw, Maximize2, Minimize2, X, Trophy, Plus, Minus } from 'lucide-react';
 import { AbilityVFXEngine } from './AbilityVFXEngine';
 
 /* ───────── types ───────── */
@@ -93,6 +93,8 @@ interface Props {
   onFrameChange?: (frameIndex: number) => void;
   live?: boolean;
   highlightBotId?: string;
+  fullscreenLiveControls?: ReactNode;
+  enableManualCamera?: boolean;
 }
 
 /* ───────── constants ───────── */
@@ -491,6 +493,8 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `🧱 ${evt.bot} raised Barrier Wall!`, cls: 'text-gray-400' };
     case 'skill_transform':
       return { text: `🤖 ${evt.bot} transformed into Iron Golem!`, cls: 'text-amber-400 font-bold' };
+    case 'skill_channel':
+      return { text: `🌒 ${evt.bot} is channeling ${SKILL_NAMES[evt.skillId] ?? evt.skillId}...`, cls: 'text-violet-300 font-bold' };
     case 'skill_dash':
       return { text: `💨 ${evt.bot} dashed!`, cls: 'text-purple-400' };
     case 'skill_teleport':
@@ -507,9 +511,17 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId, fullscreenLiveControls, enableManualCamera = false }: Props) {
+  const MAP_W = GRID_W * CELL;
+  const MAP_H = GRID_H * CELL;
+  const CAMERA_MIN_ZOOM = 1;
+  const CAMERA_MAX_ZOOM = 6;
+  const CAMERA_ZOOM_STEP = 0.25;
+  const CAMERA_NUDGE = CELL * 2;
+
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
+  const worldRef = useRef<Container | null>(null);
   const botTexturesReadyRef = useRef(false);
   const levelUpSoundRef = useRef<HTMLAudioElement | null>(null);
   const levelUpSoundPathRef = useRef<string>('');
@@ -551,7 +563,77 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [scoreFlashBotId, setScoreFlashBotId] = useState<string | null>(null);
   const [matchSeconds, setMatchSeconds] = useState(0);
   const [leaderboardStatsByBot, setLeaderboardStatsByBot] = useState<Record<string, LeaderboardStats>>({});
+  const [cameraZoom, setCameraZoom] = useState(1);
+  const [cameraCenter, setCameraCenter] = useState({ x: MAP_W / 2, y: MAP_H / 2 });
+  const [cameraDragging, setCameraDragging] = useState(false);
+  const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const previousRanksRef = useRef<Record<string, number>>({});
+
+  const clampCamera = useCallback((x: number, y: number, zoom: number) => {
+    const halfW = MAP_W / (2 * zoom);
+    const halfH = MAP_H / (2 * zoom);
+    return {
+      x: Math.min(Math.max(x, halfW), MAP_W - halfW),
+      y: Math.min(Math.max(y, halfH), MAP_H - halfH),
+    };
+  }, [MAP_H, MAP_W]);
+
+  const applyCameraTransform = useCallback(() => {
+    const world = worldRef.current;
+    if (!world) return;
+
+    if (!enableManualCamera || !isFullscreen) {
+      world.pivot.set(0, 0);
+      world.position.set(0, 0);
+      world.scale.set(1, 1);
+      return;
+    }
+
+    const zoom = Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM, cameraZoom));
+    const center = clampCamera(cameraCenter.x, cameraCenter.y, zoom);
+    world.pivot.set(center.x, center.y);
+    world.position.set(MAP_W / 2, MAP_H / 2);
+    world.scale.set(zoom, zoom);
+  }, [CAMERA_MAX_ZOOM, CAMERA_MIN_ZOOM, MAP_H, MAP_W, cameraCenter.x, cameraCenter.y, cameraZoom, clampCamera, enableManualCamera, isFullscreen]);
+
+  const nudgeCamera = useCallback((dx: number, dy: number) => {
+    setCameraCenter(prev => clampCamera(prev.x + dx, prev.y + dy, cameraZoom));
+  }, [cameraZoom, clampCamera]);
+
+  const zoomCamera = useCallback((direction: 1 | -1) => {
+    setCameraZoom(prev => {
+      const next = Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM, prev + direction * CAMERA_ZOOM_STEP));
+      setCameraCenter(c => clampCamera(c.x, c.y, next));
+      return next;
+    });
+  }, [CAMERA_MAX_ZOOM, CAMERA_MIN_ZOOM, CAMERA_ZOOM_STEP, clampCamera]);
+
+  const resetCamera = useCallback(() => {
+    setCameraZoom(1);
+    setCameraCenter({ x: MAP_W / 2, y: MAP_H / 2 });
+  }, [MAP_H, MAP_W]);
+
+  const handleCameraMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!enableManualCamera || !isFullscreen) return;
+    dragRef.current.active = true;
+    dragRef.current.lastX = e.clientX;
+    dragRef.current.lastY = e.clientY;
+    setCameraDragging(true);
+  }, [enableManualCamera, isFullscreen]);
+
+  const handleCameraMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active || !enableManualCamera || !isFullscreen) return;
+    const dx = e.clientX - dragRef.current.lastX;
+    const dy = e.clientY - dragRef.current.lastY;
+    dragRef.current.lastX = e.clientX;
+    dragRef.current.lastY = e.clientY;
+    setCameraCenter(prev => clampCamera(prev.x - dx / cameraZoom, prev.y - dy / cameraZoom, cameraZoom));
+  }, [cameraZoom, clampCamera, enableManualCamera, isFullscreen]);
+
+  const endCameraDrag = useCallback(() => {
+    dragRef.current.active = false;
+    setCameraDragging(false);
+  }, []);
 
   // Keep a ref to the latest frames to avoid re-initializing Pixi whenever the array grows (important for live mode)
   const framesRef = useRef(frames);
@@ -630,6 +712,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
       /* ── layers ── */
       const worldContainer = new Container();
+      worldRef.current = worldContainer;
       const bgLayer = new Container();
       const obstacleLayer = new Container();
       const itemLayer = new Container();
@@ -651,6 +734,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       worldContainer.setChildIndex(vfxEngine.overlayContainer, worldContainer.children.length - 1); // On top
 
       app.stage.addChild(worldContainer);
+      applyCameraTransform();
 
       /* ── themed tiled background ── */
       const bgGfx = new Graphics();
@@ -1566,12 +1650,23 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             // Delegate all ability/spell visuals to the dedicated engine
             // Pass a proxy that always provides the current world-center position of the bot
             if (vfxEngine) vfxEngine.processEvents(frame.events, (botId: string) => {
-              const entry = state.botGfx.get(botId);
-              if (!entry) return undefined;
+              if (!state.botGfx.get(botId)) return undefined;
               return {
-                get x() { return entry.container.x + CELL / 2; },
-                get y() { return entry.container.y + CELL / 2; },
-                get parent() { return entry.container.parent; }
+                get x() {
+                  const current = state.botGfx.get(botId);
+                  const container = (current as any)?.container;
+                  return container ? (container.x + CELL / 2) : 0;
+                },
+                get y() {
+                  const current = state.botGfx.get(botId);
+                  const container = (current as any)?.container;
+                  return container ? (container.y + CELL / 2) : 0;
+                },
+                get parent() {
+                  const current = state.botGfx.get(botId);
+                  const container = (current as any)?.container;
+                  return container ? container.parent : null;
+                }
               } as any;
             });
 
@@ -1795,6 +1890,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
     return () => {
       destroyed = true;
+      worldRef.current = null;
       if (appRef.current) {
         appRef.current.destroy(true);
         appRef.current = null;
@@ -1814,6 +1910,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       if (vfxEngine) vfxEngine.destroy();
     };
   }, [theme]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
+
+  useEffect(() => {
+    applyCameraTransform();
+  }, [applyCameraTransform]);
+
+  useEffect(() => {
+    if (!enableManualCamera || !isFullscreen) return;
+    const onMouseUp = () => endCameraDrag();
+    window.addEventListener('mouseup', onMouseUp);
+    return () => window.removeEventListener('mouseup', onMouseUp);
+  }, [enableManualCamera, endCameraDrag, isFullscreen]);
 
   /* ── sync state refs ── */
   useEffect(() => { stateRef.current.playing = playing; }, [playing]);
@@ -2029,7 +2136,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             }}
           >
             <div className="relative bg-mc-black mc-block-border h-full overflow-hidden flex items-center justify-start shadow-mc-raised">
-              <div ref={containerRef} className="w-full h-full flex items-center justify-start" />
+              <div
+                ref={containerRef}
+                className="w-full h-full flex items-center justify-start"
+                onMouseDown={handleCameraMouseDown}
+                onMouseMove={handleCameraMouseMove}
+                onMouseUp={endCameraDrag}
+                onMouseLeave={endCameraDrag}
+                style={{ cursor: enableManualCamera ? (cameraDragging ? 'grabbing' : 'grab') : 'default' }}
+              />
 
               <button
                 onClick={() => setIsFullscreen(!isFullscreen)}
@@ -2038,6 +2153,34 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               >
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
+
+              {enableManualCamera ? (
+                <div className="absolute top-2 right-14 z-10 p-2 bg-mc-black/90 mc-block-border text-mc-textPrimary">
+                  <div className="font-pixel text-[8px] text-mc-gold mb-1 text-center">CAM</div>
+                  <div className="flex items-center gap-1 mb-1">
+                    <button onClick={() => zoomCamera(1)} className="p-1 bg-mc-stone mc-block-border hover:shadow-mc-glow" title="Zoom In">
+                      <Plus className="w-3 h-3" />
+                    </button>
+                    <button onClick={() => zoomCamera(-1)} className="p-1 bg-mc-stone mc-block-border hover:shadow-mc-glow" title="Zoom Out">
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <button onClick={resetCamera} className="px-1.5 py-1 text-[9px] font-pixel bg-mc-stone mc-block-border hover:shadow-mc-glow" title="Reset Camera">
+                      R
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    <span />
+                    <button onClick={() => nudgeCamera(0, -CAMERA_NUDGE)} className="p-1 bg-mc-stone mc-block-border hover:shadow-mc-glow text-[10px]">^</button>
+                    <span />
+                    <button onClick={() => nudgeCamera(-CAMERA_NUDGE, 0)} className="p-1 bg-mc-stone mc-block-border hover:shadow-mc-glow text-[10px]">{'<'}</button>
+                    <span className="text-[9px] font-pixel text-center leading-5">{cameraZoom.toFixed(2)}x</span>
+                    <button onClick={() => nudgeCamera(CAMERA_NUDGE, 0)} className="p-1 bg-mc-stone mc-block-border hover:shadow-mc-glow text-[10px]">{'>'}</button>
+                    <span />
+                    <button onClick={() => nudgeCamera(0, CAMERA_NUDGE)} className="p-1 bg-mc-stone mc-block-border hover:shadow-mc-glow text-[10px]">v</button>
+                    <span />
+                  </div>
+                </div>
+              ) : null}
 
               <div className="absolute top-3 left-3 pointer-events-none max-w-[48%] flex flex-col gap-1">
                 {displayEvents.length === 0 ? (
@@ -2129,6 +2272,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   {mm}:{ss} T{currentFrame?.turn ?? 0}
                 </span>
               </div>
+              {fullscreenLiveControls ? (
+                <div style={{ borderBottom: '2px solid #35511d', padding: '8px', background: 'rgba(0,0,0,0.35)' }}>
+                  {fullscreenLiveControls}
+                </div>
+              ) : null}
               <div className="flex-1 overflow-y-auto p-2">
                 {rankedBots.map((bot, index) => {
                   const isTop = index < 3;

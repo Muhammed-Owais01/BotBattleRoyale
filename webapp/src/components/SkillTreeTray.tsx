@@ -33,7 +33,7 @@ const SKILLS: SkillDef[] = [
 
   { id: 'dash', name: 'Dash', branch: 'shadow', tier: 1, cost: 1, cooldown: 4, parentId: null, actions: ['DASH_UP', 'DASH_DOWN', 'DASH_LEFT', 'DASH_RIGHT'], description: 'Move 3 cells instantly, pass through bots (not walls). Collects items.' },
   { id: 'phase_shift', name: 'Phase Shift', branch: 'shadow', tier: 2, cost: 1, cooldown: 12, parentId: 'dash', actions: ['PHASE_SHIFT'], description: "Invulnerable 2 turns. Can't attack. Can still move/collect." },
-  { id: 'shadow_strike', name: 'Shadow Strike', branch: 'shadow', tier: 3, cost: 2, cooldown: 14, parentId: 'phase_shift', actions: ['SHADOW_STRIKE'], description: 'Teleport to nearest enemy (5 Manhattan). 20 dmg + push away.' },
+  { id: 'shadow_strike', name: 'Shadow Strike', branch: 'shadow', tier: 3, cost: 2, cooldown: 14, parentId: 'phase_shift', actions: ['SHADOW_STRIKE'], description: 'Channel a 2s shadow aura, then blink to a random enemy and hit for 20 dmg + push.' },
 ];
 
 const BRANCHES = [
@@ -138,7 +138,7 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
         (
           evt.type === 'skill_projectile' || evt.type === 'skill_bolt' || evt.type === 'skill_explosion' ||
           evt.type === 'skill_lightning' || evt.type === 'skill_zone' || evt.type === 'skill_buff' ||
-          evt.type === 'skill_barrier' || evt.type === 'skill_transform' || evt.type === 'skill_dash' ||
+          evt.type === 'skill_barrier' || evt.type === 'skill_transform' || evt.type === 'skill_channel' || evt.type === 'skill_dash' ||
           evt.type === 'skill_teleport' || evt.type === 'skill_cone'
         )
       ) {

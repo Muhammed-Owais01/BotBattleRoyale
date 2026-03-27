@@ -162,9 +162,11 @@ export class AbilityVFXEngine {
         if (targetSprite) this.tempestTriggerStrike(targetSprite);
       } 
       // 7. Shadow Strike
-      else if (evt.type === 'skill_teleport' && evt.skillId === 'shadow_strike' && evt.bot) {
+      else if (evt.type === 'skill_channel' && evt.skillId === 'shadow_strike' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
-        if (sprite && evt.toPos) this.shadowStrike(sprite, evt.toPos, evt.target ? getBotSprite(evt.target) : undefined);
+        if (sprite) this.shadowStrikeChannel(sprite, evt.duration || 2, evt.radius || 1);
+      } else if (evt.type === 'skill_teleport' && evt.skillId === 'shadow_strike' && evt.fromPos && evt.toPos) {
+        this.shadowStrikeTeleport(evt.fromPos, evt.toPos, evt.target ? getBotSprite(evt.target) : undefined);
       } 
       // 8. Dash
       else if (evt.type === 'skill_dash' && evt.bot) {
@@ -256,6 +258,7 @@ export class AbilityVFXEngine {
     const gfx = this.acquire(this.boltPool);
     if (!gfx) return;
     gfx.blendMode = 'add';
+    const sizeScale = 2;
     const dist = Math.hypot(d.x - s.x, d.y - s.y);
     const life = Math.min(0.6, dist / 400);
     const angle = Math.atan2(d.y - s.y, d.x - s.x);
@@ -266,17 +269,89 @@ export class AbilityVFXEngine {
         const t = el / life;
         const cx = s.x + (d.x - s.x) * t;
         const cy = s.y + (d.y - s.y) * t;
-        gfx.clear().circle(cx, cy, 10).fill({color: 0xFF4400, alpha: 1})
-                   .circle(cx, cy, 6).fill({color: 0xFFAA00})
-                   .circle(cx, cy, 3).fill({color: 0xFFFFFF});
+        const dirX = Math.cos(angle);
+        const dirY = Math.sin(angle);
+        const sideX = -dirY;
+        const sideY = dirX;
+        const flicker = 0.86 + 0.14 * Math.sin(el * 40);
+        const headR = (11 + 1.4 * Math.sin(el * 28)) * sizeScale;
+
+        gfx.clear();
+
+        // Irregular wake wisps so the projectile reads as flame, not a sphere.
+        for (let w = 0; w < 2; w++) {
+          const baseDist = (16 + w * 11) * sizeScale;
+          const wx = cx - dirX * baseDist + sideX * Math.sin(el * (8 + w * 2)) * (3 + w * 1.4) * sizeScale;
+          const wy = cy - dirY * baseDist + sideY * Math.cos(el * (7 + w * 2)) * (2 + w * 1.2) * sizeScale;
+          const tipLen = (8 - w * 2) * sizeScale;
+          const tailLen = (11 + w * 5) * sizeScale;
+          const wide = (8 - w * 2.2) * sizeScale;
+
+          gfx.moveTo(wx + dirX * tipLen, wy + dirY * tipLen)
+            .lineTo(wx + sideX * wide, wy + sideY * wide)
+            .lineTo(wx - dirX * tailLen + sideX * (wide * 0.45), wy - dirY * tailLen + sideY * (wide * 0.45))
+            .lineTo(wx - dirX * (tailLen + 2), wy - dirY * (tailLen + 2))
+            .lineTo(wx - dirX * tailLen - sideX * (wide * 0.45), wy - dirY * tailLen - sideY * (wide * 0.45))
+            .lineTo(wx - sideX * wide, wy - sideY * wide)
+            .fill({ color: w === 0 ? 0xCC3300 : 0x992200, alpha: (w === 0 ? 0.30 : 0.20) * flicker });
+        }
+
+        // Flame tongues on the projectile body to break the "perfect circle" look.
+        for (let i = -1; i <= 1; i++) {
+          const off = i * 5.5 * sizeScale;
+          const wave = Math.sin(el * 22 + i * 1.9);
+          const tipLen = (18 + wave * 6) * sizeScale;
+          const baseX = cx - dirX * 5 * sizeScale + sideX * off;
+          const baseY = cy - dirY * 5 * sizeScale + sideY * off;
+          const tipX = cx + dirX * 4 * sizeScale + sideX * off * 0.4;
+          const tipY = cy + dirY * tipLen + sideY * wave * 1.5 * sizeScale;
+
+          gfx.moveTo(baseX - sideX * 3.2 * sizeScale, baseY - sideY * 3.2 * sizeScale)
+            .lineTo(baseX + sideX * 3.2 * sizeScale, baseY + sideY * 3.2 * sizeScale)
+            .lineTo(tipX, tipY)
+            .fill({ color: i === 0 ? 0xFFAA00 : 0xFF6600, alpha: 0.44 * flicker });
+        }
+
+        // Draw a rotated oval using directional axes (dir/side), with slight edge jitter for flame feel.
+        const drawRotatedOval = (ox: number, oy: number, rx: number, ry: number, color: number, alpha: number, jitter = 0) => {
+          const steps = 24;
+          for (let i = 0; i <= steps; i++) {
+            const a = (i / steps) * Math.PI * 2;
+            const edge = 1 + jitter * Math.sin(a * 3 + el * 18 + i * 0.13);
+            const ux = Math.cos(a) * rx * edge;
+            const uy = Math.sin(a) * ry * edge;
+            const px = ox + ux * dirX + uy * sideX;
+            const py = oy + ux * dirY + uy * sideY;
+            if (i === 0) gfx.moveTo(px, py);
+            else gfx.lineTo(px, py);
+          }
+          gfx.fill({ color, alpha });
+        };
+
+        // Pulsating oval flame core (no diamond points).
+        const pulse = 1 + 0.11 * Math.sin(el * 18) + 0.05 * Math.sin(el * 36);
+        const baseRx = headR * 1.45 * pulse;
+        const baseRy = headR * 0.9 * pulse;
+        drawRotatedOval(cx, cy, baseRx + 3 * sizeScale, baseRy + 2 * sizeScale, 0xFF4A00, 0.90 * flicker, 0.07);
+        drawRotatedOval(cx + dirX * 2 * sizeScale, cy + dirY * 2 * sizeScale, baseRx * 0.72, baseRy * 0.7, 0xFFB000, 0.95, 0.09);
+        drawRotatedOval(cx + dirX * 4 * sizeScale, cy + dirY * 3 * sizeScale, baseRx * 0.28, baseRy * 0.34, 0xFFF5D0, 0.95, 0.04);
         
         if (this.frameCount % 2 === 0) {
            const p = this.acquire(this.particlePool);
            if (p) {
               const pa = angle + Math.PI + (Math.random()-0.5)*0.5;
+              const speed = 80 + Math.random() * 90;
+              const pLife = 0.22 + Math.random() * 0.12;
+                let px = cx - dirX * 8 * sizeScale;
+                let py = cy - dirY * 8 * sizeScale;
               this.addEffect({
-                 type:'fb_p', life: 0.3, maxLife: 0.3,
-                 update: (pdt, pel) => { p.clear().circle(cx, cy, 4*(1-pel/0.3)).fill({color: 0xFF6600, alpha: 1-pel/0.3}); },
+                 type:'fb_p', life: pLife, maxLife: pLife,
+                 update: (pdt, pel) => {
+                   px += Math.cos(pa) * speed * pdt;
+                   py += Math.sin(pa) * speed * pdt;
+                   const pt = pel / pLife;
+                   p.clear().circle(px, py, 4.5 * sizeScale * (1 - pt)).fill({ color: 0xFF6600, alpha: 0.95 * (1 - pt) });
+                 },
                  cleanup: () => this.free(p)
               });
            }
@@ -314,9 +389,9 @@ export class AbilityVFXEngine {
         const t = el / life;
         const curX = s.x + (d.x - s.x) * t;
         const curY = s.y + (d.y - s.y) * t - Math.sin(t * Math.PI) * arcHeight;
-        ember.clear().circle(curX, curY, 12).fill({color: 0xFF4400, alpha: 0.3})
-                   .circle(curX, curY, 7).fill({color: 0xFFAA00})
-                   .circle(curX, curY, 3).fill({color: 0xFFFFFF});
+        ember.clear().circle(curX, curY, 36).fill({color: 0xFF4400, alpha: 0.3})
+                   .circle(curX, curY, 21).fill({color: 0xFFAA00})
+                   .circle(curX, curY, 9).fill({color: 0xFFFFFF});
         if (this.frameCount % 2 === 0) {
           const p = this.acquire(this.particlePool);
           if (p) {
@@ -407,8 +482,8 @@ export class AbilityVFXEngine {
     const life = 0.15;
     this.addEffect({
       type:'shock', life, maxLife: life,
-      update: (dt, el) => { bolt.clear(); this.drawJaggedBolt(bolt, s, d, 6, 12, 0x88CCFF, 0.8); },
-      cleanup: () => { this.free(bolt); this.flashScreen(0.08); }
+      update: (dt, el) => { bolt.clear(); this.drawJaggedBolt(bolt, s, d, 6, 12, 0x4400AA, 0.8); },
+      cleanup: () => { this.free(bolt); }
     });
   }
 
@@ -421,11 +496,11 @@ export class AbilityVFXEngine {
     this.addEffect({
       type:'ls', life:0.15, maxLife:0.15,
       update: (dt, el) => {
-        bolt.clear(); const top = {x:d.x+(Math.random()-0.5)*40, y:d.y-CELL*10};
-        this.drawJaggedBolt(bolt, top, d, 8, 10, 0x9966FF, 0.7);
-        this.drawJaggedBolt(bolt, {x:top.x+10, y:top.y}, d, 8, 4, 0xFFFFFF, 1.0);
+        bolt.clear(); const top = {x:d.x+(Math.random()-0.5)*60, y:d.y-CELL*10};
+        this.drawJaggedBolt(bolt, top, d, 8, 30, 0x220077, 0.8, 5);
+        this.drawJaggedBolt(bolt, {x:top.x+15, y:top.y}, d, 8, 15, 0x4400BB, 0.9, 3);
       },
-      cleanup: () => { this.free(bolt); this.flashScreen(0.15); this.scorchDecal(d.x, d.y, 16); }
+      cleanup: () => { this.free(bolt); this.scorchDecal(d.x, d.y, 16); }
     });
   }
 
@@ -452,20 +527,203 @@ export class AbilityVFXEngine {
     this.addEffect({
       type:'t_strike', life:0.2, maxLife:0.2,
       update: (dt, el) => {
-        bolt.clear(); const top={x:tx+(Math.random()-0.5)*40, y:ty-CELL*10};
-        this.drawJaggedBolt(bolt, top, {x:tx, y:ty}, 8, 10, 0x88CCFF, 0.7);
+        bolt.clear(); const top={x:tx+(Math.random()-0.5)*60, y:ty-CELL*14};
+        this.drawJaggedBolt(bolt, top, {x:tx, y:ty}, 10, 35, 0x220077, 0.8, 6);
       },
       cleanup: () => this.free(bolt)
     });
   }
 
   // --- 7. Shadow Strike ---
-  private shadowStrike(botPos: {x: number, y: number}, destPos: [number, number], target?: any) {
+  private shadowStrikeChannel(bot: PIXI.Sprite, duration: number, radiusTiles: number) {
+    const outer = this.acquire(this.ringPool);
+    const inner = this.acquire(this.ringPool);
+    const swirl = this.acquire(this.arcPool);
+    const fogLayers = Array.from({ length: 4 }, () => this.acquire(this.wispPool)).filter(Boolean) as PIXI.Graphics[];
+    if (!outer || !inner || !swirl || fogLayers.length < 3) {
+      if (outer) this.free(outer);
+      if (inner) this.free(inner);
+      if (swirl) this.free(swirl);
+      fogLayers.forEach(f => this.free(f));
+      return;
+    }
+    outer.blendMode = 'normal';
+    inner.blendMode = 'normal';
+    swirl.blendMode = 'add';
+    fogLayers.forEach(f => { f.blendMode = 'normal'; });
+
+    const fogSeedLayers = fogLayers.map((_, layerIdx) => {
+      const blobs = 10 + layerIdx * 2;
+      return Array.from({ length: blobs }, () => ({
+        baseAngle: Math.random() * Math.PI * 2,
+        radial: 0.18 + Math.random() * 0.82,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.45 + Math.random() * 0.9,
+        spin: Math.random() > 0.5 ? 1 : -1,
+        size: 10 + Math.random() * 18,
+        lift: (Math.random() - 0.5) * CELL * 0.7,
+      }));
+    });
+
+    const hullSeeds = Array.from({ length: 9 }, () => ({
+      angle: Math.random() * Math.PI * 2,
+      phase: Math.random() * Math.PI * 2,
+      radius: 0.62 + Math.random() * 0.46,
+      size: 0.30 + Math.random() * 0.30,
+      drift: 0.6 + Math.random() * 0.5,
+    }));
+
+    const coreSeeds = Array.from({ length: 6 }, () => ({
+      angle: Math.random() * Math.PI * 2,
+      phase: Math.random() * Math.PI * 2,
+      radius: 0.20 + Math.random() * 0.34,
+      size: 0.18 + Math.random() * 0.18,
+      drift: 0.7 + Math.random() * 0.55,
+    }));
+
+    const fogColors = [0x130820, 0x1F0C34, 0x30125E, 0x432081];
+
+    const life = Math.max(0.6, duration);
+    this.addEffect({
+      type: 'shadow_channel', life, maxLife: life,
+      update: (dt, el) => {
+        if (!bot.parent) return;
+        const cx = bot.x;
+        const cy = bot.y;
+        const pulse = 0.84 + 0.16 * Math.sin(el * 7.5);
+        const r = Math.max(CELL * 1.05, CELL * radiusTiles * 1.28) * 2;
+
+        outer.clear();
+        for (const hs of hullSeeds) {
+          const a = hs.angle + Math.sin(el * hs.drift + hs.phase) * 0.45;
+          const rr = r * hs.radius;
+          const fx = cx + Math.cos(a) * rr;
+          const fy = cy + Math.sin(a) * rr * 0.72;
+          const sz = r * hs.size * (0.88 + 0.2 * Math.sin(el * 1.2 + hs.phase));
+          outer.circle(fx, fy, sz).fill({ color: 0x130822, alpha: 0.08 * pulse });
+          outer.circle(fx + Math.cos(a * 1.8) * 2, fy - 1, sz * 0.58).fill({ color: 0x1F0B35, alpha: 0.06 * pulse });
+        }
+
+        inner.clear();
+        for (const cs of coreSeeds) {
+          const a = cs.angle - Math.sin(el * cs.drift + cs.phase) * 0.42;
+          const rr = r * cs.radius;
+          const fx = cx + Math.cos(a) * rr;
+          const fy = cy + Math.sin(a) * rr * 0.74;
+          const sz = r * cs.size * (0.86 + 0.24 * Math.sin(el * 1.5 + cs.phase));
+          inner.circle(fx, fy, sz).fill({ color: 0x2A1144, alpha: 0.07 * pulse });
+          inner.circle(fx - Math.cos(a * 1.3) * 1.5, fy + 1, sz * 0.52).fill({ color: 0x451F86, alpha: 0.05 * pulse });
+        }
+
+        // Keep rune motion subtle so the effect reads as fog, not a spinning ring.
+        swirl.clear();
+        for (let i = 0; i < 6; i++) {
+          const a0 = (i / 6) * Math.PI * 2 + el * 0.65;
+          swirl.arc(cx, cy, r * 0.96, a0, a0 + 0.30).stroke({ color: 0x9E70C6, width: 1.4, alpha: 0.085 * pulse });
+        }
+
+        // Volumetric fog shell around the caster with irregular silhouette.
+        for (let li = 0; li < fogLayers.length; li++) {
+          const layer = fogLayers[li];
+          const seeds = fogSeedLayers[li];
+          const layerColor = fogColors[li % fogColors.length];
+          const layerAlphaMul = 0.76 - li * 0.13;
+          layer.clear();
+
+          for (const seed of seeds) {
+            const drift = el * seed.speed;
+            const a = seed.baseAngle + drift * seed.spin + Math.sin(drift * 0.8 + seed.phase) * 0.55;
+            const rr = r * (0.18 + seed.radial * 0.9);
+            const fx = cx + Math.cos(a) * rr;
+            const fy = cy + Math.sin(a) * rr * 0.78 + seed.lift + Math.sin(drift * 1.2 + seed.phase) * 2.5;
+            const size = seed.size * (0.82 + 0.22 * Math.sin(drift * 1.1 + seed.phase));
+            const alpha = Math.max(0.02, (0.04 + 0.045 * Math.sin(drift + seed.phase)) * pulse * layerAlphaMul);
+
+            layer
+              .circle(fx, fy, size)
+              .fill({ color: layerColor, alpha })
+              .circle(fx + Math.cos(a * 1.7) * 2, fy - 1, size * 0.56)
+              .fill({ color: 0x5E2895, alpha: alpha * 0.52 });
+          }
+        }
+
+        if (this.frameCount % 3 === 0) {
+          const mote = this.acquire(this.particlePool);
+          if (mote) {
+            const a = Math.random() * Math.PI * 2;
+            const mr = r * (0.12 + Math.random() * 1.0);
+            let px = cx + Math.cos(a) * mr;
+            let py = cy + Math.sin(a) * mr;
+            const moteLife = 0.35;
+            this.addEffect({
+              type: 'shadow_mote', life: moteLife, maxLife: moteLife,
+              update: (pdt, pel) => {
+                px += Math.cos(a + Math.PI / 2) * 14 * pdt;
+                py += Math.sin(a + Math.PI / 2) * 14 * pdt;
+                const t = pel / moteLife;
+                mote.clear().circle(px, py, 4.2 * (1 - t)).fill({ color: 0xC084FC, alpha: 0.66 * (1 - t) });
+              },
+              cleanup: () => this.free(mote),
+            });
+          }
+        }
+      },
+      cleanup: () => {
+        this.free(outer);
+        this.free(inner);
+        this.free(swirl);
+        fogLayers.forEach(f => this.free(f));
+      }
+    });
+  }
+
+  private shadowStrikeTeleport(fromPos: [number, number], destPos: [number, number], target?: PIXI.Sprite) {
+    const s = this.t2p(fromPos[0], fromPos[1]);
     const d = this.t2p(destPos[0], destPos[1]);
-    // Poof at start
-    this.poof(botPos.x, botPos.y, 0x330066);
-    // Poof at destination
-    this.poof(d.x, d.y, 0x330066);
+
+    const slash = this.acquire(this.boltPool);
+    if (slash) {
+      slash.blendMode = 'add';
+      this.addEffect({
+        type: 'shadow_slash', life: 0.22, maxLife: 0.22,
+        update: (dt, el) => {
+          const t = el / 0.22;
+          const width = 7 * (1 - t);
+          slash.clear()
+            .moveTo(s.x, s.y)
+            .lineTo(d.x, d.y)
+            .stroke({ color: 0xB000FF, width, alpha: 0.8 * (1 - t) })
+            .moveTo(s.x, s.y)
+            .lineTo(d.x, d.y)
+            .stroke({ color: 0xF3D6FF, width: Math.max(1, width * 0.45), alpha: 0.65 * (1 - t) });
+        },
+        cleanup: () => this.free(slash),
+      });
+    }
+
+    this.poof(s.x, s.y, 0x5B21B6);
+    this.poof(d.x, d.y, 0xA855F7);
+
+    const impact = this.acquire(this.ringPool);
+    if (impact) {
+      impact.blendMode = 'add';
+      this.addEffect({
+        type: 'shadow_impact', life: 0.28, maxLife: 0.28,
+        update: (dt, el) => {
+          const t = el / 0.28;
+          const ix = target ? target.x : d.x;
+          const iy = target ? target.y : d.y;
+          impact.clear()
+            .circle(ix, iy, CELL * (0.25 + t * 0.9))
+            .stroke({ color: 0xE9D5FF, width: 3, alpha: 0.8 * (1 - t) })
+            .circle(ix, iy, CELL * 0.3)
+            .fill({ color: 0x7E22CE, alpha: 0.3 * (1 - t) });
+        },
+        cleanup: () => this.free(impact),
+      });
+    }
+
+    this.flashScreen(0.12);
   }
 
   private poof(x: number, y: number, color: number) {
@@ -514,7 +772,7 @@ export class AbilityVFXEngine {
       type: 'barrier', life: duration, maxLife: duration,
       update: (dt, el) => {
         if (!botSprite.parent) return;
-        const angle = Math.atan2(cy - botSprite.y, cx - botSprite.x), spread = Math.PI/2.2, r = CELL*1.5;
+        const angle = Math.atan2(cy - botSprite.y, cx - botSprite.x), spread = Math.PI/2.2, r = CELL*6.0;
         arc.x = botSprite.x; arc.y = botSprite.y;
         arc.clear();
         arc.arc(0, 0, r, angle-spread, angle+spread).stroke({color:0x4499FF, width:4, alpha:0.8});
@@ -558,7 +816,7 @@ export class AbilityVFXEngine {
     this.screenFlashGfx.clear().rect(0, 0, 2000, 2000).fill({color: 0xFFFFFF});
   }
 
-  private drawJaggedBolt(gfx: PIXI.Graphics, from: { x: number, y: number }, to: { x: number, y: number }, segments: number, spread: number, color: number, alpha: number) {
+  private drawJaggedBolt(gfx: PIXI.Graphics, from: { x: number, y: number }, to: { x: number, y: number }, segments: number, spread: number, color: number, alpha: number, width: number = 2) {
     const dx = to.x - from.x, dy = to.y - from.y, dist = Math.hypot(dx, dy), ang = Math.atan2(dy, dx), step = dist / segments;
     gfx.moveTo(from.x, from.y);
     for (let i = 1; i < segments; i++) {
@@ -567,7 +825,7 @@ export class AbilityVFXEngine {
       gfx.lineTo(tx, ty);
     }
     gfx.lineTo(to.x, to.y);
-    gfx.stroke({ color, width: 2, alpha });
+    gfx.stroke({ color, width, alpha });
   }
 
   public destroy() {

@@ -214,8 +214,8 @@ export const SKILL_TREE: SkillDefinition[] = [
     parentId: 'phase_shift',
     actions: ['SHADOW_STRIKE'],
     description:
-      'Teleport to nearest enemy (5 Manhattan). 20 dmg + push away.',
-    stats: { range: 5, damage: 20 },
+      'Channel a menacing aura for 2s, then teleport to a random enemy and strike for 20 dmg + push.',
+    stats: { range: 99, damage: 20 },
     vfx: { color: BRANCH_COLORS.shadow, particleCount: 28 },
   },
 ];

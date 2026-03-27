@@ -38,6 +38,9 @@ const XP_BOTTLE_BUFF_DURATION = 10;
 const XP_BOTTLE_MULTIPLIER = 2.0;
 const TREASURE_SPAWN_INTERVAL = 30;
 const EXP_BOTTLE_SPAWN_INTERVAL = 25;
+const SHADOW_STRIKE_CHANNEL_TURNS = 4;
+const SHADOW_STRIKE_CHANNEL_SECONDS = 2;
+const SHADOW_STRIKE_INVULN_TURNS = 4;
 
 // ── Creeper System ─────────────────────────────────────────────
 const CREEPER_HP = 5;  // dies in 1 push hit
@@ -157,8 +160,9 @@ export type GameEvent =
   | { type: 'skill_buff'; bot: string; skillId: string; pos: [number, number] }
   | { type: 'skill_barrier'; bot: string; positions: [number, number][]; duration: number }
   | { type: 'skill_transform'; bot: string; skillId: string; pos: [number, number]; duration: number }
+  | { type: 'skill_channel'; bot: string; skillId: string; pos: [number, number]; duration: number; radius: number }
   | { type: 'skill_dash'; bot: string; startPos: [number, number]; endPos: [number, number] }
-  | { type: 'skill_teleport'; bot: string; fromPos: [number, number]; toPos: [number, number]; target: string }
+  | { type: 'skill_teleport'; bot: string; fromPos: [number, number]; toPos: [number, number]; target: string; skillId?: string }
   | { type: 'skill_cone'; bot: string; skillId: string; cells: [number, number][]; hits: string[] }
   | { type: 'skill_damage'; attacker: string; target: string; amount: number; skillId: string; pos: [number, number] };
 
@@ -290,6 +294,8 @@ class BotWrapper {
   phaseShiftTurns = 0;
   ironGolemTurns = 0;
   stoneSkinTurns = 0;
+  shadowStrikeChannelTurns = 0;
+  shadowVeilTurns = 0;
 
   constructor(id: string, brain: any, color: [number, number, number]) {
     this.id = id;
@@ -372,6 +378,7 @@ class BotWrapper {
   tickSkillEffects() {
     if (this.stoneSkinTurns > 0) this.stoneSkinTurns--;
     if (this.phaseShiftTurns > 0) this.phaseShiftTurns--;
+    if (this.shadowVeilTurns > 0) this.shadowVeilTurns--;
     if (this.ironGolemTurns > 0) {
       this.ironGolemTurns--;
       if (this.ironGolemTurns === 0) {
@@ -385,6 +392,8 @@ class BotWrapper {
   applyDamage(amount: number): number {
     // Phase Shift = invulnerable
     if (this.phaseShiftTurns > 0) return 0;
+    // Shadow Veil (after Shadow Strike teleport) = invulnerable
+    if (this.shadowVeilTurns > 0) return 0;
     // Apply armor reduction from level
     if (this.armorReduction > 0) {
       amount = Math.max(1, Math.round(amount * (1 - this.armorReduction)));
@@ -794,8 +803,9 @@ export class HeadlessGame {
     this.bots.push(bot);
   }
 
-  addDefaultBots(count = 4) {
-    const names = Object.keys(DEFAULT_BOT_CODES);
+  addDefaultBots(count = 4, options?: { includeAggressive?: boolean }) {
+    const includeAggressive = options?.includeAggressive ?? true;
+    const names = Object.keys(DEFAULT_BOT_CODES).filter((name) => includeAggressive || name !== 'Aggressive');
     for (let i = 0; i < Math.min(count, names.length); i++) {
       this.addBotFromCode(DEFAULT_BOT_CODES[names[i]], names[i]);
     }
@@ -946,10 +956,24 @@ export class HeadlessGame {
       }
     }
 
+    const channelResolvedThisTurn = new Set<string>();
+    for (const bot of this.bots) {
+      if (!bot.alive || bot.shadowStrikeChannelTurns <= 0) continue;
+      bot.shadowStrikeChannelTurns--;
+      if (bot.shadowStrikeChannelTurns === 0) {
+        this.resolveShadowStrike(bot);
+        channelResolvedThisTurn.add(bot.id);
+      }
+    }
+
     // Collect actions — stunned bots forced to STAY
     const actions = new Map<string, string>();
     for (const bot of this.bots) {
       if (!bot.alive) continue;
+      if (bot.shadowStrikeChannelTurns > 0 || channelResolvedThisTurn.has(bot.id)) {
+        actions.set(bot.id, 'STAY');
+        continue;
+      }
       if (bot.stunned) {
         actions.set(bot.id, 'STAY');
         bot.stunned = false; // clear stun AFTER forcing STAY
@@ -1449,55 +1473,112 @@ export class HeadlessGame {
   }
 
   private skillShadowStrike(bot: BotWrapper) {
-    const range = SKILL_MAP['shadow_strike'].stats.range;
-    const damage = SKILL_MAP['shadow_strike'].stats.damage;
-    const fromPos: [number, number] = [bot.x, bot.y];
+    if (bot.shadowStrikeChannelTurns > 0) return;
+    const candidates = this.bots.filter(b => b.alive && b.id !== bot.id);
+    if (candidates.length === 0) return;
 
-    let nearest: BotWrapper | null = null;
-    let nearDist = Infinity;
-    for (const b of this.bots) {
-      if (!b.alive || b.id === bot.id) continue;
-      const d = Math.abs(b.x - bot.x) + Math.abs(b.y - bot.y);
-      if (d <= range && d < nearDist) { nearDist = d; nearest = b; }
-    }
-    if (!nearest) return;
-
-    const adjCells: [number, number][] = [];
-    for (const [adx, ady] of [[1,0],[-1,0],[0,1],[0,-1]] as [number,number][]) {
-      const ax = nearest.x + adx, ay = nearest.y + ady;
-      const ak = this.key(ax, ay);
-      if (this.walls.has(ak) || this.tempWalls.has(ak)) continue;
-      if (this.obstacles.has(ak) && this.obstacles.get(ak)!.type === 'rock') continue;
-      if (this.bots.some(b => b.alive && b.id !== bot.id && b.x === ax && b.y === ay)) continue;
-      adjCells.push([ax, ay]);
-    }
-    if (adjCells.length === 0) return;
-
-    adjCells.sort((a, b) => {
-      const da = Math.abs(a[0] - bot.x) + Math.abs(a[1] - bot.y);
-      const db = Math.abs(b[0] - bot.x) + Math.abs(b[1] - bot.y);
-      return da - db;
+    bot.shadowStrikeChannelTurns = SHADOW_STRIKE_CHANNEL_TURNS;
+    this.events.push({
+      type: 'skill_channel',
+      bot: bot.id,
+      skillId: 'shadow_strike',
+      pos: [bot.x, bot.y],
+      duration: SHADOW_STRIKE_CHANNEL_SECONDS,
+      radius: 1,
     });
-    bot.x = adjCells[0][0];
-    bot.y = adjCells[0][1];
+  }
 
-    this.dealSkillDamage(bot, nearest, damage, 'shadow_strike');
-
-    const pushDx = Math.sign(nearest.x - bot.x);
-    const pushDy = Math.sign(nearest.y - bot.y);
-    const pushX = nearest.x + pushDx, pushY = nearest.y + pushDy;
-    const pk = this.key(pushX, pushY);
-    if (!this.walls.has(pk) && !this.tempWalls.has(pk) &&
-        !this.bots.some(b => b.alive && b.id !== nearest!.id && b.x === pushX && b.y === pushY)) {
-      const obs = this.obstacles.get(pk);
-      if (!obs || (obs.type !== 'rock')) {
-        nearest.x = pushX;
-        nearest.y = pushY;
-        if (obs) this.handleObstacleEffect(nearest, obs, (pushDx === 1 ? 'RIGHT' : pushDx === -1 ? 'LEFT' : pushDy === 1 ? 'DOWN' : 'UP') as Dir);
+  private findShadowStrikeLanding(bot: BotWrapper, target: BotWrapper, fromPos: [number, number]): [number, number] | null {
+    for (let radius = 1; radius <= 3; radius++) {
+      const ring: [number, number][] = [];
+      for (let dx = -radius; dx <= radius; dx++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+          if (Math.abs(dx) + Math.abs(dy) !== radius) continue;
+          const x = target.x + dx;
+          const y = target.y + dy;
+          if (x < 1 || x >= GRID_W - 1 || y < 1 || y >= GRID_H - 1) continue;
+          const k = this.key(x, y);
+          if (this.walls.has(k) || this.tempWalls.has(k)) continue;
+          if (this.obstacles.get(k)?.type === 'rock') continue;
+          if (this.bots.some(b => b.alive && b.id !== bot.id && b.x === x && b.y === y)) continue;
+          ring.push([x, y]);
+        }
+      }
+      if (ring.length > 0) {
+        ring.sort((a, b) => {
+          const da = Math.abs(a[0] - fromPos[0]) + Math.abs(a[1] - fromPos[1]);
+          const db = Math.abs(b[0] - fromPos[0]) + Math.abs(b[1] - fromPos[1]);
+          return da - db;
+        });
+        return ring[0];
       }
     }
+    return null;
+  }
 
-    this.events.push({ type: 'skill_teleport', bot: bot.id, fromPos, toPos: [bot.x, bot.y], target: nearest.id });
+  private resolveShadowStrike(bot: BotWrapper) {
+    const damage = SKILL_MAP['shadow_strike'].stats.damage;
+    const fromPos: [number, number] = [bot.x, bot.y];
+    const candidates = shuffled(this.bots.filter(b => b.alive && b.id !== bot.id));
+    const fallbackTarget = candidates[0] ?? null;
+
+    for (const target of candidates) {
+      const landing = this.findShadowStrikeLanding(bot, target, fromPos);
+      if (!landing) continue;
+
+      bot.x = landing[0];
+      bot.y = landing[1];
+
+      this.dealSkillDamage(bot, target, damage, 'shadow_strike');
+      bot.shadowVeilTurns = Math.max(bot.shadowVeilTurns, SHADOW_STRIKE_INVULN_TURNS);
+
+      const md = Math.abs(target.x - bot.x) + Math.abs(target.y - bot.y);
+      if (md === 1) {
+        const pushDx = Math.sign(target.x - bot.x);
+        const pushDy = Math.sign(target.y - bot.y);
+        const pushX = target.x + pushDx;
+        const pushY = target.y + pushDy;
+        const pk = this.key(pushX, pushY);
+        if (!this.walls.has(pk) && !this.tempWalls.has(pk) &&
+            !this.bots.some(b => b.alive && b.id !== target.id && b.x === pushX && b.y === pushY)) {
+          const obs = this.obstacles.get(pk);
+          if (!obs || (obs.type !== 'rock')) {
+            target.x = pushX;
+            target.y = pushY;
+            if (obs) {
+              this.handleObstacleEffect(
+                target,
+                obs,
+                (pushDx === 1 ? 'RIGHT' : pushDx === -1 ? 'LEFT' : pushDy === 1 ? 'DOWN' : 'UP') as Dir,
+              );
+            }
+          }
+        }
+      }
+
+      this.events.push({
+        type: 'skill_teleport',
+        bot: bot.id,
+        fromPos,
+        toPos: [bot.x, bot.y],
+        target: target.id,
+        skillId: 'shadow_strike',
+      });
+      return;
+    }
+
+    if (fallbackTarget) {
+      this.dealSkillDamage(bot, fallbackTarget, damage, 'shadow_strike');
+      bot.shadowVeilTurns = Math.max(bot.shadowVeilTurns, SHADOW_STRIKE_INVULN_TURNS);
+      this.events.push({
+        type: 'skill_teleport',
+        bot: bot.id,
+        fromPos,
+        toPos: [bot.x, bot.y],
+        target: fallbackTarget.id,
+        skillId: 'shadow_strike',
+      });
+    }
   }
 
   // ── Skill Zone/Effect Processing ──────────────────────────────
