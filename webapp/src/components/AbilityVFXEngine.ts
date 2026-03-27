@@ -800,7 +800,10 @@ export class AbilityVFXEngine {
     const life = 0.15;
     this.addEffect({
       type:'shock', life, maxLife: life,
-      update: (dt, el) => { bolt.clear(); this.drawJaggedBolt(bolt, s, d, 6, 12, 0x4400AA, 0.8); },
+      update: (dt, el) => {
+        bolt.clear();
+        this.drawChaoticLightningStrike(bolt, s, d, el, life, 3, 0.85);
+      },
       cleanup: () => { this.free(bolt); }
     });
   }
@@ -814,9 +817,9 @@ export class AbilityVFXEngine {
     this.addEffect({
       type:'ls', life:0.15, maxLife:0.15,
       update: (dt, el) => {
-        bolt.clear(); const top = {x:d.x+(Math.random()-0.5)*60, y:d.y-CELL*10};
-        this.drawJaggedBolt(bolt, top, d, 8, 30, 0x220077, 0.8, 5);
-        this.drawJaggedBolt(bolt, {x:top.x+15, y:top.y}, d, 8, 15, 0x4400BB, 0.9, 3);
+        bolt.clear();
+        const top = { x: d.x + (Math.random() - 0.5) * CELL * 0.9, y: -CELL * 0.6 };
+        this.drawChaoticLightningStrike(bolt, top, d, el, 0.15, 4, 1);
       },
       cleanup: () => { this.free(bolt); this.scorchDecal(d.x, d.y, 16); }
     });
@@ -826,15 +829,105 @@ export class AbilityVFXEngine {
   private tempestZone(pos: [number, number], duration: number) {
     const p = this.t2p(pos[0], pos[1]);
     const border = this.acquire(this.ringPool);
-    if (!border) return;
+    const field = this.acquire(this.arcPool);
+    const forks = this.acquire(this.boltPool);
+    if (!border || !field || !forks) {
+      if (border) this.free(border);
+      if (field) this.free(field);
+      if (forks) this.free(forks);
+      return;
+    }
     border.blendMode = 'add';
+    field.blendMode = 'add';
+    forks.blendMode = 'add';
+
+    const cloudSeeds = Array.from({ length: 14 }, (_, i) => ({
+      r: 0.18 + Math.random() * 0.75,
+      a: (i / 14) * Math.PI * 2,
+      drift: 0.5 + Math.random() * 0.9,
+      phase: Math.random() * Math.PI * 2,
+      size: CELL * (0.25 + Math.random() * 0.35),
+      lift: (Math.random() - 0.5) * CELL * 0.9,
+    }));
+
     this.addEffect({
       type: 'tempest', life: duration, maxLife: duration,
       update: (dt, el) => {
-        const spread = CELL * 4; border.clear();
-        for(let i=0; i<12; i++) { const a = (i/12)*Math.PI*2 + el; border.arc(p.x, p.y, spread, a, a + 0.3).stroke({color: 0x88CCFF, width: 3}); }
+        const spread = CELL * 4;
+        const pulse = 0.78 + 0.22 * Math.sin(el * 7.8);
+
+        border.clear();
+        field.clear();
+        forks.clear();
+
+        // Outer rotating electric rings.
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2 + el * 1.25;
+          const sweep = 0.14 + 0.08 * Math.sin(el * 4 + i);
+          border.arc(p.x, p.y, spread, a, a + sweep)
+            .stroke({ color: 0x6FD8FF, width: 2.8, alpha: 0.42 * pulse });
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2 - el * 0.95;
+          const sweep = 0.2 + 0.07 * Math.sin(el * 5.2 + i * 1.3);
+          border.arc(p.x, p.y, spread * 0.78, a, a + sweep)
+            .stroke({ color: 0x2E77FF, width: 2.1, alpha: 0.38 * pulse });
+        }
+
+        // Storm cloud and charged plasma body inside the zone.
+        field.circle(p.x, p.y, spread * (0.97 + 0.02 * Math.sin(el * 3.2))).fill({ color: 0x0A1C44, alpha: 0.16 * pulse });
+        field.circle(p.x, p.y, spread * 0.74).fill({ color: 0x15377A, alpha: 0.12 * pulse });
+
+        for (const s of cloudSeeds) {
+          const a = s.a + el * s.drift + Math.sin(el * 1.7 + s.phase) * 0.22;
+          const rr = spread * s.r;
+          const cx = p.x + Math.cos(a) * rr;
+          const cy = p.y + Math.sin(a) * rr * 0.76 + s.lift + Math.sin(el * 2.2 + s.phase) * 3;
+          const sz = s.size * (0.84 + 0.22 * Math.sin(el * 2.6 + s.phase));
+          field.circle(cx, cy, sz).fill({ color: 0x2A5EC9, alpha: 0.16 * pulse });
+          field.circle(cx + 2, cy - 1, sz * 0.58).fill({ color: 0x8ADFFF, alpha: 0.11 * pulse });
+        }
+
+        // Chaotic lightning forks continuously striking within the tempest area.
+        const forkCount = 2 + (Math.sin(el * 13) > 0 ? 1 : 0);
+        for (let i = 0; i < forkCount; i++) {
+          const a = (i / forkCount) * Math.PI * 2 + el * 2.1 + i * 0.9;
+          const rr = spread * (0.28 + 0.55 * Math.abs(Math.sin(el * 2.6 + i)));
+          const tx = p.x + Math.cos(a) * rr;
+          const ty = p.y + Math.sin(a) * rr * 0.82;
+          const top = { x: tx + (Math.random() - 0.5) * CELL * 0.6, y: p.y - spread * 1.35 };
+          this.drawChaoticLightningStrike(forks, top, { x: tx, y: ty }, (el * 2 + i * 0.06) % 0.2, 0.2, 2, 0.55);
+        }
+
+        // Charged sparks whipping around the zone.
+        if (this.frameCount % 3 === 0) {
+          const spark = this.acquire(this.particlePool);
+          if (spark) {
+            const a = Math.random() * Math.PI * 2;
+            const rr = spread * (0.2 + Math.random() * 0.8);
+            let sx = p.x + Math.cos(a) * rr;
+            let sy = p.y + Math.sin(a) * rr;
+            const lifeS = 0.28;
+            const vx = Math.cos(a + Math.PI / 2) * (24 + Math.random() * 28);
+            const vy = Math.sin(a + Math.PI / 2) * (24 + Math.random() * 28);
+            this.addEffect({
+              type: 'tempest_spark', life: lifeS, maxLife: lifeS,
+              update: (sdt, sel) => {
+                sx += vx * sdt;
+                sy += vy * sdt;
+                const st = sel / lifeS;
+                spark.clear().circle(sx, sy, 2.8 * (1 - st)).fill({ color: 0xBFEFFF, alpha: 0.9 * (1 - st) });
+              },
+              cleanup: () => this.free(spark)
+            });
+          }
+        }
       },
-      cleanup: () => this.free(border)
+      cleanup: () => {
+        this.free(border);
+        this.free(field);
+        this.free(forks);
+      }
     });
   }
 
@@ -845,8 +938,9 @@ export class AbilityVFXEngine {
     this.addEffect({
       type:'t_strike', life:0.2, maxLife:0.2,
       update: (dt, el) => {
-        bolt.clear(); const top={x:tx+(Math.random()-0.5)*60, y:ty-CELL*14};
-        this.drawJaggedBolt(bolt, top, {x:tx, y:ty}, 10, 35, 0x220077, 0.8, 6);
+        bolt.clear();
+        const top = { x: tx + (Math.random() - 0.5) * CELL * 0.9, y: -CELL * 0.6 };
+        this.drawChaoticLightningStrike(bolt, top, { x: tx, y: ty }, el, 0.2, 4, 1);
       },
       cleanup: () => this.free(bolt)
     });
@@ -1144,6 +1238,45 @@ export class AbilityVFXEngine {
     }
     gfx.lineTo(to.x, to.y);
     gfx.stroke({ color, width, alpha });
+  }
+
+  private drawChaoticLightningStrike(
+    gfx: PIXI.Graphics,
+    from: { x: number, y: number },
+    to: { x: number, y: number },
+    elapsed: number,
+    life: number,
+    branchCount: number,
+    intensity: number,
+  ) {
+    const t = elapsed / life;
+    const alphaFalloff = 1 - t;
+
+    this.drawJaggedBolt(gfx, from, to, 14, 46, 0x2E77FF, 0.45 * alphaFalloff, 11 * intensity);
+    this.drawJaggedBolt(gfx, from, to, 12, 34, 0x6FD8FF, 0.80 * alphaFalloff, 6 * intensity);
+    this.drawJaggedBolt(gfx, from, to, 10, 20, 0xF3FDFF, 0.98 * alphaFalloff, 2.8 * intensity);
+
+    for (let i = 0; i < branchCount; i++) {
+      const p = 0.2 + Math.random() * 0.65;
+      const sx = from.x + (to.x - from.x) * p + (Math.random() - 0.5) * 20;
+      const sy = from.y + (to.y - from.y) * p;
+      const branchAng = Math.atan2(to.y - from.y, to.x - from.x) + (Math.random() - 0.5) * 1.8;
+      const len = CELL * (0.7 + Math.random() * 1.1);
+      const ex = sx + Math.cos(branchAng) * len;
+      const ey = sy + Math.sin(branchAng) * len;
+      this.drawJaggedBolt(gfx, { x: sx, y: sy }, { x: ex, y: ey }, 5, 18, 0xA6EEFF, 0.6 * alphaFalloff, 1.8 * intensity);
+    }
+
+    const impactR = CELL * (0.16 + 0.6 * t);
+    gfx.circle(to.x, to.y, impactR).stroke({ color: 0xDDFBFF, width: 2.6 * intensity, alpha: 0.85 * alphaFalloff });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + elapsed * 28;
+      const r0 = CELL * 0.08;
+      const r1 = CELL * (0.26 + 0.22 * Math.sin(elapsed * 36 + i));
+      gfx.moveTo(to.x + Math.cos(a) * r0, to.y + Math.sin(a) * r0)
+        .lineTo(to.x + Math.cos(a) * r1, to.y + Math.sin(a) * r1)
+        .stroke({ color: 0xBFEFFF, width: 1.4 * intensity, alpha: 0.72 * alphaFalloff });
+    }
   }
 
   public destroy() {
