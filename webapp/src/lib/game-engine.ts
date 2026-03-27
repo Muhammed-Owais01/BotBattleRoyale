@@ -21,7 +21,7 @@ const ZONE_DMG = 10;
 const BUFF_DURATION = 12;
 const DAMAGE_BUFF_MULT = 2.0;
 const SPEED_BUFF_MOVES = 2;
-const SHRINK_START = 100;
+const SHRINK_START = 50;
 const SHRINK_INTERVAL = 40;
 const PULSE_INTERVAL = 30;
 const PULSE_SPEED = 0.8;
@@ -278,6 +278,7 @@ class BotWrapper {
   buffs: Record<string, number> = {};
   shieldHp = 0;
   stunned = false;
+  tookLavaDamage = false;
   lastDamagedBy: string | null = null;
 
   // XP & Level system
@@ -542,6 +543,9 @@ export class HeadlessGame {
   private pulseRadius = 0;
   private creepers: Creeper[] = [];
   private nextCreeperId = 1;
+
+  public lavaEventActive = false;
+  public tntEventActive = false;
 
   // ── Pulse burst state ──
   private pulseWaveCount = 0;
@@ -947,6 +951,7 @@ export class HeadlessGame {
     // Tick buffs (but do NOT clear stun yet — stunned bots skip their turn)
     for (const bot of this.bots) {
       if (!bot.alive) continue;
+      bot.tookLavaDamage = false;
       bot.tickBuffs();
       bot.tickSkillCooldowns();
       bot.tickSkillEffects();
@@ -970,6 +975,7 @@ export class HeadlessGame {
     const actions = new Map<string, string>();
     for (const bot of this.bots) {
       if (!bot.alive) continue;
+      
       if (bot.shadowStrikeChannelTurns > 0 || channelResolvedThisTurn.has(bot.id)) {
         actions.set(bot.id, 'STAY');
         continue;
@@ -1110,11 +1116,41 @@ export class HeadlessGame {
       }
     }
 
-    // Zone damage
+    // Live Event: Floor is Lava (Passive check at end of turn)
+    if (this.lavaEventActive) {
+      for (const bot of this.bots) {
+        if (!bot.alive || bot.tookLavaDamage) continue;
+        if ((bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
+          // Check for existing pit obstacle. If already a pit, don't double damage (handleObstacleEffect likely hit it)
+          const obs = this.obstacles.get(this.key(bot.x, bot.y));
+          if (obs?.type === 'pit') continue;
+
+          bot.applyDamage(PIT_DMG);
+          bot.stunned = true;
+          bot.tookLavaDamage = true;
+          this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+          if (!bot.alive) this.eliminate(bot, 'floor_is_lava');
+        }
+      }
+    }
+
+    // Zone damage (Circular)
+    const centerX = (this.bounds.minX + this.bounds.maxX) / 2;
+    const centerY = (this.bounds.minY + this.bounds.maxY) / 2;
+    // Radius matches the current side length for exact square-equivalent timing
+    const side = this.bounds.maxX - this.bounds.minX + 1;
+    const radius = side / 2;
+
     for (const bot of this.bots) {
       if (!bot.alive) continue;
-      if (bot.x < this.bounds.minX || bot.x > this.bounds.maxX ||
-          bot.y < this.bounds.minY || bot.y > this.bounds.maxY) {
+      // Safety: No zone damage until shrinking actually begins
+      if (this.turn < this.cfg.shrinkStart) continue;
+
+      const dx = bot.x - centerX;
+      const dy = bot.y - centerY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist > radius) {
         bot.applyDamage(ZONE_DMG);
         this.events.push({ type: 'zone_damage', bot: bot.id, amount: ZONE_DMG });
         if (!bot.alive) this.eliminate(bot, 'zone');
@@ -1656,6 +1692,14 @@ export class HeadlessGame {
         this.handleObstacleEffect(bot, obs, dir);
         if (!bot.alive) return;
         if (bot.stunned) return; // mud stun stops further steps
+      } else if (this.lavaEventActive && !bot.tookLavaDamage && (bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
+        bot.applyDamage(PIT_DMG);
+        bot.stunned = true;
+        bot.tookLavaDamage = true;
+        this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+        if (!bot.alive) this.eliminate(bot, 'floor_is_lava');
+        if (!bot.alive) return;
+        if (bot.stunned) return;
       }
 
       // Collect item
@@ -1774,7 +1818,16 @@ export class HeadlessGame {
       } else {
         target.x = pushX; target.y = pushY;
         // Trigger obstacle effects at new position
-        if (obs) this.handleObstacleEffect(target, obs, dir);
+        if (obs) {
+            this.handleObstacleEffect(target, obs, dir);
+        } else if (this.lavaEventActive && !target.tookLavaDamage && (target.x + target.y) % 2 === 0 && target.x > 0 && target.y > 0 && target.x < GRID_W - 1 && target.y < GRID_H - 1) {
+            target.applyDamage(PIT_DMG);
+            target.stunned = true;
+            target.tookLavaDamage = true;
+            this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: target.id, amount: PIT_DMG, pos: [target.x, target.y] });
+            if (!target.alive) this.eliminate(target, 'floor_is_lava');
+        }
+        
         // Chain push — check if pushed into another bot
         const chainTarget = this.bots.find(b => b.alive && b.id !== target.id && b.x === pushX && b.y === pushY);
         if (chainTarget) {

@@ -68,6 +68,10 @@ export default function SkillTestPage() {
     const lastDirRef = useRef<'UP' | 'DOWN' | 'LEFT' | 'RIGHT'>('RIGHT');
     const tickIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
+    // Live Event State
+    const [lavaEventActive, setLavaEventActive] = useState(false);
+    const [tntEventActive, setTntEventActive] = useState(false);
+
     // ── Simulation Logic ──
     const runSim = () => {
         setLoading(true);
@@ -75,6 +79,8 @@ export default function SkillTestPage() {
         setTimeout(() => {
             try {
                 const game = new HeadlessGame();
+                game.lavaEventActive = lavaEventActive;
+                game.tntEventActive = tntEventActive;
                 game.addBotFromCode(botCode, 'tester');
                 game.addDefaultBots(4);
 
@@ -127,6 +133,8 @@ export default function SkillTestPage() {
 
         game.addDefaultBots(3, { includeAggressive }); // Some dummies to test on
         
+        game.lavaEventActive = lavaEventActive; // Inherit state on init
+
         setManualGame(game);
         setManualFrames([game.captureFrame()]);
         setManualTick(0);
@@ -240,6 +248,34 @@ export default function SkillTestPage() {
                         <span className="font-pixel text-[6px] text-white mt-1 text-center leading-tight line-clamp-1 w-full">{skill.name}</span>
                     </button>
                 ))}
+            </div>
+            
+            <div className="font-pixel text-[8px] uppercase text-mc-gold text-center mt-4">Live Events</div>
+            <div className="grid grid-cols-2 gap-1 mt-1">
+                <button
+                    onClick={() => {
+                        const next = !lavaEventActive;
+                        setLavaEventActive(next);
+                        if (manualGame) manualGame.lavaEventActive = next;
+                    }}
+                    className={`group flex flex-col items-center justify-center mc-block-border p-2 transition-all ${lavaEventActive ? 'bg-mc-gold/20 border-mc-gold' : 'bg-mc-black/90 border-[#444]'}`}
+                    title="Floor is Lava"
+                >
+                    <span className={`font-pixel text-[6px] mt-1 text-center leading-tight ${lavaEventActive ? 'text-mc-gold' : 'text-white'}`}>Floor is Lava</span>
+                    <span className="font-pixel text-[6px] text-white mt-1">{lavaEventActive ? 'ON' : 'OFF'}</span>
+                </button>
+                <button
+                    onClick={() => {
+                        const next = !tntEventActive;
+                        setTntEventActive(next);
+                        if (manualGame) manualGame.tntEventActive = next;
+                    }}
+                    className={`group flex flex-col items-center justify-center mc-block-border p-2 transition-all ${tntEventActive ? 'bg-mc-gold/20 border-mc-gold' : 'bg-mc-black/90 border-[#444]'}`}
+                    title="TNT Rain"
+                >
+                    <span className={`font-pixel text-[6px] mt-1 text-center leading-tight ${tntEventActive ? 'text-mc-gold' : 'text-white'}`}>TNT Rain</span>
+                    <span className="font-pixel text-[6px] text-white mt-1">{tntEventActive ? 'ON' : 'OFF'}</span>
+                </button>
             </div>
         </div>
     );
@@ -419,6 +455,8 @@ export default function SkillTestPage() {
                                         frames={simResult.frames}
                                         results={simResult.results}
                                         theme="end_stone"
+                                        lavaEventActive={lavaEventActive}
+                                        tntEventActive={tntEventActive}
                                     />
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-mc-textMuted gap-4 bg-mc-stoneLight/5">
@@ -434,6 +472,8 @@ export default function SkillTestPage() {
                                     live={true}
                                     fullscreenLiveControls={fullscreenAbilityControls}
                                     enableManualCamera={true}
+                                    lavaEventActive={lavaEventActive}
+                                    tntEventActive={tntEventActive}
                                 />
                             )}
 
