@@ -2,7 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import {
-  Application, Container, Graphics, Sprite, Text, TextStyle,
+  Application, Container, Graphics, Sprite, Text, TextStyle, Assets, Texture,
 } from 'pixi.js';
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
@@ -95,6 +95,8 @@ interface Props {
   highlightBotId?: string;
   fullscreenLiveControls?: ReactNode;
   enableManualCamera?: boolean;
+  lavaEventActive?: boolean;
+  tntEventActive?: boolean;
 }
 
 /* ───────── constants ───────── */
@@ -511,7 +513,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId, fullscreenLiveControls, enableManualCamera = false }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId, fullscreenLiveControls, enableManualCamera = false, lavaEventActive = false, tntEventActive = false }: Props) {
   const MAP_W = GRID_W * CELL;
   const MAP_H = GRID_H * CELL;
   const CAMERA_MIN_ZOOM = 1;
@@ -723,11 +725,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const pulseLayer = new Container();
       const dangerLayer = new Container();
       const skillVfxLayer = new Container();
+      const lavaEventLayer = new Container();
+      const tntEventLayer = new Container();
       vfxEngine = new AbilityVFXEngine(worldContainer, CELL);
 
       // Re-order layers to ensure correct depth: 
       // Decals (low), Spells (mid-high), Overlay (highest)
-      worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, skillVfxLayer, itemLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
+      worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, lavaEventLayer, skillVfxLayer, itemLayer, tntEventLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
       // AbilityVFXEngine already added its containers to worldContainer in its constructor.
       // We might want to fix the order specifically for some.
       worldContainer.setChildIndex(vfxEngine.decalsContainer, 1); // Above bg
@@ -736,6 +740,26 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
       app.stage.addChild(worldContainer);
       applyCameraTransform();
+
+      /* ── Live Event State ── */
+      let tntTexture: Texture | null = null;
+      let lavaEventRendered = false;
+      let tntEventRendered = false;
+      interface TntBlock {
+        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean;
+      }
+      const tntBlocks: TntBlock[] = [];
+      const TNT_EXPLOSION_RADIUS = 2;
+      const TNT_EXPLOSION_DMG = 20;
+      const TNT_FUSE_TICKS = 60;
+      const TNT_PROXIMITY = 2;
+
+      // Load TNT texture
+      Assets.load('/sprites/tnt_side.png').then((tex: Texture) => {
+        tntTexture = tex;
+      }).catch(() => {
+        console.warn('[Arena] Could not load TNT texture, using fallback');
+      });
 
       /* ── themed tiled background ── */
       const bgGfx = new Graphics();
@@ -871,32 +895,40 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         if (frameChanged) {
           state.lastStaticFrame = state.frameIndex;
 
-          /* ── danger zone overlay ── */
+          /* ── danger zone overlay (CIRCULAR) ── */
           destroyContainerChildren(dangerLayer);
           if (frame.bounds) {
-            const dg = new Graphics();
             const b = frame.bounds;
-            // top
-            dg.rect(0, 0, GRID_W * CELL, b.minY * CELL);
-            dg.fill({ color: 0x8b0000, alpha: 0.12 });
-            // bottom
-            dg.rect(0, (b.maxY + 1) * CELL, GRID_W * CELL, (GRID_H - b.maxY - 1) * CELL);
-            dg.fill({ color: 0x8b0000, alpha: 0.12 });
-            // left
-            dg.rect(0, b.minY * CELL, b.minX * CELL, (b.maxY - b.minY + 1) * CELL);
-            dg.fill({ color: 0x8b0000, alpha: 0.12 });
-            // right
-            dg.rect((b.maxX + 1) * CELL, b.minY * CELL, (GRID_W - b.maxX - 1) * CELL, (b.maxY - b.minY + 1) * CELL);
-            dg.fill({ color: 0x8b0000, alpha: 0.12 });
-            // zone border lines
-            dg.rect(b.minX * CELL, b.minY * CELL, (b.maxX - b.minX + 1) * CELL, 1);
-            dg.fill({ color: 0xaa2222, alpha: 0.5 });
-            dg.rect(b.minX * CELL, (b.maxY + 1) * CELL - 1, (b.maxX - b.minX + 1) * CELL, 1);
-            dg.fill({ color: 0xaa2222, alpha: 0.5 });
-            dg.rect(b.minX * CELL, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
-            dg.fill({ color: 0xaa2222, alpha: 0.5 });
-            dg.rect((b.maxX + 1) * CELL - 1, b.minY * CELL, 1, (b.maxY - b.minY + 1) * CELL);
-            dg.fill({ color: 0xaa2222, alpha: 0.5 });
+            const centerX = ((b.minX + b.maxX + 1) / 2) * CELL;
+            const centerY = ((b.minY + b.maxY + 1) / 2) * CELL;
+            const side = b.maxX - b.minX + 1;
+            // Snappy arrival matches original square logic (safe until turn 50, then tight fit)
+            const isShrinkActive = frame.turn >= 50;
+            const radiusMultiplier = isShrinkActive ? 1.0 : 1.45;
+            const radius = (side * radiusMultiplier / 2) * CELL;
+
+            const dg = new Graphics();
+            
+            // Halo approach: Use a thick stroke to fill the "outside" of the circle
+            const haloWidth = 1000;
+            dg.circle(centerX, centerY, radius + haloWidth / 2);
+            dg.stroke({ color: 0xff0000, width: haloWidth, alpha: 0.35 });
+
+            // Glowing border ring
+            const pulse = Math.sin(globalTime * 6) * 0.15;
+            
+            // Outer soft glow
+            dg.circle(centerX, centerY, radius + 4);
+            dg.stroke({ color: 0xaa0000, width: 8, alpha: 0.3 + pulse });
+            
+            // Main sharp border
+            dg.circle(centerX, centerY, radius);
+            dg.stroke({ color: 0xff3333, width: 4, alpha: 0.8 });
+            
+            // Inner pulsing line
+            dg.circle(centerX, centerY, radius - 4);
+            dg.stroke({ color: 0xff0000, width: 2, alpha: 0.4 - pulse });
+
             dangerLayer.addChild(dg);
           }
 
@@ -1229,19 +1261,55 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             }
           }
 
-          /* ── pulse ring ── */
+          /* ── pulse ring (enhanced visuals) ── */
           destroyContainerChildren(pulseLayer);
           if (frame.pulse?.active && frame.pulse.radius > 0) {
             const pg = new Graphics();
             const cx = (frame.pulse.cx ?? GRID_W / 2) * CELL;
             const cy = (frame.pulse.cy ?? GRID_H / 2) * CELL;
             const r = frame.pulse.radius * CELL;
+            const pulseTime = globalTime * 5;
+
+            // Outer diffuse glow ring (Vibrant Cyan/Blue)
+            pg.circle(cx, cy, r + 16);
+            pg.stroke({ color: 0x0ea5e9, width: 12, alpha: 0.1 });
+            pg.circle(cx, cy, r + 8);
+            pg.stroke({ color: 0x38bdf8, width: 6, alpha: 0.15 });
+
+            // Main pulse ring — animated breathing
+            const breathAlpha = 0.6 + Math.sin(pulseTime) * 0.2;
             pg.circle(cx, cy, r);
-            pg.stroke({ color: 0x6366f1, width: 3, alpha: 0.6 });
+            pg.stroke({ color: 0x7dd3fc, width: 5, alpha: breathAlpha });
+
+            // Radial flares
+            const flares = 12;
+            for (let i = 0; i < flares; i++) {
+              const angle = (i / flares) * Math.PI * 2 + pulseTime * 0.1;
+              const flareLen = 12 + Math.sin(pulseTime * 2 + i) * 6;
+              const x1 = cx + Math.cos(angle) * (r - 4);
+              const y1 = cy + Math.sin(angle) * (r - 4);
+              const x2 = cx + Math.cos(angle) * (r + flareLen);
+              const y2 = cy + Math.sin(angle) * (r + flareLen);
+              pg.moveTo(x1, y1).lineTo(x2, y2);
+              pg.stroke({ color: 0xbae6fd, width: 2, alpha: 0.4 });
+            }
+
+            // Inner bright core ring
             pg.circle(cx, cy, r - 4);
-            pg.stroke({ color: 0x818cf8, width: 1, alpha: 0.3 });
-            pg.circle(cx, cy, r + 3);
-            pg.stroke({ color: 0xd4440a, width: 1, alpha: 0.15 });
+            pg.stroke({ color: 0xf0f9ff, width: 2, alpha: 0.6 });
+
+            // Sparkle dots along the ring
+            const sparkleCount = 20;
+            for (let i = 0; i < sparkleCount; i++) {
+              const angle = (i / sparkleCount) * Math.PI * 2 + pulseTime * 0.5;
+              const sx = cx + Math.cos(angle) * r;
+              const sy = cy + Math.sin(angle) * r;
+              const size = 1 + Math.sin(pulseTime + i) * 1.5;
+              if (size > 0) {
+                pg.circle(sx, sy, size).fill({ color: 0xffffff, alpha: 0.8 });
+              }
+            }
+
             pulseLayer.addChild(pg);
           }
 
@@ -1854,6 +1922,287 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         // Advance VFX Engine
         if (vfxEngine) vfxEngine.update(ticker.deltaMS / 1000);
 
+        /* ── Live Event: Floor is Lava ── */
+        if (lavaEventActive && !lavaEventRendered) {
+          lavaEventRendered = true;
+          destroyContainerChildren(lavaEventLayer);
+          const lavaTex = getTexture('lava');
+          const currentFrame = framesRef.current[state.frameIndex];
+          const wallSetLocal = new Set<string>();
+          if (currentFrame?.walls) {
+            for (const [wx, wy] of currentFrame.walls) wallSetLocal.add(`${wx},${wy}`);
+          }
+          for (let x = 0; x < GRID_W; x++) { wallSetLocal.add(`${x},0`); wallSetLocal.add(`${x},${GRID_H - 1}`); }
+          for (let y = 0; y < GRID_H; y++) { wallSetLocal.add(`0,${y}`); wallSetLocal.add(`${GRID_W - 1},${y}`); }
+
+          for (let gx = 1; gx < GRID_W - 1; gx++) {
+            for (let gy = 1; gy < GRID_H - 1; gy++) {
+              // Checkerboard: place lava on cells where (x+y) is even
+              if ((gx + gy) % 2 !== 0) continue;
+              const cellKey = `${gx},${gy}`;
+              if (wallSetLocal.has(cellKey)) continue;
+              if (currentFrame?.obstacles && (currentFrame.obstacles as Record<string, any>)[cellKey]) continue;
+
+              if (lavaTex) {
+                const sp = new Sprite(lavaTex);
+                sp.x = gx * CELL;
+                sp.y = gy * CELL;
+                sp.width = CELL;
+                sp.height = CELL;
+                sp.alpha = 0.85;
+                lavaEventLayer.addChild(sp);
+              } else {
+                const g = new Graphics();
+                g.rect(gx * CELL, gy * CELL, CELL, CELL);
+                g.fill({ color: 0xcc4400, alpha: 0.7 });
+                lavaEventLayer.addChild(g);
+              }
+            }
+          }
+        } else if (!lavaEventActive && lavaEventRendered) {
+          lavaEventRendered = false;
+          destroyContainerChildren(lavaEventLayer);
+        }
+
+        // Lava damage: if active, damage bots standing on lava cells (every 15 ticks)
+        if (lavaEventActive && state.frameIndex % 15 === 0) {
+          const currentFrame = framesRef.current[state.frameIndex];
+          if (currentFrame?.bots) {
+            for (const bot of currentFrame.bots) {
+              if (!bot.alive) continue;
+              if ((bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
+                // Visual: flash bot red and create lava particles
+                const botEntry = state.botGfx.get(bot.id);
+                if (botEntry) {
+                  botEntry.sprite.tint = 0xff4444;
+                  setTimeout(() => {
+                    const latest = state.botGfx.get(bot.id);
+                    if (latest) latest.sprite.tint = 0xffffff;
+                  }, 200);
+                }
+                const bx = bot.x * CELL + CELL / 2;
+                const by = bot.y * CELL + CELL / 2;
+                if (state.particles.length < MAX_PARTICLES) {
+                  state.particles.push(
+                    ...createParticles(particleLayer, bx, by, 0xff4400, 4, 1.5, 15)
+                  );
+                }
+              }
+            }
+          }
+        }
+
+        /* ── Live Event: TNT Rain ── */
+        if (tntEventActive && !tntEventRendered) {
+          tntEventRendered = true;
+          // Spawn initial TNT blocks
+          const currentFrame = framesRef.current[state.frameIndex];
+          const wallSetLocal = new Set<string>();
+          if (currentFrame?.walls) {
+            for (const [wx, wy] of currentFrame.walls) wallSetLocal.add(`${wx},${wy}`);
+          }
+          for (let x = 0; x < GRID_W; x++) { wallSetLocal.add(`${x},0`); wallSetLocal.add(`${x},${GRID_H - 1}`); }
+          for (let y = 0; y < GRID_H; y++) { wallSetLocal.add(`0,${y}`); wallSetLocal.add(`${GRID_W - 1},${y}`); }
+
+          const tntCount = 35;
+          for (let i = 0; i < tntCount; i++) {
+            let tx: number, ty: number, attempts = 0;
+            do {
+              tx = 2 + Math.floor(Math.random() * (GRID_W - 4));
+              ty = 2 + Math.floor(Math.random() * (GRID_H - 4));
+              attempts++;
+            } while (wallSetLocal.has(`${tx},${ty}`) && attempts < 50);
+
+            const tntContainer = new Container();
+            // Center pivot for clean scaling
+            tntContainer.x = tx * CELL + CELL / 2;
+            tntContainer.y = ty * CELL + CELL / 2;
+            tntContainer.pivot.set(CELL / 2, CELL / 2);
+
+            if (tntTexture) {
+              const sp = new Sprite(tntTexture);
+              sp.width = CELL;
+              sp.height = CELL;
+              sp.texture.source.scaleMode = 'nearest';
+              tntContainer.addChild(sp);
+            } else {
+              // Fallback: draw a red block with TNT label
+              const g = new Graphics();
+              g.rect(0, 0, CELL, CELL);
+              g.fill(0xcc2222);
+              g.rect(4, CELL * 0.3, CELL - 8, CELL * 0.4);
+              g.fill(0xffffff);
+              tntContainer.addChild(g);
+              const label = new Text({
+                text: 'TNT',
+                style: new TextStyle({
+                  fontSize: 10, fill: 0xcc2222, fontWeight: 'bold', fontFamily: 'monospace',
+                })
+              });
+              label.anchor.set(0.5, 0.5);
+              label.x = CELL / 2;
+              label.y = CELL / 2;
+              tntContainer.addChild(label);
+            }
+
+            // White overlay for classic Minecraft TNT flashing
+            const flashOverlay = new Graphics();
+            flashOverlay.rect(0, 0, CELL, CELL);
+            flashOverlay.fill({ color: 0xffffff, alpha: 1 });
+            flashOverlay.alpha = 0; // hide initially
+            tntContainer.addChild(flashOverlay);
+
+            tntEventLayer.addChild(tntContainer);
+            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true });
+          }
+        } else if (!tntEventActive && tntEventRendered) {
+          tntEventRendered = false;
+          destroyContainerChildren(tntEventLayer);
+          tntBlocks.length = 0;
+        }
+
+        // TNT proximity check and explosion logic
+        if (tntEventActive) {
+          const currentFrame = framesRef.current[state.frameIndex];
+          const aliveBots = currentFrame?.bots?.filter(b => b.alive) ?? [];
+
+          for (let i = tntBlocks.length - 1; i >= 0; i--) {
+            const tnt = tntBlocks[i];
+            if (!tnt.alive) continue;
+
+            // Check if any bot is nearby
+            let botNear = false;
+            for (const bot of aliveBots) {
+              const d = Math.abs(bot.x - tnt.x) + Math.abs(bot.y - tnt.y);
+              if (d <= TNT_PROXIMITY) {
+                botNear = true;
+                break;
+              }
+            }
+
+            if (botNear) {
+              tnt.fuse--;
+              
+              // Escalating flash and scale as fuse runs out
+              const fuseProgress = 1 - (tnt.fuse / TNT_FUSE_TICKS); // 0.0 to 1.0
+              
+              // Flash rate gets faster as it approaches explosion
+              const flashSpeed = 8 + (fuseProgress * 25);
+              
+              // Sharp on/off white overlay for classic TNT flicker
+              const flashVal = Math.sin(globalTime * flashSpeed);
+              tnt.overlay.alpha = flashVal > 0 ? 0.75 : 0;
+              
+              // Scale pushes outward more as it gets closer to zero
+              const pulseScale = 1.0 + Math.max(0, flashVal) * (0.1 + fuseProgress * 0.25);
+              tnt.gfx.scale.set(pulseScale, pulseScale);
+
+              if (tnt.fuse <= 0) {
+                // EXPLODE!
+                tnt.alive = false;
+                const bx = tnt.x * CELL + CELL / 2;
+                const by = tnt.y * CELL + CELL / 2;
+
+                // Explosion particles
+                if (state.particles.length < MAX_PARTICLES) {
+                  state.particles.push(...createParticles(particleLayer, bx, by, 0xff4444, 20, 5, 45));
+                  state.particles.push(...createParticles(particleLayer, bx, by, 0xffaa00, 14, 3.5, 35));
+                  state.particles.push(...createParticles(particleLayer, bx, by, 0xffffff, 8, 2, 25));
+                }
+
+                // Screen shake
+                state.shakeX = (Math.random() - 0.5) * 10;
+                state.shakeY = (Math.random() - 0.5) * 10;
+
+                // Explosion blast mark
+                const blastGfx = new Graphics();
+                blastGfx.circle(bx, by, CELL * 2).fill({ color: 0xff4400, alpha: 0.45 });
+                blastGfx.circle(bx, by, CELL * 1.3).fill({ color: 0xff6600, alpha: 0.55 });
+                blastGfx.circle(bx, by, CELL * 0.6).fill({ color: 0xffcc00, alpha: 0.7 });
+                // Explosion rays
+                for (let r = 0; r < 10; r++) {
+                  const a = (r / 10) * Math.PI * 2;
+                  const len = CELL * (0.8 + Math.random() * 0.6);
+                  blastGfx.moveTo(bx, by).lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len)
+                    .stroke({ color: 0xff8800, width: 2.5, alpha: 0.65 });
+                }
+                particleLayer.addChild(blastGfx);
+                state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 80, maxLife: 80 });
+
+                // Flash nearby bots
+                for (const bot of aliveBots) {
+                  const d = Math.abs(bot.x - tnt.x) + Math.abs(bot.y - tnt.y);
+                  if (d <= TNT_EXPLOSION_RADIUS) {
+                    const botEntry = state.botGfx.get(bot.id);
+                    if (botEntry) {
+                      botEntry.sprite.tint = 0xff4444;
+                      setTimeout(() => {
+                        const latest = state.botGfx.get(bot.id);
+                        if (latest) latest.sprite.tint = 0xffffff;
+                      }, 200);
+                    }
+                  }
+                }
+
+                // Remove TNT visual
+                tntEventLayer.removeChild(tnt.gfx);
+                tnt.gfx.destroy();
+                tntBlocks.splice(i, 1);
+
+                // Respawn a new TNT after explosion
+                setTimeout(() => {
+                  if (!tntEventActive) return;
+                  const wallSetLocal = new Set<string>();
+                  const frame = framesRef.current[state.frameIndex];
+                  if (frame?.walls) {
+                    for (const [wx, wy] of frame.walls) wallSetLocal.add(`${wx},${wy}`);
+                  }
+                  let nx: number, ny: number, attempts = 0;
+                  do {
+                    nx = 2 + Math.floor(Math.random() * (GRID_W - 4));
+                    ny = 2 + Math.floor(Math.random() * (GRID_H - 4));
+                    attempts++;
+                  } while (wallSetLocal.has(`${nx},${ny}`) && attempts < 50);
+
+                  const tntC = new Container();
+                  // Center pivot
+                  tntC.x = nx * CELL + CELL / 2;
+                  tntC.y = ny * CELL + CELL / 2;
+                  tntC.pivot.set(CELL / 2, CELL / 2);
+
+                  if (tntTexture) {
+                    const sp = new Sprite(tntTexture);
+                    sp.width = CELL;
+                    sp.height = CELL;
+                    sp.texture.source.scaleMode = 'nearest';
+                    tntC.addChild(sp);
+                  } else {
+                    const g = new Graphics();
+                    g.rect(0, 0, CELL, CELL);
+                    g.fill(0xcc2222);
+                    tntC.addChild(g);
+                  }
+
+                  const flashOverlay = new Graphics();
+                  flashOverlay.rect(0, 0, CELL, CELL);
+                  flashOverlay.fill({ color: 0xffffff, alpha: 1 });
+                  flashOverlay.alpha = 0;
+                  tntC.addChild(flashOverlay);
+
+                  tntEventLayer.addChild(tntC);
+                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true });
+                }, 2000 + Math.random() * 3000);
+              }
+            } else {
+              // Reset fuse & appearance when no bot nearby
+              tnt.fuse = TNT_FUSE_TICKS;
+              tnt.gfx.alpha = 1;
+              tnt.gfx.scale.set(1, 1);
+              if (tnt.overlay) tnt.overlay.alpha = 0;
+            }
+          }
+        }
+
         const dtMS = ticker.deltaMS;
 
         // ── live mode (real-time trainer) ──
@@ -1921,7 +2270,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.lastVfxFrame = -1;
       if (vfxEngine) vfxEngine.destroy();
     };
-  }, [theme]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
+  }, [theme, lavaEventActive, tntEventActive]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
   useEffect(() => {
     applyCameraTransform();
