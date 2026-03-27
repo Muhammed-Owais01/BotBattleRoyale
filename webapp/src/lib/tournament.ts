@@ -624,6 +624,8 @@ export async function getActiveCompetition() {
   const db = await getDb();
   const doc = await db.collection<TournamentDoc>('tournaments').findOne({
     competition_phase: { $exists: true, $nin: ['setup', 'completed'] as any[] },
+  }, {
+    sort: { updated_at: -1, created_at: -1, _id: -1 },
   });
   return doc ? idStr(doc) : null;
 }

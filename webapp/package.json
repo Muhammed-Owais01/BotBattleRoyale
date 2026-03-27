@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -p 3000",
     "loadtest:seed": "node scripts/seed-loadtest.mjs",
-    "loadtest:cleanup": "node scripts/cleanup-loadtest.mjs"
+    "loadtest:cleanup": "node scripts/cleanup-loadtest.mjs",
+    "test:tournament-flow": "node scripts/test-tournament-flow.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.6.0",

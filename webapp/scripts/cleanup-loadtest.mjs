@@ -60,6 +60,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const prefix = String(args.prefix ?? 'loadtest');
   const purgeTournaments = boolArg(args['purge-tournaments'], false);
+  const purgeActive = boolArg(args['purge-active'], false);
 
   const mongoUri = process.env.MONGO_URI;
   const dbName = process.env.MONGO_DB_NAME;
@@ -95,6 +96,7 @@ async function main() {
   let replayDeleteCount = 0;
   let liveDeleteCount = 0;
   let competitionDeleteCount = 0;
+  let activeCompetitionResetCount = 0;
 
   if (purgeTournaments) {
     const tournaments = db.collection('tournaments');
@@ -128,6 +130,23 @@ async function main() {
     competitionDeleteCount = compDelete.deletedCount;
   }
 
+  if (purgeActive) {
+    const tournaments = db.collection('tournaments');
+    const resetResult = await tournaments.updateMany(
+      { competition_phase: { $exists: true, $nin: ['setup', 'completed'] } },
+      {
+        $set: {
+          competition_phase: 'completed',
+          status: 'completed',
+          submissions_locked: false,
+          coding_deadline: null,
+          updated_at: new Date(),
+        },
+      },
+    );
+    activeCompetitionResetCount = resetResult.modifiedCount;
+  }
+
   console.log('Load-test cleanup complete.');
   console.log(`DB: ${dbName}`);
   console.log(`Tag: ${prefix}`);
@@ -138,6 +157,9 @@ async function main() {
     console.log(`Match replays deleted: ${replayDeleteCount}`);
     console.log(`Live matches deleted: ${liveDeleteCount}`);
     console.log(`Competition results deleted: ${competitionDeleteCount}`);
+  }
+  if (purgeActive) {
+    console.log(`Active competitions reset: ${activeCompetitionResetCount}`);
   }
 
   await client.close();
