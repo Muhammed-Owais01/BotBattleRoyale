@@ -176,7 +176,7 @@ export class AbilityVFXEngine {
       // 8.5 Phase Shift
       else if (evt.type === 'skill_buff' && evt.skillId === 'phase_shift' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
-        if (sprite) this.phaseShift(sprite, evt.duration || 2);
+        if (sprite) this.phaseShift(sprite, evt.duration || 4);
       }
       // 9. Stone Skin
       else if (evt.type === 'skill_buff' && evt.skillId === 'stone_skin' && evt.bot) {
@@ -1264,16 +1264,53 @@ export class AbilityVFXEngine {
   }
 
   private phaseShift(bot: PIXI.Sprite, duration: number) {
+    const phaseScale = 2;
+
     const aura = this.acquire(this.wispPool);
-    const wisps = [this.acquire(this.wispPool), this.acquire(this.wispPool), this.acquire(this.wispPool)].filter(Boolean) as PIXI.Graphics[];
-    if (!aura || wisps.length < 2) {
+    const portalRim = this.acquire(this.ringPool);
+    const dimensionalField = this.acquire(this.arcPool);
+    const riftVeil = this.acquire(this.arcPool);
+
+    const wisps = [
+      this.acquire(this.wispPool), this.acquire(this.wispPool), this.acquire(this.wispPool),
+      this.acquire(this.wispPool), this.acquire(this.wispPool), this.acquire(this.wispPool),
+    ].filter(Boolean) as PIXI.Graphics[];
+
+    const fogLayers = [
+      this.acquire(this.wispPool),
+      this.acquire(this.wispPool),
+      this.acquire(this.wispPool),
+      this.acquire(this.wispPool),
+    ].filter(Boolean) as PIXI.Graphics[];
+
+    if (!aura || !portalRim || !dimensionalField || !riftVeil || wisps.length < 4 || fogLayers.length < 3) {
       if (aura) this.free(aura);
+      if (portalRim) this.free(portalRim);
+      if (dimensionalField) this.free(dimensionalField);
+      if (riftVeil) this.free(riftVeil);
       wisps.forEach(w => this.free(w));
+      fogLayers.forEach(f => this.free(f));
       return;
     }
 
     aura.blendMode = 'add';
+    portalRim.blendMode = 'add';
+    dimensionalField.blendMode = 'add';
+    riftVeil.blendMode = 'add';
     wisps.forEach(w => { w.blendMode = 'add'; });
+    fogLayers.forEach(f => { f.blendMode = 'normal'; });
+
+    const fogSeedLayers = fogLayers.map((_, layerIdx) => {
+      const blobs = 11 + layerIdx * 2;
+      return Array.from({ length: blobs }, () => ({
+        baseAngle: Math.random() * Math.PI * 2,
+        radial: 0.18 + Math.random() * 0.82,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.55 + Math.random() * 0.95,
+        size: (11 + Math.random() * 22) * phaseScale,
+        lift: (Math.random() - 0.5) * CELL * 0.9 * phaseScale,
+      }));
+    });
 
     this.addEffect({
       type: 'phase_shift',
@@ -1281,48 +1318,110 @@ export class AbilityVFXEngine {
       maxLife: duration,
       update: (dt, el) => {
         if (!bot.parent) return;
-        const pulse = 0.72 + 0.28 * Math.sin(el * 7.4);
+
+        const scale = phaseScale;
+        const pulse = 0.72 + 0.28 * Math.sin(el * 6.8);
+        const cx = bot.x;
+        const cy = bot.y;
 
         aura.clear();
-        aura.circle(bot.x, bot.y, CELL * (0.22 + 0.03 * Math.sin(el * 5.8)))
-          .fill({ color: 0x9FDBFF, alpha: 0.26 * pulse });
-        aura.circle(bot.x, bot.y - CELL * 0.08, CELL * (0.48 + 0.05 * Math.sin(el * 4.5)))
-          .fill({ color: 0x5C8BFF, alpha: 0.14 * pulse });
+        aura.circle(cx, cy, CELL * (0.30 + 0.05 * Math.sin(el * 8.5)) * scale)
+          .fill({ color: 0xE9C9FF, alpha: 0.34 * pulse });
+        aura.circle(cx, cy - CELL * 0.06 * scale, CELL * (0.62 + 0.08 * Math.sin(el * 5.2)) * scale)
+          .fill({ color: 0xA855F7, alpha: 0.24 * pulse });
+        aura.circle(cx, cy - CELL * 0.12 * scale, CELL * (0.92 + 0.09 * Math.sin(el * 3.9)) * scale)
+          .fill({ color: 0x3B0764, alpha: 0.14 * pulse });
+
+        portalRim.clear();
+        const rimR = CELL * (0.84 + 0.05 * Math.sin(el * 4.6)) * scale;
+        portalRim.circle(cx, cy, rimR)
+          .stroke({ color: 0xC084FC, width: 2.8, alpha: 0.58 * pulse });
+        for (let i = 0; i < 8; i++) {
+          const a0 = (i / 8) * Math.PI * 2 + el * 1.35;
+          const a1 = a0 + 0.22 + 0.08 * Math.sin(el * 7.2 + i);
+          portalRim.arc(cx, cy, rimR * (0.76 + (i % 3) * 0.08), a0, a1)
+            .stroke({ color: 0xE9D5FF, width: 1.5, alpha: 0.38 * pulse });
+        }
+
+        dimensionalField.clear();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + el * 0.8;
+          const rr = CELL * (0.35 + 0.46 * Math.abs(Math.sin(el * 1.9 + i))) * scale;
+          const px = cx + Math.cos(a) * rr;
+          const py = cy + Math.sin(a) * rr * 0.72;
+          const sz = CELL * (0.2 + 0.1 * Math.sin(el * 3.3 + i)) * scale;
+          dimensionalField.circle(px, py, sz)
+            .fill({ color: i % 2 === 0 ? 0x6D28D9 : 0x4C1D95, alpha: 0.18 * pulse });
+        }
+
+        riftVeil.clear();
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2 - el * 1.1;
+          const inner = CELL * 0.16 * scale;
+          const outer = CELL * (0.5 + 0.2 * Math.sin(el * 5 + i)) * scale;
+          riftVeil.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner)
+            .lineTo(cx + Math.cos(a + 0.18) * outer, cy + Math.sin(a + 0.18) * outer)
+            .stroke({ color: 0xD8B4FE, width: 1.2, alpha: 0.32 * pulse });
+        }
+
+        for (let li = 0; li < fogLayers.length; li++) {
+          const layer = fogLayers[li];
+          const seeds = fogSeedLayers[li];
+          const baseColor = li % 2 === 0 ? 0x2E1065 : 0x4C1D95;
+          const glowColor = li % 2 === 0 ? 0x7E22CE : 0xA855F7;
+          const layerAlphaMul = 0.84 - li * 0.14;
+          layer.clear();
+
+          for (const seed of seeds) {
+            const drift = el * seed.speed;
+            const a = seed.baseAngle + Math.sin(drift + seed.phase) * 0.55;
+            const rr = CELL * (0.28 + seed.radial * 1.1) * scale;
+            const fx = cx + Math.cos(a) * rr;
+            const fy = cy + Math.sin(a) * rr * 0.72 + seed.lift + Math.sin(drift * 1.25 + seed.phase) * 2.8 * scale;
+            const sz = seed.size * (0.82 + 0.26 * Math.sin(drift * 1.1 + seed.phase));
+            const alpha = Math.max(0.03, (0.06 + 0.06 * Math.sin(drift + seed.phase)) * pulse * layerAlphaMul);
+
+            layer.circle(fx, fy, sz).fill({ color: baseColor, alpha });
+            layer.circle(fx + Math.cos(a * 1.7) * 2 * scale, fy - 1 * scale, sz * 0.56).fill({ color: glowColor, alpha: alpha * 0.56 });
+          }
+        }
 
         for (let i = 0; i < wisps.length; i++) {
           const w = wisps[i];
-          const orbit = el * (1.8 + i * 0.44);
-          const ra = CELL * (0.22 + i * 0.09);
-          const ox = Math.cos(orbit + i * 2.1) * ra;
-          const oy = Math.sin(orbit * 1.15 + i * 1.7) * ra * 0.62;
-          const tail = CELL * (0.22 + i * 0.06);
+          const orbit = el * (1.7 + i * 0.33);
+          const ra = CELL * (0.24 + i * 0.08) * scale;
+          const ox = Math.cos(orbit + i * 1.8) * ra;
+          const oy = Math.sin(orbit * 1.18 + i * 1.45) * ra * 0.64;
+          const tail = CELL * (0.2 + i * 0.05) * scale;
           const dir = orbit + Math.PI / 2;
-
           w.clear();
-          w.moveTo(bot.x + ox, bot.y + oy)
-            .lineTo(bot.x + ox - Math.cos(dir) * tail, bot.y + oy - Math.sin(dir) * tail)
-            .stroke({ color: i % 2 === 0 ? 0xA8E8FF : 0x98B6FF, width: 2.2 - i * 0.35, alpha: (0.5 - i * 0.12) * pulse });
+          w.moveTo(cx + ox, cy + oy)
+            .lineTo(cx + ox - Math.cos(dir) * tail, cy + oy - Math.sin(dir) * tail)
+            .stroke({ color: i % 2 === 0 ? 0xE9C9FF : 0xA855F7, width: Math.max(1, 2.2 - i * 0.18), alpha: Math.max(0.16, 0.56 - i * 0.06) * pulse });
         }
 
-        if (this.frameCount % 3 === 0) {
-          const mote = this.acquire(this.particlePool);
-          if (mote) {
+        if (this.frameCount % 2 === 0) {
+          for (let k = 0; k < 3; k++) {
+            const mote = this.acquire(this.particlePool);
+            if (!mote) break;
             const a = Math.random() * Math.PI * 2;
-            const rr = CELL * (0.14 + Math.random() * 0.28);
-            const lifeM = 0.26;
-            let mx = bot.x + Math.cos(a) * rr;
-            let my = bot.y + Math.sin(a) * rr;
-            const rise = 20 + Math.random() * 16;
+            const rr = CELL * (0.1 + Math.random() * 0.42) * scale;
+            const lifeM = 0.28 + Math.random() * 0.12;
+            let mx = cx + Math.cos(a) * rr;
+            let my = cy + Math.sin(a) * rr;
+            const rise = (16 + Math.random() * 28) * scale;
+            const outward = (14 + Math.random() * 28) * scale;
 
             this.addEffect({
               type: 'phase_mote',
               life: lifeM,
               maxLife: lifeM,
               update: (mdt, mel) => {
-                my -= rise * mdt;
-                mx += Math.sin(mel * 24 + a) * 6 * mdt;
+                mx += Math.cos(a) * outward * mdt + Math.sin(mel * 20 + a) * 6 * scale * mdt;
+                my += Math.sin(a) * outward * 0.55 * mdt - rise * mdt;
                 const t = mel / lifeM;
-                mote.clear().circle(mx, my, 2.1 * (1 - t)).fill({ color: 0xD9F4FF, alpha: 0.85 * (1 - t) });
+                mote.clear().circle(mx, my, (2.2 + Math.sin(mel * 24) * 0.4) * scale * (1 - t))
+                  .fill({ color: k % 2 === 0 ? 0xF3E8FF : 0xC084FC, alpha: 0.9 * (1 - t) });
               },
               cleanup: () => this.free(mote)
             });
@@ -1331,7 +1430,11 @@ export class AbilityVFXEngine {
       },
       cleanup: () => {
         this.free(aura);
+        this.free(portalRim);
+        this.free(dimensionalField);
+        this.free(riftVeil);
         wisps.forEach(w => this.free(w));
+        fogLayers.forEach(f => this.free(f));
       }
     });
   }

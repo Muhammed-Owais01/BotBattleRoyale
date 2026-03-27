@@ -200,8 +200,8 @@ export const SKILL_TREE: SkillDefinition[] = [
     parentId: 'dash',
     actions: ['PHASE_SHIFT'],
     description:
-      'Invulnerable 2 turns. Can\'t attack. Can still move/collect.',
-    stats: { duration: 2 },
+      'Invulnerable 4 turns. Can\'t attack. Can still move/collect.',
+    stats: { duration: 4 },
     vfx: { color: BRANCH_COLORS.shadow, particleCount: 20 },
   },
   {

@@ -543,6 +543,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
     botFacing: new Map<string, 1 | -1>(),
+    phaseShiftVisualUntil: new Map<string, number>(),
     lastBotLevel: new Map<string, number>(),
     deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     hitFlashTimers: new Map<string, ReturnType<typeof setTimeout>>(),
@@ -1463,24 +1464,31 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           // ── Skill visual modifiers ──
           botEntry.sprite.alpha = 1;
           botEntry.sprite.tint = 0xffffff;
+          botEntry.shadow.alpha = 1;
+          botEntry.shadow.tint = 0xffffff;
           let spriteScale = bobScale;
+          const phaseShiftVisualUntil = state.phaseShiftVisualUntil.get(bot.id) ?? 0;
+          const phaseShiftVisualActive = bot.phaseShift || globalTime < phaseShiftVisualUntil;
 
           // Phase Shift — ethereal body treatment (no ring overlay)
-          if (bot.phaseShift) {
-            const phasePulse = 0.92 + Math.sin(globalTime * 10 + botHash) * 0.06;
-            botEntry.sprite.alpha = 0.56;
-            botEntry.sprite.tint = 0x9FDBFF;
+          if (phaseShiftVisualActive) {
+            const phasePulse = 0.9 + Math.sin(globalTime * 10 + botHash) * 0.08;
+            const stealthPulse = 0.34 + Math.sin(globalTime * 12 + botHash + 2.1) * 0.06;
+            botEntry.sprite.alpha = Math.max(0.22, stealthPulse);
+            botEntry.sprite.tint = 0xB778FF;
+            botEntry.shadow.alpha = 0.45;
+            botEntry.shadow.tint = 0x5E2B90;
             spriteScale *= phasePulse;
           }
 
           // Iron Golem — larger, heavier-looking body (no ring overlay)
-          if (bot.ironGolem) {
+          if (bot.ironGolem && !phaseShiftVisualActive) {
             spriteScale *= 1.45;
             botEntry.sprite.tint = 0xb9b9b9;
           }
 
           // Stone Skin — gray stone body
-          if (bot.stoneSkin && !bot.ironGolem) {
+          if (bot.stoneSkin && !bot.ironGolem && !phaseShiftVisualActive) {
             // Apply the stone look to the actual sprite texture.
             botEntry.sprite.tint = 0x8a8a8a;
             botEntry.sprite.alpha = 0.97;
@@ -1509,6 +1517,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               state.botGfx.delete(id);
               state.botDisplayPos.delete(id);
               state.botFacing.delete(id);
+              state.phaseShiftVisualUntil.delete(id);
               state.lastBotLevel.delete(id);
               state.deathCleanupTimers.delete(id);
             }, 150);
@@ -1671,6 +1680,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             // Handle UI/impact events directly in GameRenderer
             for (const evt of frame.events) {
               if (state.particles.length >= MAX_PARTICLES) break;
+
+              if (evt.type === 'skill_buff' && evt.skillId === 'phase_shift' && typeof evt.bot === 'string') {
+                const durationSec = typeof evt.duration === 'number' ? evt.duration : 4;
+                state.phaseShiftVisualUntil.set(evt.bot, globalTime + durationSec);
+              }
 
               if (evt.type === 'damage' && evt.pos) {
                 if (typeof evt.target === 'string') flashBotHit(evt.target);
