@@ -255,6 +255,7 @@ export class AbilityVFXEngine {
   private fireball(startPos: [number, number], endPos: [number, number]) {
     const s = this.t2p(startPos[0], startPos[1]);
     const d = this.t2p(endPos[0], endPos[1]);
+
     const gfx = this.acquire(this.boltPool);
     if (!gfx) return;
     gfx.blendMode = 'add';
@@ -278,7 +279,6 @@ export class AbilityVFXEngine {
 
         gfx.clear();
 
-        // Irregular wake wisps so the projectile reads as flame, not a sphere.
         for (let w = 0; w < 2; w++) {
           const baseDist = (16 + w * 11) * sizeScale;
           const wx = cx - dirX * baseDist + sideX * Math.sin(el * (8 + w * 2)) * (3 + w * 1.4) * sizeScale;
@@ -296,7 +296,6 @@ export class AbilityVFXEngine {
             .fill({ color: w === 0 ? 0xCC3300 : 0x992200, alpha: (w === 0 ? 0.30 : 0.20) * flicker });
         }
 
-        // Flame tongues on the projectile body to break the "perfect circle" look.
         for (let i = -1; i <= 1; i++) {
           const off = i * 5.5 * sizeScale;
           const wave = Math.sin(el * 22 + i * 1.9);
@@ -312,7 +311,6 @@ export class AbilityVFXEngine {
             .fill({ color: i === 0 ? 0xFFAA00 : 0xFF6600, alpha: 0.44 * flicker });
         }
 
-        // Draw a rotated oval using directional axes (dir/side), with slight edge jitter for flame feel.
         const drawRotatedOval = (ox: number, oy: number, rx: number, ry: number, color: number, alpha: number, jitter = 0) => {
           const steps = 24;
           for (let i = 0; i <= steps; i++) {
@@ -328,33 +326,32 @@ export class AbilityVFXEngine {
           gfx.fill({ color, alpha });
         };
 
-        // Pulsating oval flame core (no diamond points).
         const pulse = 1 + 0.11 * Math.sin(el * 18) + 0.05 * Math.sin(el * 36);
         const baseRx = headR * 1.45 * pulse;
         const baseRy = headR * 0.9 * pulse;
         drawRotatedOval(cx, cy, baseRx + 3 * sizeScale, baseRy + 2 * sizeScale, 0xFF4A00, 0.90 * flicker, 0.07);
         drawRotatedOval(cx + dirX * 2 * sizeScale, cy + dirY * 2 * sizeScale, baseRx * 0.72, baseRy * 0.7, 0xFFB000, 0.95, 0.09);
         drawRotatedOval(cx + dirX * 4 * sizeScale, cy + dirY * 3 * sizeScale, baseRx * 0.28, baseRy * 0.34, 0xFFF5D0, 0.95, 0.04);
-        
+
         if (this.frameCount % 2 === 0) {
-           const p = this.acquire(this.particlePool);
-           if (p) {
-              const pa = angle + Math.PI + (Math.random()-0.5)*0.5;
-              const speed = 80 + Math.random() * 90;
-              const pLife = 0.22 + Math.random() * 0.12;
-                let px = cx - dirX * 8 * sizeScale;
-                let py = cy - dirY * 8 * sizeScale;
-              this.addEffect({
-                 type:'fb_p', life: pLife, maxLife: pLife,
-                 update: (pdt, pel) => {
-                   px += Math.cos(pa) * speed * pdt;
-                   py += Math.sin(pa) * speed * pdt;
-                   const pt = pel / pLife;
-                   p.clear().circle(px, py, 4.5 * sizeScale * (1 - pt)).fill({ color: 0xFF6600, alpha: 0.95 * (1 - pt) });
-                 },
-                 cleanup: () => this.free(p)
-              });
-           }
+          const p = this.acquire(this.particlePool);
+          if (p) {
+            const pa = angle + Math.PI + (Math.random() - 0.5) * 0.5;
+            const speed = 80 + Math.random() * 90;
+            const pLife = 0.22 + Math.random() * 0.12;
+            let px = cx - dirX * 8 * sizeScale;
+            let py = cy - dirY * 8 * sizeScale;
+            this.addEffect({
+              type: 'fb_p', life: pLife, maxLife: pLife,
+              update: (pdt, pel) => {
+                px += Math.cos(pa) * speed * pdt;
+                py += Math.sin(pa) * speed * pdt;
+                const pt = pel / pLife;
+                p.clear().circle(px, py, 4.5 * sizeScale * (1 - pt)).fill({ color: 0xFF6600, alpha: 0.95 * (1 - pt) });
+              },
+              cleanup: () => this.free(p)
+            });
+          }
         }
       },
       cleanup: () => this.free(gfx)
@@ -365,11 +362,11 @@ export class AbilityVFXEngine {
     const p = this.t2p(pos[0], pos[1]);
     const ring = this.acquire(this.ringPool);
     if (ring) {
-       this.addEffect({
-          type: 'fb_exp', life: 0.3, maxLife: 0.3,
-          update: (dt, el) => ring.clear().circle(p.x, p.y, (el/0.3)*60).stroke({color: 0xFF6600, width: 4, alpha: 1-el/0.3}),
-          cleanup: () => this.free(ring)
-       });
+      this.addEffect({
+        type: 'fb_exp', life: 0.3, maxLife: 0.3,
+        update: (dt, el) => ring.clear().circle(p.x, p.y, (el / 0.3) * 60).stroke({ color: 0xFF6600, width: 4, alpha: 1 - el / 0.3 }),
+        cleanup: () => this.free(ring)
+      });
     }
   }
 
@@ -389,22 +386,22 @@ export class AbilityVFXEngine {
         const t = el / life;
         const curX = s.x + (d.x - s.x) * t;
         const curY = s.y + (d.y - s.y) * t - Math.sin(t * Math.PI) * arcHeight;
-        ember.clear().circle(curX, curY, 36).fill({color: 0xFF4400, alpha: 0.3})
-                   .circle(curX, curY, 21).fill({color: 0xFFAA00})
-                   .circle(curX, curY, 9).fill({color: 0xFFFFFF});
+        ember.clear().circle(curX, curY, 36).fill({ color: 0xFF4400, alpha: 0.3 })
+          .circle(curX, curY, 21).fill({ color: 0xFFAA00 })
+          .circle(curX, curY, 9).fill({ color: 0xFFFFFF });
         if (this.frameCount % 2 === 0) {
           const p = this.acquire(this.particlePool);
           if (p) {
-             const isSpark = Math.random() > 0.4;
-             const pLife = 0.4 + Math.random()*0.3;
-             this.addEffect({
-                type:'ember_trail', life: pLife, maxLife: pLife,
-                update: (pdt, pel) => { 
-                  p.clear().circle(curX + (Math.random()-0.5)*4, curY + (Math.random()-0.5)*4, (isSpark ? 3 : 5) * (1-pel/pLife))
-                           .fill({color: isSpark ? 0xFF9900 : 0x222222, alpha: 0.8*(1-pel/pLife)}); 
-                },
-                cleanup: () => this.free(p)
-             });
+            const isSpark = Math.random() > 0.4;
+            const pLife = 0.4 + Math.random() * 0.3;
+            this.addEffect({
+              type: 'ember_trail', life: pLife, maxLife: pLife,
+              update: (pdt, pel) => {
+                p.clear().circle(curX + (Math.random() - 0.5) * 4, curY + (Math.random() - 0.5) * 4, (isSpark ? 3 : 5) * (1 - pel / pLife))
+                  .fill({ color: isSpark ? 0xFF9900 : 0x222222, alpha: 0.8 * (1 - pel / pLife) });
+              },
+              cleanup: () => this.free(p)
+            });
           }
         }
       },
@@ -415,15 +412,30 @@ export class AbilityVFXEngine {
   private emberTossExplosion(pos: [number, number]) {
     const p = this.t2p(pos[0], pos[1]);
     const flash = this.acquire(this.ringPool);
-    if (flash) this.addEffect({ type:'e_land', life:0.25, maxLife:0.25, update:(dt,el)=>flash.clear().circle(p.x,p.y,(el/0.25)*CELL*1.5).fill({color:0xFFAA00, alpha:0.6*(1-el/0.25)}), cleanup:()=>this.free(flash)});
-    
-    // Large spark burst
-    for(let i=0; i<15; i++) {
+    if (flash) {
+      this.addEffect({
+        type: 'e_land', life: 0.25, maxLife: 0.25,
+        update: (dt, el) => flash.clear().circle(p.x, p.y, (el / 0.25) * CELL * 1.5).fill({ color: 0xFFAA00, alpha: 0.6 * (1 - el / 0.25) }),
+        cleanup: () => this.free(flash)
+      });
+    }
+
+    for (let i = 0; i < 15; i++) {
       const g = this.acquire(this.particlePool);
       if (g) {
-        const a = Math.random()*Math.PI*2, s = 60+Math.random()*100;
-        let px = p.x, py = p.y;
-        this.addEffect({ type:'e_burst', life:0.5, maxLife:0.5, update:(dt,el)=> { px+=Math.cos(a)*s*dt; py+=Math.sin(a)*s*dt; g.clear().circle(px, py, 4*(1-el/0.5)).fill({color:0xFF8800, alpha:1-el/0.5}); }, cleanup:()=>this.free(g)});
+        const a = Math.random() * Math.PI * 2;
+        const s = 60 + Math.random() * 100;
+        let px = p.x;
+        let py = p.y;
+        this.addEffect({
+          type: 'e_burst', life: 0.5, maxLife: 0.5,
+          update: (dt, el) => {
+            px += Math.cos(a) * s * dt;
+            py += Math.sin(a) * s * dt;
+            g.clear().circle(px, py, 4 * (1 - el / 0.5)).fill({ color: 0xFF8800, alpha: 1 - el / 0.5 });
+          },
+          cleanup: () => this.free(g)
+        });
       }
     }
     this.scorchDecal(p.x, p.y, 16);
@@ -431,44 +443,350 @@ export class AbilityVFXEngine {
 
   // --- 3. Inferno Wave ---
   private infernoWave(bx: number, by: number, affectedCells: [number, number][]) {
-    const layers = [this.acquire(this.arcPool), this.acquire(this.arcPool), this.acquire(this.arcPool), this.acquire(this.arcPool)];
-    layers.forEach(l => { if (l) l.blendMode = 'add'; });
-    const maxDist = CELL * 5;
+    const layers = [
+      this.acquire(this.arcPool),
+      this.acquire(this.arcPool),
+      this.acquire(this.arcPool),
+      this.acquire(this.arcPool),
+      this.acquire(this.arcPool),
+    ];
+    const groundHeat = this.acquire(this.decalPool);
+
+    if (layers.some(l => !l)) {
+      layers.forEach(l => { if (l) this.free(l); });
+      if (groundHeat) this.free(groundHeat);
+      return;
+    }
+
+    layers.forEach(l => {
+      if (l) l.blendMode = 'add';
+    });
+    if (groundHeat) {
+      groundHeat.blendMode = 'normal';
+      groundHeat.zIndex = -1;
+    }
+
+    const maxDist = CELL * 6.9;
     let angle = 0;
     if (affectedCells.length > 0) {
-      const cx = affectedCells.reduce((s, c) => s + c[0], 0) / affectedCells.length * CELL + CELL/2;
-      const cy = affectedCells.reduce((s, c) => s + c[1], 0) / affectedCells.length * CELL + CELL/2;
+      const cx = affectedCells.reduce((s, c) => s + c[0], 0) / affectedCells.length * CELL + CELL / 2;
+      const cy = affectedCells.reduce((s, c) => s + c[1], 0) / affectedCells.length * CELL + CELL / 2;
       angle = Math.atan2(cy - by, cx - bx);
     }
+
+    const tongueSeeds = Array.from({ length: 42 }, (_, i) => {
+      const p = (i + 0.5) / 42;
+      return {
+        p,
+        lenMul: 0.72 + Math.random() * 0.85,
+        widthMul: 0.6 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+        speed: 8 + Math.random() * 15,
+        sway: 0.6 + Math.random() * 0.95,
+        hotspot: Math.random(),
+        baseNorm: Math.pow(Math.random(), 1.8),
+      };
+    });
+
+    let finalReach = CELL * 0.8;
+    let finalSpread = Math.PI / 12;
+
+    const drawHeatFootprint = (
+      g: PIXI.Graphics,
+      reach: number,
+      spread: number,
+      alphaOuter: number,
+      alphaCore: number,
+      time: number,
+    ) => {
+      const seg = 30;
+      const a0 = angle - spread;
+      const a1 = angle + spread;
+
+      g.moveTo(0, 0);
+      for (let i = 0; i <= seg; i++) {
+        const p = i / seg;
+        const a = a0 + (a1 - a0) * p;
+        const rNoise = 1 + 0.06 * Math.sin(time * 5 + p * 12.5);
+        const rr = reach * (0.92 + 0.08 * Math.sin(p * Math.PI)) * rNoise;
+        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      for (let i = seg; i >= 0; i--) {
+        const p = i / seg;
+        const a = a0 + (a1 - a0) * p;
+        const rr = Math.max(CELL * 0.24, reach * 0.2 * (0.88 + 0.14 * Math.sin(time * 3.6 + p * 8.1)));
+        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      g.fill({ color: 0xFF8A2A, alpha: alphaOuter });
+
+      g.moveTo(0, 0);
+      for (let i = 0; i <= seg; i++) {
+        const p = i / seg;
+        const a = a0 + (a1 - a0) * p;
+        const rr = reach * (0.56 + 0.04 * Math.sin(time * 6.2 + p * 10.4));
+        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      for (let i = seg; i >= 0; i--) {
+        const p = i / seg;
+        const a = a0 + (a1 - a0) * p;
+        const rr = Math.max(CELL * 0.16, reach * 0.11 * (0.92 + 0.12 * Math.sin(time * 4.4 + p * 7.6)));
+        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      g.fill({ color: 0xFFD46A, alpha: alphaCore });
+    };
+
     this.addEffect({
       type: 'inferno', life: 1.2, maxLife: 1.2,
       update: (dt, el) => {
-        const t = el/1.2, rad = maxDist*t, spread = (Math.PI/5.5)+(Math.PI/2)*t, f = 0.85+0.25*Math.sin(el*30);
-        
-        layers.forEach((l, i) => {
-          if (!l) return;
+        const t = el / 1.2;
+        const reach = maxDist * Math.pow(t, 0.92);
+        const spreadBase = (Math.PI / 9.4) + (Math.PI / 4.7) * t;
+        const spreadPulse = 1 + 0.03 * Math.sin(el * 5.3);
+        const spread = spreadBase * spreadPulse;
+        const flicker = 0.8 + 0.2 * Math.sin(el * 23.5) + 0.08 * Math.sin(el * 48.0);
+
+        finalReach = reach;
+        finalSpread = spread;
+
+        const drawRaggedBand = (
+          g: PIXI.Graphics,
+          innerScale: number,
+          outerScale: number,
+          color: number,
+          alpha: number,
+          roughness: number,
+          phase: number,
+        ) => {
+          const seg = 34;
+          const a0 = angle - spread;
+          const a1 = angle + spread;
+
+          g.moveTo(0, 0);
+          for (let i = 0; i <= seg; i++) {
+            const p = i / seg;
+            const baseA = a0 + (a1 - a0) * p;
+            const a = baseA + 0.015 * Math.sin(el * 3.8 + phase + p * 9.5);
+            const lobe = Math.sin(p * Math.PI);
+            const wave = 1 + roughness * (
+              0.5 * Math.sin(el * 11 + phase + p * 16) +
+              0.3 * Math.sin(el * 21 + phase * 1.4 + p * 29) +
+              0.2 * Math.sin(el * 35 + p * 45)
+            );
+            const rr = reach * outerScale * (0.82 + 0.23 * lobe) * wave;
+            g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+
+          for (let i = seg; i >= 0; i--) {
+            const p = i / seg;
+            const a = a0 + (a1 - a0) * p;
+            const lobe = Math.sin(p * Math.PI);
+            const wave = 1 + roughness * 0.18 * Math.sin(el * 8.5 + phase + p * 8.8);
+            // Keep the inner body anchored near the caster so the wave does not look detached.
+            const sourceCore = CELL * (0.24 + 0.07 * lobe) * (0.94 + 0.06 * Math.sin(el * 7.8 + phase + p * 5.2));
+            const rr = sourceCore + reach * innerScale * 0.14 * (0.9 + 0.1 * lobe) * wave;
+            g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+
+          g.fill({ color, alpha });
+        };
+
+        const drawSmoothFront = (
+          g: PIXI.Graphics,
+          frontReach: number,
+          frontSpread: number,
+          alphaMul: number,
+        ) => {
+          const seg = 44;
+          const a0 = angle - frontSpread;
+          const a1 = angle + frontSpread;
+          const frontDepth = CELL * (0.62 + 0.08 * Math.sin(el * 6.3));
+
+          g.moveTo(0, 0);
+          for (let i = 0; i <= seg; i++) {
+            const p = i / seg;
+            const a = a0 + (a1 - a0) * p;
+            const lobe = Math.sin(p * Math.PI);
+            const wave = 1 + 0.02 * Math.sin(el * 10.5 + p * 8.2) + 0.01 * Math.sin(el * 17.5 + p * 14.0);
+            const rr = frontReach * (0.95 + 0.06 * lobe) * wave;
+            g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          for (let i = seg; i >= 0; i--) {
+            const p = i / seg;
+            const a = a0 + (a1 - a0) * p;
+            const lobe = Math.sin(p * Math.PI);
+            const rr = Math.max(CELL * 0.32, frontReach - frontDepth * (0.84 + 0.16 * lobe));
+            g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          g.fill({ color: 0xFF6A1A, alpha: 0.33 * flicker * alphaMul });
+
+          g.moveTo(0, 0);
+          for (let i = 0; i <= seg; i++) {
+            const p = i / seg;
+            const a = a0 + (a1 - a0) * p;
+            const lobe = Math.sin(p * Math.PI);
+            const rr = frontReach * (0.89 + 0.045 * lobe + 0.008 * Math.sin(el * 13.5 + p * 9.6));
+            g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          for (let i = seg; i >= 0; i--) {
+            const p = i / seg;
+            const a = a0 + (a1 - a0) * p;
+            const lobe = Math.sin(p * Math.PI);
+            const rr = Math.max(CELL * 0.30, frontReach - frontDepth * (0.58 + 0.12 * lobe));
+            g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          g.fill({ color: 0xFFCC66, alpha: 0.26 * flicker * alphaMul });
+        };
+
+        if (groundHeat) {
+          groundHeat.clear();
+          groundHeat.x = bx;
+          groundHeat.y = by;
+          drawHeatFootprint(groundHeat, reach, spread, 0.24 * (1 - t * 0.28), 0.14 * (1 - t * 0.35), el);
+        }
+
+        const back = layers[0]!;
+        const mid = layers[1]!;
+        const core = layers[2]!;
+        const tongues = layers[3]!;
+        const highlights = layers[4]!;
+
+        [back, mid, core, tongues, highlights].forEach(l => {
           l.clear();
-          l.x = bx; 
+          l.x = bx;
           l.y = by;
-          
-          if (i === 0) l.moveTo(0,0).arc(0,0,rad,angle-spread,angle+spread).lineTo(0,0).fill({color:0x551100, alpha:0.4*f});
-          if (i === 1) l.moveTo(0,0).arc(0,0,rad*0.9,angle-spread*0.8,angle+spread*0.8).lineTo(0,0).fill({color:0xFF3300, alpha:0.5*f});
-          if (i === 2) l.moveTo(0,0).arc(0,0,rad*0.7,angle-spread*0.6,angle+spread*0.6).lineTo(0,0).fill({color:0xFFAA00, alpha:0.4*f});
-          if (i === 3) l.arc(0,0,rad*0.96,angle-spread,angle+spread).stroke({color:0xFFEEAA, width:5, alpha:0.7*f});
         });
-        
-        // Ember sparks from wave
-        if (this.frameCount % 2 === 0) {
-           const p = this.acquire(this.particlePool);
-           if (p) {
-              const pa = angle-spread + Math.random()*spread*2;
-              const pr = rad * 0.9;
-              let px = bx + Math.cos(pa)*pr, py = by + Math.sin(pa)*pr;
-              this.addEffect({ type:'iw_p', life:0.4, maxLife:0.4, update:(pdt,pel)=> { px+=Math.cos(pa)*50*pdt; py+=Math.sin(pa)*50*pdt; p.clear().circle(px,py,3*(1-pel/0.4)).fill({color:0xFF6600}); }, cleanup:()=>this.free(p)});
-           }
+
+        // Patchy base masses to avoid smooth arc/sector look.
+        drawRaggedBand(back, 0.12, 1.00, 0xAA0000, 0.34 * flicker, 0.22, 0.8);
+        drawRaggedBand(mid, 0.14, 0.88, 0xFF4400, 0.42 * flicker, 0.24, 1.7);
+        drawRaggedBand(core, 0.16, 0.70, 0xFF6600, 0.45 * flicker, 0.2, 2.4);
+
+        // Smooth, spread fire sheet at the leading edge.
+        drawSmoothFront(highlights, reach, spread, 1);
+
+        const tipPoints: Array<{ x: number; y: number; a: number }> = [];
+
+        for (const seed of tongueSeeds) {
+          const sidePos = seed.p;
+          const baseA = angle - spread + sidePos * spread * 2;
+          const flowNorm = (seed.baseNorm + el * (0.22 + seed.speed * 0.02)) % 1;
+          const frontBlend = Math.max(0, Math.min(1, (flowNorm - 0.72) / 0.28));
+          const swayMag = 0.04 * (1 - frontBlend) + 0.012 * frontBlend;
+          const sway = Math.sin(el * seed.sway + seed.phase) * swayMag;
+          const a = baseA + sway;
+
+          const density = 1 - Math.pow(seed.p - 0.5, 2) * 4;
+          const baseNorm = flowNorm;
+          const baseR = reach * (0.06 + baseNorm * 0.86);
+
+          const flick = 0.76 + (0.5 - 0.22 * frontBlend) * Math.sin(el * seed.speed + seed.phase);
+          const len = CELL * (0.38 + 0.78 * seed.lenMul) * (0.95 - baseNorm * 0.4) * (0.82 + 0.18 * density) * (0.92 + 0.08 * flick) * (1 - 0.22 * frontBlend);
+          const width = CELL * (0.07 + 0.11 * seed.widthMul) * (1 - baseNorm * 0.35) * (1 - 0.18 * frontBlend);
+
+          const tx = Math.cos(a);
+          const ty = Math.sin(a);
+          const nx = -ty;
+          const ny = tx;
+
+          const bx0 = tx * baseR;
+          const by0 = ty * baseR;
+          const tipX = tx * (baseR + len);
+          const tipY = ty * (baseR + len);
+
+          const zoneHot = baseNorm < 0.24 || seed.hotspot > 0.8;
+          const zoneMid = baseNorm < 0.7;
+
+          const bodyColor = zoneHot ? (seed.hotspot > 0.5 ? 0xFFDD00 : 0xFFFFAA) : zoneMid ? (seed.hotspot > 0.55 ? 0xFF6600 : 0xFF4400) : 0xFF1100;
+          const bodyAlpha = (zoneHot ? 0.4 : zoneMid ? 0.35 : 0.29) * (0.82 + 0.18 * density) * (0.92 - baseNorm * 0.3);
+
+          tongues.moveTo(bx0 + nx * width, by0 + ny * width)
+            .lineTo(bx0 - nx * width, by0 - ny * width)
+            .lineTo(tipX, tipY)
+            .fill({ color: bodyColor, alpha: bodyAlpha * flicker });
+
+          if (zoneHot) {
+            const innerBase = baseR * 0.9;
+            const hotLen = len * (0.5 + 0.25 * Math.sin(el * 19 + seed.phase));
+            const hotWidth = width * 0.58;
+            const hbX = tx * innerBase;
+            const hbY = ty * innerBase;
+            const htX = tx * (innerBase + hotLen);
+            const htY = ty * (innerBase + hotLen);
+
+            highlights.moveTo(hbX + nx * hotWidth, hbY + ny * hotWidth)
+              .lineTo(hbX - nx * hotWidth, hbY - ny * hotWidth)
+              .lineTo(htX, htY)
+              .fill({ color: 0xFFFFAA, alpha: 0.34 * flicker });
+
+            highlights.circle(hbX + tx * (CELL * 0.1), hbY + ty * (CELL * 0.1), CELL * (0.045 + 0.03 * Math.sin(el * 16 + seed.phase)))
+              .fill({ color: 0xFFDD00, alpha: 0.26 * flicker });
+          }
+
+          const tipFade = CELL * 0.14 * (1 - 0.75 * frontBlend);
+          if (tipFade > CELL * 0.04) {
+            highlights.moveTo(tipX + nx * tipFade * 0.35, tipY + ny * tipFade * 0.35)
+              .lineTo(tipX - nx * tipFade * 0.35, tipY - ny * tipFade * 0.35)
+              .lineTo(tipX + tx * tipFade * 1.05, tipY + ty * tipFade * 1.05)
+              .fill({ color: 0xAA0000, alpha: (0.16 + 0.06 * (1 - frontBlend)) * flicker });
+          }
+
+          tipPoints.push({ x: bx + tipX, y: by + tipY, a });
+        }
+
+        // Continuous breakaway embers from flame tips.
+        if (this.frameCount % 2 === 0 && tipPoints.length > 0) {
+          for (let e = 0; e < 2; e++) {
+            const source = tipPoints[Math.floor(Math.random() * tipPoints.length)];
+            const p = this.acquire(this.particlePool);
+            if (!p) break;
+
+            const pa = source.a + (Math.random() - 0.5) * 0.34;
+            const speed = 75 + Math.random() * 65;
+            const lifeP = 0.38 + Math.random() * 0.12;
+            let px = source.x;
+            let py = source.y;
+            const drift = (Math.random() - 0.5) * 16;
+
+            this.addEffect({
+              type: 'iw_p', life: lifeP, maxLife: lifeP,
+              update: (pdt, pel) => {
+                px += (Math.cos(pa) * speed + Math.cos(pa + Math.PI / 2) * drift) * pdt;
+                py += (Math.sin(pa) * speed + Math.sin(pa + Math.PI / 2) * drift) * pdt;
+                py -= 14 * pdt;
+                const pt = pel / lifeP;
+                p.clear().circle(px, py, (2.8 + Math.sin(pel * 25) * 0.55) * (1 - pt)).fill({ color: 0xFFAA00, alpha: 0.94 * (1 - pt) });
+              },
+              cleanup: () => this.free(p),
+            });
+          }
         }
       },
-      cleanup: () => layers.forEach(l => { if (l) this.free(l); })
+      cleanup: () => {
+        layers.forEach(l => { if (l) this.free(l); });
+
+        if (groundHeat) {
+          this.addEffect({
+            type: 'inferno_heat_linger',
+            life: 1.25,
+            maxLife: 1.25,
+            update: (ldt, lel) => {
+              const lt = lel / 1.25;
+              groundHeat.clear();
+              groundHeat.x = bx;
+              groundHeat.y = by;
+              drawHeatFootprint(
+                groundHeat,
+                finalReach,
+                finalSpread,
+                0.24 * (1 - lt),
+                0.16 * (1 - lt),
+                lel,
+              );
+            },
+            cleanup: () => this.free(groundHeat),
+          });
+        }
+      }
     });
   }
 
