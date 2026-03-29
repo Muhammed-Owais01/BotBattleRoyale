@@ -857,7 +857,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     }
 
     if (evt.type === 'skill_dash') {
-      playAbilityTimedFade('dash', ABILITY_SOUND_ENVELOPES.dash!);
+      playAbilityOneShot('dash');
       return;
     }
 
