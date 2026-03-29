@@ -6,7 +6,9 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "simulate:visual": "node scripts/simulate-visual-competition.mjs"
+    "simulate:visual": "node scripts/simulate-visual-competition.mjs",
+    "cleanup:visual": "node scripts/cleanup-visual-competition.mjs",
+    "cleanup:all": "node scripts/cleanup-visual-competition.mjs --all-users true --all-tournaments true --force true --keep-admin true"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.6.0",
