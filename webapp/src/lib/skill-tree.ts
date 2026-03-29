@@ -126,7 +126,7 @@ export const SKILL_TREE: SkillDefinition[] = [
     parentId: 'lightning_strike',
     actions: ['TEMPEST'],
     description:
-      'Storm zone (3-cell radius) for 4 turns. 6 dmg/turn. Disables speed buff.',
+      'Storm zone (3-cell radius) for 4 turns. 6 dmg on entry and 6 dmg near collapse if still inside. Disables speed buff while inside.',
     stats: { radius: 3, duration: 4, dps: 6 },
     vfx: { color: BRANCH_COLORS.storm, particleCount: 36 },
   },

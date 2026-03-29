@@ -134,6 +134,22 @@ interface Obstacle { type: ObstacleType; hp: number; direction?: Dir; }
 type ItemType = 'speed' | 'damage' | 'health' | 'shield' | 'magnet' | 'treasure' | 'exp_bottle';
 interface Item { type: ItemType; }
 
+interface TempestHitState {
+  entryHits: number;
+  secondHitApplied: boolean;
+  wasInsideLastTurn: boolean;
+  lastEntryTurn: number;
+}
+
+interface StormZoneState {
+  cx: number;
+  cy: number;
+  radius: number;
+  turnsLeft: number;
+  owner: string;
+  hitStateByBot: Record<string, TempestHitState>;
+}
+
 // ── Events (for renderer) ───────────────────────────────────────
 export type GameEvent =
   | { type: 'damage'; attacker: string; target: string; amount: number; pos: [number, number] }
@@ -562,7 +578,7 @@ export class HeadlessGame {
 
   // ── Skill system persistent state ──
   private burningGround = new Map<string, { turnsLeft: number; owner: string }>();
-  private stormZones: { cx: number; cy: number; radius: number; turnsLeft: number; owner: string }[] = [];
+  private stormZones: StormZoneState[] = [];
   private tempWalls = new Map<string, { turnsLeft: number; owner: string }>();
 
   constructor(config?: Partial<HeadlessGameConfig>) {
@@ -1434,6 +1450,7 @@ export class HeadlessGame {
       radius: stats.radius,
       turnsLeft: stats.duration,
       owner: bot.id,
+      hitStateByBot: {},
     });
     this.events.push({ type: 'skill_zone', bot: bot.id, skillId: 'tempest', pos: [bot.x, bot.y], radius: stats.radius, duration: stats.duration });
   }
@@ -1641,16 +1658,49 @@ export class HeadlessGame {
   private processStormZones() {
     for (let i = this.stormZones.length - 1; i >= 0; i--) {
       const zone = this.stormZones[i];
+      const isFinalTick = zone.turnsLeft <= 1;
+      const owner = this.bots.find(b => b.id === zone.owner);
+
       for (const bot of this.bots) {
         if (!bot.alive) continue;
         const d = Math.abs(bot.x - zone.cx) + Math.abs(bot.y - zone.cy);
-        if (d <= zone.radius) {
-          const owner = this.bots.find(b => b.id === zone.owner);
-          if (owner && owner.id !== bot.id) {
+        const inside = d <= zone.radius;
+        const state = zone.hitStateByBot[bot.id] ?? {
+          entryHits: 0,
+          secondHitApplied: false,
+          wasInsideLastTurn: false,
+          lastEntryTurn: -1,
+        };
+
+        if (inside && owner && owner.id !== bot.id) {
+          const enteredThisTurn = !state.wasInsideLastTurn;
+
+          // Entry surge: trigger each time the player walks into the zone.
+          if (enteredThisTurn) {
             this.dealSkillDamage(owner, bot, SKILL_MAP['tempest'].stats.dps, 'tempest');
+            state.entryHits++;
+            state.lastEntryTurn = this.turn;
           }
+
+          // Final surge: only near collapse and only if the player was already inside before this tick.
+          const entryGapTurns = this.turn - state.lastEntryTurn;
+          const canFinalHit =
+            isFinalTick &&
+            state.entryHits > 0 &&
+            !state.secondHitApplied &&
+            state.wasInsideLastTurn &&
+            entryGapTurns >= 2;
+
+          if (canFinalHit) {
+            this.dealSkillDamage(owner, bot, SKILL_MAP['tempest'].stats.dps, 'tempest');
+            state.secondHitApplied = true;
+          }
+
           delete bot.buffs.speed;
         }
+
+        state.wasInsideLastTurn = inside;
+        zone.hitStateByBot[bot.id] = state;
       }
       zone.turnsLeft--;
       if (zone.turnsLeft <= 0) this.stormZones.splice(i, 1);

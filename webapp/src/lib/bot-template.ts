@@ -61,7 +61,7 @@ class Bot {
    * STORM BRANCH (control):
    *   shock_bolt      (T1, cd:2) — "SHOCK_UP/DOWN/LEFT/RIGHT" — 4-range bolt, 8 dmg + stun
    *   lightning_strike (T2, cd:4) — "LIGHTNING" — auto-targets nearest enemy within 6, 15 dmg + stun
-   *   tempest         (T3, cd:6) — "TEMPEST" — storm zone (radius 3) for 4 turns, 6 dps, removes speed
+  *   tempest         (T3, cd:6) — "TEMPEST" — storm zone (radius 3) for 4 turns, hits on entry and near collapse for 6 each, removes speed while inside
    *
    * FORTIFY BRANCH (defense):
   *   stone_skin  (T1, cd:5) — "STONE_SKIN" — 40% damage reduction for 6 turns
