@@ -200,7 +200,7 @@ const ABILITY_SOUND_ENVELOPES: Partial<Record<AbilitySoundId, TimedSoundEnvelope
   inferno_wave: { castMs: 1800, fadeMs: 900 },
   iron_golem: { castMs: 1400, fadeMs: 700 },
   lightning_strike: { castMs: 620, fadeMs: 280 },
-  shock_bolt: { castMs: 620, fadeMs: 280 },
+  shock_bolt: { castMs: 760, fadeMs: 360 },
   stone_skin: { castMs: 1050, fadeMs: 520 },
 };
 
@@ -839,7 +839,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     }
 
     if (evt.type === 'skill_lightning') {
-      playAbilityTimedFade('lightning_strike', ABILITY_SOUND_ENVELOPES.lightning_strike!);
+      playAbilityOneShot('lightning_strike');
       return;
     }
 
@@ -852,7 +852,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
     if (evt.type === 'skill_damage' && evt.skillId === 'tempest') {
       // Tempest hit lightning is fired the moment a bot is struck in the storm area.
-      playAbilityTimedFade('lightning_strike', ABILITY_SOUND_ENVELOPES.lightning_strike!);
+      playAbilityOneShot('lightning_strike');
       return;
     }
 
