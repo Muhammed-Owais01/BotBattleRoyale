@@ -55,7 +55,7 @@ class Bot {
    *
    * INFERNO BRANCH (offense):
    *   ember_toss  (T1, cd:2) — "EMBER_UP/DOWN/LEFT/RIGHT"  — 3-range projectile, 12 dmg
-   *   fireball    (T2, cd:4) — "FIREBALL_UP/DOWN/LEFT/RIGHT" — 5-range, 18 dmg + 8 splash (radius 1), breaks rocks
+  *   fireball    (T2, cd:4) — "FIREBALL_UP/DOWN/LEFT/RIGHT" — 7-range, 18 dmg + 8 splash (radius 1), breaks rocks
    *   inferno_wave(T3, cd:6) — "INFERNO_UP/DOWN/LEFT/RIGHT" — 3-wide 4-deep cone, 22 dmg + stun + burning ground
    *
    * STORM BRANCH (control):

@@ -125,6 +125,88 @@ const LEVEL_UP_SOUND_CANDIDATES = [
   '/sounds/level_up.wav',
 ];
 
+type AbilitySoundId =
+  | 'barrier_wall'
+  | 'dash'
+  | 'ember_toss'
+  | 'fireball'
+  | 'inferno_wave'
+  | 'iron_golem'
+  | 'lightning_strike'
+  | 'phase_shift'
+  | 'shadow_strike_cast'
+  | 'shadow_strike_impact'
+  | 'shock_bolt'
+  | 'stone_skin'
+  | 'tempest_area';
+
+const ABILITY_SOUND_PATHS: Record<AbilitySoundId, string> = {
+  barrier_wall: '/sounds/barrier_wall.ogg',
+  dash: '/sounds/dash.ogg',
+  ember_toss: '/sounds/ember_toss.ogg',
+  fireball: '/sounds/fireball.ogg',
+  inferno_wave: '/sounds/inferno_wave.ogg',
+  iron_golem: '/sounds/iron_golem.ogg',
+  lightning_strike: '/sounds/lightning_strike.ogg',
+  phase_shift: '/sounds/phase_shift.ogg',
+  shadow_strike_cast: '/sounds/shadow_strike_cast.ogg',
+  shadow_strike_impact: '/sounds/shadow_strike_impact.ogg',
+  shock_bolt: '/sounds/shock_bolt.ogg',
+  stone_skin: '/sounds/stone_skin.ogg',
+  tempest_area: '/sounds/tempest_area.ogg',
+};
+
+const ABILITY_SOUND_VOLUMES: Record<AbilitySoundId, number> = {
+  barrier_wall: 0.2,
+  dash: 0.18,
+  ember_toss: 0.2,
+  fireball: 0.22,
+  inferno_wave: 0.24,
+  iron_golem: 0.23,
+  lightning_strike: 0.2,
+  phase_shift: 0.18,
+  shadow_strike_cast: 0.2,
+  shadow_strike_impact: 0.24,
+  shock_bolt: 0.22,
+  stone_skin: 0.18,
+  tempest_area: 0.12,
+};
+
+const ABILITY_SOUND_COOLDOWNS_MS: Record<AbilitySoundId, number> = {
+  barrier_wall: 100,
+  dash: 90,
+  ember_toss: 90,
+  fireball: 90,
+  inferno_wave: 120,
+  iron_golem: 150,
+  lightning_strike: 120,
+  phase_shift: 120,
+  shadow_strike_cast: 120,
+  shadow_strike_impact: 120,
+  shock_bolt: 90,
+  stone_skin: 120,
+  tempest_area: 0,
+};
+
+interface TimedSoundEnvelope {
+  castMs: number;
+  fadeMs: number;
+}
+
+const ABILITY_SOUND_ENVELOPES: Partial<Record<AbilitySoundId, TimedSoundEnvelope>> = {
+  dash: { castMs: 500, fadeMs: 220 },
+  ember_toss: { castMs: 700, fadeMs: 300 },
+  fireball: { castMs: 1450, fadeMs: 900 },
+  inferno_wave: { castMs: 1800, fadeMs: 900 },
+  iron_golem: { castMs: 1400, fadeMs: 700 },
+  lightning_strike: { castMs: 620, fadeMs: 280 },
+  shock_bolt: { castMs: 620, fadeMs: 280 },
+  stone_skin: { castMs: 1050, fadeMs: 520 },
+};
+
+const TEMPEST_LOOP_FADE_OUT_MS = 1400;
+const TEMPEST_LOOP_HARD_STOP_MS = 420;
+
 const OBSTACLE_COLORS: Record<string, number> = {
   rock: 0x6a5040, pit: 0xcc4400, ramp: 0x8a8a8a, mud: 0x3b2a1a, ice: 0x6ac8e8,
 };
@@ -528,6 +610,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const levelUpSoundRef = useRef<HTMLAudioElement | null>(null);
   const levelUpSoundPathRef = useRef<string>('');
   const levelUpSoundDisabledRef = useRef(false);
+  const abilitySoundCacheRef = useRef<Map<AbilitySoundId, HTMLAudioElement>>(new Map());
+  const abilitySoundCooldownRef = useRef<Map<AbilitySoundId, number>>(new Map());
+  const activeAbilityLoopsRef = useRef<Map<AbilitySoundId, HTMLAudioElement>>(new Map());
+  const activeTimedAbilitySoundsRef = useRef<Set<HTMLAudioElement>>(new Set());
+  const abilitySoundTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const abilitySoundIntervalsRef = useRef<Set<ReturnType<typeof setInterval>>>(new Set());
+  const tempestLoopUntilRef = useRef(0);
   const stateRef = useRef({
     frameIndex: 0,
     playing: true,
@@ -571,6 +660,238 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [cameraDragging, setCameraDragging] = useState(false);
   const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const previousRanksRef = useRef<Record<string, number>>({});
+
+  const registerAbilitySoundTimeout = useCallback((fn: () => void, delayMs: number) => {
+    const timeoutId = setTimeout(() => {
+      abilitySoundTimeoutsRef.current.delete(timeoutId);
+      fn();
+    }, delayMs);
+    abilitySoundTimeoutsRef.current.add(timeoutId);
+    return timeoutId;
+  }, []);
+
+  const registerAbilitySoundInterval = useCallback((fn: () => void, everyMs: number) => {
+    const intervalId = setInterval(fn, everyMs);
+    abilitySoundIntervalsRef.current.add(intervalId);
+    return intervalId;
+  }, []);
+
+  const clearAbilitySoundInterval = useCallback((intervalId: ReturnType<typeof setInterval>) => {
+    clearInterval(intervalId);
+    abilitySoundIntervalsRef.current.delete(intervalId);
+  }, []);
+
+  const playAbilityOneShot = useCallback((soundId: AbilitySoundId) => {
+    const now = Date.now();
+    const cooldown = ABILITY_SOUND_COOLDOWNS_MS[soundId] ?? 0;
+    const lastPlayed = abilitySoundCooldownRef.current.get(soundId) ?? 0;
+    if (now - lastPlayed < cooldown) return;
+    abilitySoundCooldownRef.current.set(soundId, now);
+
+    let audio = abilitySoundCacheRef.current.get(soundId);
+    if (!audio) {
+      audio = new Audio(ABILITY_SOUND_PATHS[soundId]);
+      audio.preload = 'auto';
+      audio.volume = ABILITY_SOUND_VOLUMES[soundId] ?? 0.2;
+      abilitySoundCacheRef.current.set(soundId, audio);
+    }
+
+    audio.loop = false;
+    audio.volume = ABILITY_SOUND_VOLUMES[soundId] ?? 0.2;
+    audio.currentTime = 0;
+    void audio.play().catch(() => {
+      // Browser may block autoplay until user interaction.
+    });
+  }, []);
+
+  const playAbilityTimedFade = useCallback((soundId: AbilitySoundId, envelope: TimedSoundEnvelope) => {
+    const now = Date.now();
+    const cooldown = ABILITY_SOUND_COOLDOWNS_MS[soundId] ?? 0;
+    const lastPlayed = abilitySoundCooldownRef.current.get(soundId) ?? 0;
+    if (now - lastPlayed < cooldown) return;
+    abilitySoundCooldownRef.current.set(soundId, now);
+
+    const baseVolume = ABILITY_SOUND_VOLUMES[soundId] ?? 0.2;
+    const audio = new Audio(ABILITY_SOUND_PATHS[soundId]);
+    audio.preload = 'auto';
+    audio.loop = false;
+    audio.volume = baseVolume;
+
+    activeTimedAbilitySoundsRef.current.add(audio);
+
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      audio.pause();
+      audio.currentTime = 0;
+      activeTimedAbilitySoundsRef.current.delete(audio);
+      audio.onended = null;
+    };
+
+    audio.onended = () => finish();
+
+    void audio.play().catch(() => {
+      finish();
+    });
+
+    const castMs = Math.max(140, envelope.castMs);
+    const fadeMs = Math.max(120, Math.min(envelope.fadeMs, castMs));
+    const fadeStartMs = Math.max(0, castMs - fadeMs);
+
+    registerAbilitySoundTimeout(() => {
+      if (!activeTimedAbilitySoundsRef.current.has(audio)) return;
+      const fadeStart = performance.now();
+      const fadeInterval = registerAbilitySoundInterval(() => {
+        if (!activeTimedAbilitySoundsRef.current.has(audio)) {
+          clearAbilitySoundInterval(fadeInterval);
+          return;
+        }
+        const elapsed = performance.now() - fadeStart;
+        const progress = Math.min(1, elapsed / fadeMs);
+        audio.volume = Math.max(0, baseVolume * (1 - progress));
+        if (progress >= 1) {
+          clearAbilitySoundInterval(fadeInterval);
+          finish();
+        }
+      }, 40);
+    }, fadeStartMs);
+
+    registerAbilitySoundTimeout(() => {
+      finish();
+    }, castMs + 140);
+  }, [clearAbilitySoundInterval, registerAbilitySoundInterval, registerAbilitySoundTimeout]);
+
+  const updateTempestLoopPlayback = useCallback((playbackActive: boolean, dtMS: number) => {
+    const loopId: AbilitySoundId = 'tempest_area';
+    const baseVolume = ABILITY_SOUND_VOLUMES[loopId] ?? 0.12;
+    const now = Date.now();
+    const shouldRun = playbackActive && now < tempestLoopUntilRef.current;
+    let audio = activeAbilityLoopsRef.current.get(loopId);
+
+    if (shouldRun) {
+      if (!audio) {
+        audio = abilitySoundCacheRef.current.get(loopId);
+        if (!audio) {
+          audio = new Audio(ABILITY_SOUND_PATHS[loopId]);
+          audio.preload = 'auto';
+          abilitySoundCacheRef.current.set(loopId, audio);
+        }
+        activeAbilityLoopsRef.current.set(loopId, audio);
+      }
+
+      const remaining = tempestLoopUntilRef.current - now;
+      const targetVolume = remaining < TEMPEST_LOOP_FADE_OUT_MS
+        ? baseVolume * Math.max(0, remaining / TEMPEST_LOOP_FADE_OUT_MS)
+        : baseVolume;
+
+      audio.loop = true;
+      audio.volume = Math.max(0.01, targetVolume);
+      if (audio.paused) {
+        void audio.play().catch(() => {
+          // Browser may block autoplay until user interaction.
+        });
+      }
+      return;
+    }
+
+    if (!audio) return;
+
+    const fadeStep = (baseVolume / TEMPEST_LOOP_HARD_STOP_MS) * Math.max(16, dtMS);
+    audio.volume = Math.max(0, audio.volume - fadeStep);
+    if (audio.volume <= 0.005) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.loop = false;
+      audio.volume = baseVolume;
+      activeAbilityLoopsRef.current.delete(loopId);
+    }
+  }, []);
+
+  const stopAbilityLoopSounds = useCallback(() => {
+    tempestLoopUntilRef.current = 0;
+    for (const audio of activeAbilityLoopsRef.current.values()) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.loop = false;
+      audio.volume = ABILITY_SOUND_VOLUMES.tempest_area;
+    }
+    activeAbilityLoopsRef.current.clear();
+  }, []);
+
+  const routeAbilitySoundEvent = useCallback((evt: any) => {
+    if (!evt || typeof evt !== 'object') return;
+
+    if (evt.type === 'skill_projectile') {
+      if (evt.skillId === 'fireball') playAbilityTimedFade('fireball', ABILITY_SOUND_ENVELOPES.fireball!);
+      else if (evt.skillId === 'ember_toss') playAbilityTimedFade('ember_toss', ABILITY_SOUND_ENVELOPES.ember_toss!);
+      return;
+    }
+
+    if (evt.type === 'skill_cone' && evt.skillId === 'inferno_wave') {
+      playAbilityTimedFade('inferno_wave', ABILITY_SOUND_ENVELOPES.inferno_wave!);
+      return;
+    }
+
+    if (evt.type === 'skill_bolt' && evt.skillId === 'shock_bolt') {
+      playAbilityTimedFade('shock_bolt', ABILITY_SOUND_ENVELOPES.shock_bolt!);
+      return;
+    }
+
+    if (evt.type === 'skill_lightning') {
+      playAbilityTimedFade('lightning_strike', ABILITY_SOUND_ENVELOPES.lightning_strike!);
+      return;
+    }
+
+    if (evt.type === 'skill_zone' && evt.skillId === 'tempest') {
+      const durationSec = typeof evt.duration === 'number' ? evt.duration : 4;
+      const windDownPaddingMs = 900;
+      tempestLoopUntilRef.current = Math.max(tempestLoopUntilRef.current, Date.now() + durationSec * 1000 + windDownPaddingMs);
+      return;
+    }
+
+    if (evt.type === 'skill_damage' && evt.skillId === 'tempest') {
+      // Tempest hit lightning is fired the moment a bot is struck in the storm area.
+      playAbilityTimedFade('lightning_strike', ABILITY_SOUND_ENVELOPES.lightning_strike!);
+      return;
+    }
+
+    if (evt.type === 'skill_dash') {
+      playAbilityTimedFade('dash', ABILITY_SOUND_ENVELOPES.dash!);
+      return;
+    }
+
+    if (evt.type === 'skill_buff') {
+      if (evt.skillId === 'phase_shift') {
+        const durationSec = typeof evt.duration === 'number' ? evt.duration : 4;
+        playAbilityTimedFade('phase_shift', {
+          castMs: Math.max(2200, durationSec * 1000 + 400),
+          fadeMs: Math.max(750, Math.round(durationSec * 260)),
+        });
+      }
+      else if (evt.skillId === 'stone_skin') playAbilityTimedFade('stone_skin', ABILITY_SOUND_ENVELOPES.stone_skin!);
+      return;
+    }
+
+    if (evt.type === 'skill_barrier') {
+      playAbilityOneShot('barrier_wall');
+      return;
+    }
+
+    if (evt.type === 'skill_transform' && evt.skillId === 'iron_golem') {
+      playAbilityTimedFade('iron_golem', ABILITY_SOUND_ENVELOPES.iron_golem!);
+      return;
+    }
+
+    if (evt.type === 'skill_channel' && evt.skillId === 'shadow_strike') {
+      playAbilityOneShot('shadow_strike_cast');
+      return;
+    }
+
+    if (evt.type === 'skill_teleport' && evt.skillId === 'shadow_strike') {
+      playAbilityOneShot('shadow_strike_impact');
+    }
+  }, [playAbilityOneShot, playAbilityTimedFade]);
 
   const clampCamera = useCallback((x: number, y: number, zoom: number) => {
     const halfW = MAP_W / (2 * zoom);
@@ -1840,6 +2161,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 state.shakeX = (Math.random() - 0.5) * 2;
                 state.shakeY = (Math.random() - 0.5) * 2;
               }
+
+              routeAbilitySoundEvent(evt);
             }
           }
         }
@@ -2212,12 +2535,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             state.frameIndex = lastIdx;
             setFrameIndex(lastIdx);
           }
+          updateTempestLoopPlayback(true, dtMS);
           renderFrame(framesRef.current[state.frameIndex], state.frameIndex > 0 ? framesRef.current[state.frameIndex - 1] : null, 1, dtMS);
           return;
         }
 
         // ── standard playback mode ──
         if (!state.playing) {
+          updateTempestLoopPlayback(false, dtMS);
           const f = framesRef.current[state.frameIndex];
           const p = state.frameIndex > 0 ? framesRef.current[state.frameIndex - 1] : null;
           renderFrame(f, p, 1, dtMS);
@@ -2243,6 +2568,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         const t = Math.min(1, state.elapsed / SPEED_MS);
         const f = framesRef.current[state.frameIndex];
         const p = state.frameIndex > 0 ? framesRef.current[state.frameIndex - 1] : null;
+        updateTempestLoopPlayback(true, dtMS);
         renderFrame(f, p, t, dtMS);
       });
     };
@@ -2256,6 +2582,22 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         appRef.current.destroy(true);
         appRef.current = null;
       }
+      stopAbilityLoopSounds();
+      for (const intervalId of abilitySoundIntervalsRef.current) clearInterval(intervalId);
+      abilitySoundIntervalsRef.current.clear();
+      for (const timeoutId of abilitySoundTimeoutsRef.current) clearTimeout(timeoutId);
+      abilitySoundTimeoutsRef.current.clear();
+      for (const timedAudio of activeTimedAbilitySoundsRef.current) {
+        timedAudio.pause();
+        timedAudio.currentTime = 0;
+      }
+      activeTimedAbilitySoundsRef.current.clear();
+      for (const audio of abilitySoundCacheRef.current.values()) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      abilitySoundCacheRef.current.clear();
+      abilitySoundCooldownRef.current.clear();
       for (const timer of stateRef.current.deathCleanupTimers.values()) clearTimeout(timer);
       for (const timer of stateRef.current.hitFlashTimers.values()) clearTimeout(timer);
       stateRef.current.deathCleanupTimers.clear();
@@ -2270,7 +2612,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.lastVfxFrame = -1;
       if (vfxEngine) vfxEngine.destroy();
     };
-  }, [theme, lavaEventActive, tntEventActive]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
+  }, [theme, lavaEventActive, tntEventActive, routeAbilitySoundEvent, stopAbilityLoopSounds, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
   useEffect(() => {
     applyCameraTransform();

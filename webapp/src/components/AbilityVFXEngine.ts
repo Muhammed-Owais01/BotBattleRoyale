@@ -266,7 +266,7 @@ export class AbilityVFXEngine {
     gfx.blendMode = 'add';
     const sizeScale = 2;
     const dist = Math.hypot(d.x - s.x, d.y - s.y);
-    const life = Math.min(0.6, dist / 400);
+    const life = Math.min(1.35, Math.max(0.6, dist / 280));
     const angle = Math.atan2(d.y - s.y, d.x - s.x);
 
     this.addEffect({

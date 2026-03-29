@@ -20,7 +20,7 @@ interface SkillDef {
 
 const SKILLS: SkillDef[] = [
   { id: 'ember_toss', name: 'Ember Toss', branch: 'inferno', tier: 1, cost: 1, cooldown: 5, parentId: null, actions: ['EMBER_UP', 'EMBER_DOWN', 'EMBER_LEFT', 'EMBER_RIGHT'], description: 'Lob ember 3 cells in a direction. 12 dmg to first bot/creeper hit.' },
-  { id: 'fireball', name: 'Fireball', branch: 'inferno', tier: 2, cost: 1, cooldown: 8, parentId: 'ember_toss', actions: ['FIREBALL_UP', 'FIREBALL_DOWN', 'FIREBALL_LEFT', 'FIREBALL_RIGHT'], description: 'Launch fireball 5 cells. 18 direct + 8 splash (1-cell radius). Breaks rocks.' },
+  { id: 'fireball', name: 'Fireball', branch: 'inferno', tier: 2, cost: 1, cooldown: 8, parentId: 'ember_toss', actions: ['FIREBALL_UP', 'FIREBALL_DOWN', 'FIREBALL_LEFT', 'FIREBALL_RIGHT'], description: 'Launch fireball 7 cells. 18 direct + 8 splash (1-cell radius). Breaks rocks.' },
   { id: 'inferno_wave', name: 'Inferno Wave', branch: 'inferno', tier: 3, cost: 2, cooldown: 14, parentId: 'fireball', actions: ['INFERNO_UP', 'INFERNO_DOWN', 'INFERNO_LEFT', 'INFERNO_RIGHT'], description: '3-wide, 4-deep fire cone. 22 dmg + stun. Leaves burning ground (5 dmg/turn, 3 turns).' },
 
   { id: 'shock_bolt', name: 'Shock Bolt', branch: 'storm', tier: 1, cost: 1, cooldown: 6, parentId: null, actions: ['SHOCK_UP', 'SHOCK_DOWN', 'SHOCK_LEFT', 'SHOCK_RIGHT'], description: 'Bolt 4 cells. 8 dmg + stun (1 turn) to first hit.' },

@@ -68,8 +68,8 @@ export const SKILL_TREE: SkillDefinition[] = [
     parentId: 'ember_toss',
     actions: directionalActions('FIREBALL'),
     description:
-      'Launch fireball 5 cells. 18 direct + 8 splash (1-cell radius). Breaks rocks.',
-    stats: { range: 5, damage: 18, splash: 8, splashRadius: 1 },
+      'Launch fireball 7 cells. 18 direct + 8 splash (1-cell radius). Breaks rocks.',
+    stats: { range: 7, damage: 18, splash: 8, splashRadius: 1 },
     vfx: { color: BRANCH_COLORS.inferno, particleCount: 16 },
   },
   {
