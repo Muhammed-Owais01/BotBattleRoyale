@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getActiveCompetition, phaseRoundNumber } from '@/lib/tournament';
+import { getSetting } from '@/lib/models';
 
 export const dynamic = 'force-dynamic';
 
-/** GET /api/competition/status — public competition status for timer/lock display */
 export async function GET() {
+  const globalDay = await getSetting<boolean>('competition_day');
   const competition = await getActiveCompetition();
 
   if (!competition) {
-    return NextResponse.json({ active: false });
+    return NextResponse.json({ active: globalDay === true });
   }
 
   const phase = competition.competition_phase ?? 'setup';
@@ -17,7 +18,7 @@ export async function GET() {
   const isMatches = phase.endsWith('_matches');
 
   return NextResponse.json({
-    active: true,
+    active: globalDay === true || (phase !== 'setup' && phase !== 'completed'),
     tournament_id: competition.id,
     tournament_name: competition.name,
     phase,
@@ -28,3 +29,4 @@ export async function GET() {
     submissions_locked: competition.submissions_locked ?? false,
   });
 }
+

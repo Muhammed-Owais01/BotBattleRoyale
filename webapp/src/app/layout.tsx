@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   description: 'Code your bot, enter the arena, and battle for supremacy!',
 };
 
+import CompetitionGuard from '@/components/CompetitionGuard';
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
@@ -20,12 +22,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body className="font-mono antialiased">
+      <body className="font-mono antialiased text-mc-textPrimary">
         <AuthProvider>
-          <Navbar />
-          <CompetitionBanner />
-          <main className="relative z-10">{children}</main>
-          <TournamentLiveModal />
+          <CompetitionGuard>
+            <Navbar />
+            <CompetitionBanner />
+            <main className="relative z-10">{children}</main>
+            <TournamentLiveModal />
+          </CompetitionGuard>
         </AuthProvider>
         <Toaster
           position="top-right"

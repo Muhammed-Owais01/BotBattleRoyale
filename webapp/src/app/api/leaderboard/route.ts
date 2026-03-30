@@ -1,10 +1,21 @@
 import { NextResponse } from 'next/server';
-import { getAllCompetitions, getActiveSubmissions } from '@/lib/models';
+import { getAllCompetitions, getActiveSubmissions, getAllUsers } from '@/lib/models';
 
 export async function GET() {
-  const competitions = await getAllCompetitions();
+  const [competitions, subs, allUsers] = await Promise.all([
+    getAllCompetitions(),
+    getActiveSubmissions(),
+    getAllUsers()
+  ]);
+
   if (competitions.length === 0) {
     return NextResponse.json({ leaderboard: [], competition: null });
+  }
+
+  // 1. Map usernames to sprites
+  const userSpriteMap: Record<string, string> = {};
+  for (const u of allUsers) {
+    if (u.selected_sprite) userSpriteMap[u.username] = u.selected_sprite;
   }
 
   // Aggregate stats across all competitions
@@ -17,6 +28,7 @@ export async function GET() {
           bot_id: id, wins: 0, total_kills: 0, total_damage: 0,
           placements: [], competitions: 0,
           color: r.color ?? [200, 200, 200], username: null,
+          selected_sprite: null
         };
       }
       const s = botStats[id];
@@ -28,12 +40,14 @@ export async function GET() {
     }
   }
 
-  // Map bot names to usernames
-  const subs = await getActiveSubmissions();
-  const map: Record<string, string> = {};
-  for (const s of subs) if (s.username) map[s.bot_name] = s.username;
+  // Map bot names to usernames and sprites
+  const botToUserMap: Record<string, string> = {};
+  for (const s of subs) if (s.username) botToUserMap[s.bot_name] = s.username;
+  
   for (const stats of Object.values(botStats)) {
-    stats.username = map[stats.bot_id] ?? null;
+    const owner = botToUserMap[stats.bot_id];
+    stats.username = owner ?? null;
+    stats.selected_sprite = owner ? userSpriteMap[owner] : null;
   }
 
   const leaderboard = Object.values(botStats).map((s: any) => {

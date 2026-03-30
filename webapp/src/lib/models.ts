@@ -10,7 +10,9 @@ export interface UserDoc {
   email: string;
   password_hash: string;
   is_admin: boolean;
+  is_whitelisted?: boolean;
   created_at: Date;
+  selected_sprite?: string;
 }
 
 export interface BotSubmissionDoc {
@@ -89,7 +91,9 @@ export function userToSafe(u: UserDoc & { id: string }) {
     username: u.username,
     email: u.email,
     is_admin: u.is_admin,
+    is_whitelisted: u.is_whitelisted || u.is_admin, // admins are inherently whitelisted
     created_at: u.created_at instanceof Date ? u.created_at.toISOString() : String(u.created_at),
+    selected_sprite: u.selected_sprite,
   };
 }
 
@@ -341,4 +345,26 @@ export async function cleanupOldLiveMatches(maxAgeMs = 60 * 60 * 1000) {
     status: 'done',
     finished_at: { $lt: cutoff },
   });
+}
+// ── Global Settings operations ─────────────────────────────────
+export interface SettingsDoc {
+  _id?: ObjectId;
+  key: string;
+  value: any;
+  updated_at: Date;
+}
+
+export async function getSetting<T = any>(key: string): Promise<T | null> {
+  const db = await getDb();
+  const doc = await db.collection<SettingsDoc>('settings').findOne({ key });
+  return doc ? doc.value as T : null;
+}
+
+export async function setSetting(key: string, value: any) {
+  const db = await getDb();
+  await db.collection('settings').updateOne(
+    { key },
+    { $set: { key, value, updated_at: new Date() } },
+    { upsert: true }
+  );
 }

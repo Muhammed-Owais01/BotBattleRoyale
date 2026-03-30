@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 
 interface User {
@@ -7,6 +8,8 @@ interface User {
   username: string;
   email: string;
   is_admin: boolean;
+  is_whitelisted?: boolean;
+  selected_sprite?: string;
 }
 
 interface AuthContextType {
@@ -16,6 +19,7 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => void;
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -24,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
 
   const fetchUser = useCallback(async (jwt: string) => {
     try {
@@ -87,10 +92,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('token');
     setToken(null);
     setUser(null);
+    router.replace('/login');
+  };
+
+  const refresh = async () => {
+    const saved = localStorage.getItem('token');
+    if (saved) await fetchUser(saved);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout, refresh }}>
       {children}
     </AuthContext.Provider>
   );

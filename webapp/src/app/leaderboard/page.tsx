@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Trophy, Medal, Swords, Zap, Calendar, Hash } from 'lucide-react';
 import { getBotSpritePath } from '@/lib/botSprite';
+import { updateBotSpriteRegistry } from '@/lib/botSprite';
 
 interface LeaderEntry {
   bot_id: string;
@@ -13,6 +14,7 @@ interface LeaderEntry {
   competitions: number;
   color: number[];
   username: string | null;
+  selected_sprite?: string | null;
 }
 
 interface CompHistory {
@@ -34,8 +36,18 @@ export default function LeaderboardPage() {
       fetch('/api/leaderboard').then(r => r.json()),
       fetch('/api/leaderboard/history').then(r => r.json()),
     ]).then(([lb, hist]) => {
-      setLeaderboard(lb.leaderboard ?? []);
-      setHistory(hist.competitions ?? []);
+      const entries: LeaderEntry[] = lb.leaderboard ?? [];
+      const historyComps: CompHistory[] = hist.competitions ?? [];
+      setLeaderboard(entries);
+      setHistory(historyComps);
+
+      // Seed registry with custom sprites for all bots found
+      const map: Record<string, string> = {};
+      entries.forEach(e => { if (e.selected_sprite) map[e.bot_id] = e.selected_sprite; });
+      historyComps.forEach(c => {
+         (c.results || []).forEach((r: any) => { if (r.selected_sprite) map[r.id] = r.selected_sprite; });
+      });
+      updateBotSpriteRegistry(map);
     }).catch(() => {}).finally(() => setLoading(false));
   }, []);
 
@@ -129,13 +141,13 @@ export default function LeaderboardPage() {
                           }}
                         >
                           <img
-                            src={getBotSpritePath(safeName)}
+                            src={getBotSpritePath(safeName, entry.selected_sprite || undefined)}
                             alt={safeName}
                             width={32}
                             height={32}
                             style={{ imageRendering: 'pixelated' }}
                             onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = 'none';
+                              (e.target as HTMLImageElement).src = getBotSpritePath('unknown');
                             }}
                           />
                         </div>
@@ -204,7 +216,7 @@ export default function LeaderboardPage() {
                             <td className="px-3 py-1.5 text-mc-textPrimary">
                               <div className="flex items-center gap-2">
                                 <img
-                                  src={getBotSpritePath(safeName)}
+                                  src={getBotSpritePath(safeName, r.selected_sprite || undefined)}
                                   alt={safeName}
                                   width={24}
                                   height={24}

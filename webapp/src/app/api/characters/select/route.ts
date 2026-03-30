@@ -1,0 +1,51 @@
+import { NextResponse } from 'next/server';
+import { getDb } from '@/lib/db';
+import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
+import { UserDoc } from '@/lib/models';
+import { ObjectId } from 'mongodb';
+
+export async function POST(req: Request) {
+  try {
+    const token = getTokenFromHeaders(req.headers);
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const payload = await verifyToken(token);
+    if (!payload) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { sprite } = await req.json();
+    if (!sprite) return NextResponse.json({ error: 'Sprite required' }, { status: 400 });
+
+    const db = await getDb();
+    const userId = new ObjectId(payload.user_id);
+
+    // 1. Atomic update to set the sprite
+    const user = await db.collection<UserDoc>('users').findOneAndUpdate(
+      { _id: userId },
+      { $set: { selected_sprite: sprite } },
+      { returnDocument: 'after' }
+    );
+
+    if (!user) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    // 2. Double check uniqueness (since we didn't use a unique index yet)
+    // Find if anyone else has this sprite
+    const conflict = await db.collection<UserDoc>('users').findOne({
+      selected_sprite: sprite,
+      _id: { $ne: userId }
+    });
+
+    if (conflict) {
+      // Rollback if someone else snagged it
+      await db.collection<UserDoc>('users').updateOne(
+        { _id: userId },
+        { $unset: { selected_sprite: "" } }
+      );
+      return NextResponse.json({ error: 'Character already taken by ' + conflict.username }, { status: 409 });
+    }
+
+    return NextResponse.json({ user });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

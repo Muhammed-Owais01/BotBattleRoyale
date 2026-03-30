@@ -3,19 +3,37 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from './AuthProvider';
-import { Swords, Trophy, FlaskConical, Shield, LogOut, LayoutGrid } from 'lucide-react';
-import { useState } from 'react';
+import { Swords, Trophy, FlaskConical, Shield, LogOut, LayoutGrid, User as UserIcon } from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [competitionActive, setCompetitionActive] = useState<boolean | null>(null);
 
-  const links = [
-    { href: '/playground', label: 'Playground', icon: FlaskConical },
-    { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
-    ...(user?.is_admin ? [{ href: '/admin', label: 'Admin', icon: Shield }] : []),
-  ];
+  useEffect(() => {
+    fetch('/api/competition/status')
+      .then((res) => res.json())
+      .then((data) => setCompetitionActive(data.active))
+      .catch(() => setCompetitionActive(false));
+  }, []);
+
+  const links = [];
+
+  // Show all links if competition is active OR user is whitelisted/admin
+  const showAll = competitionActive === true || user?.is_whitelisted || user?.is_admin;
+
+  if (showAll) {
+    links.push({ href: '/playground', label: 'Playground', icon: FlaskConical });
+    links.push({ href: '/leaderboard', label: 'Leaderboard', icon: Trophy });
+  } else if (user) {
+    links.push({ href: '/character-selection', label: 'Character', icon: UserIcon });
+  }
+
+  if (user?.is_admin) {
+    links.push({ href: '/admin', label: 'Admin', icon: Shield });
+  }
 
   const isActive = (href: string) => pathname === href;
 

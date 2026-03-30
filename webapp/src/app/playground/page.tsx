@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/AuthProvider';
@@ -8,7 +8,7 @@ import {
   Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette, Lock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getBotSpritePath } from '@/lib/botSprite';
+import { getBotSpritePath, updateBotSpriteRegistry } from '@/lib/botSprite';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
@@ -88,6 +88,12 @@ export default function PlaygroundPage() {
   }, [token]);
 
   useEffect(() => { fetchBots(); }, [fetchBots]);
+
+  useEffect(() => {
+    if (user?.username && user?.selected_sprite) {
+      updateBotSpriteRegistry({ [`${user.username}_bot`]: user.selected_sprite });
+    }
+  }, [user]);
 
   const runGame = async () => {
     if (running) return;

@@ -1,10 +1,11 @@
-import { BotCharacter } from './botTextureManager';
+// botSprite.ts
+// Shared logic for determining bot character skins and paths
 
-const BOT_CHARACTERS: BotCharacter[] = [
+const BOT_CHARACTERS: string[] = [
   'bandit', 'bandit_blue', 'bandit_dark', 'bandit_gold',
   'dwarf', 'dwarf_blue', 'dwarf_dark', 'dwarf_gold',
   'dwarf_mage', 'dwarf_mage_blue', 'dwarf_mage_dark', 'dwarf_mage_gold',
-  'female_barbarian', 'female_barbarian_blue', 'female_barbarian_dark', 'female_barbarian_gold',
+  'female_barbarian', 'female_bar_blue', 'female_bar_dark', 'female_bar_gold',
   'female_knight', 'female_knight_blue', 'female_knight_dark', 'female_knight_gold',
   'female_war_cleric', 'female_war_cleric_blue', 'female_war_cleric_dark', 'female_war_cleric_gold',
   'female_winter_barbarian', 'female_winter_barbarian_blue', 'female_winter_barbarian_dark', 'female_winter_barbarian_gold',
@@ -23,6 +24,17 @@ const BOT_CHARACTERS: BotCharacter[] = [
   'warlock', 'warlock_blue', 'warlock_dark', 'warlock_gold',
 ];
 
+// Global registry of CUSTOM sprite assignments { botId: "bandit_blue.png" }
+let customSpriteRegistry: Record<string, string> = {};
+
+export function updateBotSpriteRegistry(map: Record<string, string>) {
+  customSpriteRegistry = { ...customSpriteRegistry, ...map };
+}
+
+export function getRegisteredSprite(botId: string): string | null {
+  return customSpriteRegistry[botId] || null;
+}
+
 // Deterministic hash — the same bot name always produces the same number
 function hashString(str: string): number {
   let hash = 0;
@@ -34,16 +46,22 @@ function hashString(str: string): number {
 }
 
 // Returns the sprite key for a given bot name — always the same for the same name
-export function getBotSpriteKey(botName: string): BotCharacter {
+export function getBotSpriteKey(botName: string): string {
+  // Respect registry first
+  const custom = customSpriteRegistry[botName];
+  if (custom) return custom.replace('.png', '');
+  
   return BOT_CHARACTERS[hashString(botName) % BOT_CHARACTERS.length];
 }
 
 // Returns the full public path for use in <img> tags
-export function getBotSpritePath(botName: string): string {
-  return `/sprites/bots/${getBotSpriteKey(botName)}.png`;
+export function getBotSpritePath(botName: string, spriteOverride?: string): string {
+  const key = spriteOverride || getBotSpriteKey(botName);
+  return `/sprites/bots/${key.endsWith('.png') ? key : key + '.png'}`;
 }
 
 // Returns the face portrait path generated from bot sprites for compact UI kill feeds
-export function getBotFaceSpritePath(botName: string): string {
-  return `/sprites/bot-faces/${getBotSpriteKey(botName)}.png`;
+export function getBotFaceSpritePath(botName: string, spriteOverride?: string): string {
+  const key = spriteOverride || getBotSpriteKey(botName);
+  return `/sprites/bot-faces/${key.endsWith('.png') ? key : key + '.png'}`;
 }
