@@ -13,6 +13,7 @@ const GRID_W = 59;
 const GRID_H = 39;
 const MAX_TURNS = 300;
 const START_HP = 100;
+const BOT_SPAWN_MIN_RADIUS = 3;
 const PUSH_DMG = 5;
 const WALL_PUSH_DMG = 20;
 const ROCK_PUSH_DMG = 15;
@@ -54,6 +55,35 @@ const CREEPER_PATROL_MOVE_INTERVAL = 3; // patrol moves every 3 turns (slower th
 const CREEPER_INITIAL_COUNT = 4;
 const CREEPER_KILL_XP = 15;
 
+// ── Ghast System ───────────────────────────────────────────────
+const GHAST_HP = 60;
+const GHAST_DETECT_RANGE = 99;        // effectively detect all bots on the map
+const GHAST_ATTACK_RANGE = 6;         // stops at this distance to shoot fireballs
+const GHAST_FIRE_RANGE_BUFFER = 2;    // can still shoot slightly outside stop radius
+const GHAST_FIRE_RATE = 10;           // turns between fireballs
+const GHAST_FIREBALL_DAMAGE = 12;
+const GHAST_FIREBALL_SPEED = 0.4;     // grid cells per turn
+const GHAST_KILL_REWARD = 25;         // HP restored to killer
+const GHAST_KILL_XP = 25;
+const GHAST_INITIAL_COUNT = 2;
+const GHAST_RESPAWN_INTERVAL = 55;    // turns between respawns
+const GHAST_MAX_COUNT = 2;
+const GHAST_MOVE_INTERVAL = 3;        // moves every 3 turns (slower than bots)
+
+// ── Poisonous Spider System ────────────────────────────────────
+const SPIDER_HP = 30;
+const SPIDER_MELEE_DAMAGE = 5;
+const SPIDER_MOVE_INTERVAL = 3;         // moves every 3 turns (slow creep)
+const SPIDER_ATTACK_COOLDOWN = 10;      // turns between attacks
+const SPIDER_POISON_DURATION = 25;      // turns poison lasts
+const SPIDER_POISON_TICK_INTERVAL = 5;  // ticks every N turns
+const SPIDER_POISON_DAMAGE = 2;         // HP per tick
+const SPIDER_KILL_REWARD = 10;          // HP restored to killer
+const SPIDER_KILL_XP = 15;
+const SPIDER_INITIAL_COUNT = 3;
+const SPIDER_RESPAWN_INTERVAL = 50;
+const SPIDER_MAX_COUNT = 3;
+
 interface Creeper {
   id: number;
   x: number;
@@ -80,6 +110,83 @@ export interface CreeperFrame {
   fuse: number;    // -1 = idle, 0+ = countdown
   alive: boolean;
   state: 'idle' | 'aggro';
+}
+
+// ── Ghast Enemy ────────────────────────────────────────────────
+interface Ghast {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  targetBot: string | null;
+  fireCooldown: number;    // turns until next fireball
+  patrolDirection: [number, number];
+  moveTimer: number;       // cooldown for movement
+  facing: 1 | -1;          // 1 right, -1 left
+}
+
+export interface GhastFrame {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  facing: 1 | -1;
+}
+
+// ── Arrow Projectile ────────────────────────────────────────────
+interface Projectile {
+  id: number;
+  x: number;             // precise pixel position
+  y: number;
+  vx: number;            // velocity in grid cells per turn
+  vy: number;
+  damage: number;
+  ownerId: string;       // ghast_N
+  age: number;           // turns alive
+  passThroughWalls?: boolean;
+}
+
+export interface ProjectileFrame {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;         // rotation angle in degrees
+}
+
+// ── Poisonous Spider Enemy ──────────────────────────────────────
+interface Spider {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  targetBot: string | null;
+  attackCooldown: number;
+  patrolDirection: [number, number];
+  moveTimer: number;
+}
+
+export interface SpiderFrame {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+}
+
+// ── Poison Status Effect ────────────────────────────────────────
+interface PoisonEffect {
+  duration: number;          // turns remaining
+  tickInterval: number;      // ticks every N turns
+  nextTick: number;          // countdown to next tick
+  damage: number;            // HP per tick
+  sourceId: string;          // spider_N
 }
 
 interface XPLevel {
@@ -166,6 +273,12 @@ export type GameEvent =
   | { type: 'creeper_fuse'; pos: [number, number]; id: number; turnsLeft: number }
   | { type: 'creeper_explode'; pos: [number, number]; id: number; hits: string[] }
   | { type: 'creeper_killed'; pos: [number, number]; id: number; killer: string }
+  // Enemy system events
+  | { type: 'enemy_spawn'; enemyType: 'ghast' | 'spider'; pos: [number, number]; id: number }
+  | { type: 'enemy_killed'; enemyType: 'ghast' | 'spider'; pos: [number, number]; id: number; killer: string }
+  | { type: 'fireball_shot'; ghastId: number; startPos: [number, number]; targetPos: [number, number] }
+  | { type: 'fireball_hit'; projectileId: number; target: string; pos: [number, number]; damage: number }
+  | { type: 'poison_applied'; spiderId: number; target: string; pos: [number, number] }
   // Skill system events
   | { type: 'skill_unlock'; bot: string; skillId: string; pos: [number, number] }
   | { type: 'skill_projectile'; bot: string; skillId: string; startPos: [number, number]; endPos: [number, number]; hitTarget?: string }
@@ -207,6 +320,9 @@ export interface GameFrame {
   pulse: { active: boolean; radius: number };
   events: GameEvent[];
   creepers: CreeperFrame[];
+  ghasts: GhastFrame[];
+  spiders: SpiderFrame[];
+  projectiles: ProjectileFrame[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
   // Skill system persistent visuals
@@ -313,6 +429,9 @@ class BotWrapper {
   stoneSkinTurns = 0;
   shadowStrikeChannelTurns = 0;
   shadowVeilTurns = 0;
+  
+  // Poison status effect
+  poison: PoisonEffect | null = null;
 
   constructor(id: string, brain: any, color: [number, number, number]) {
     this.id = id;
@@ -558,6 +677,13 @@ export class HeadlessGame {
   private pulseActive = false;
   private pulseRadius = 0;
   private creepers: Creeper[] = [];
+  private ghasts: Ghast[] = [];
+  private spiders: Spider[] = [];
+  private projectiles: Projectile[] = [];
+  private nextGhastId = 1;
+  private nextSpiderId = 1;
+  private nextProjectileId = 1;
+  private enemySpawnTimer = 0;
   private nextCreeperId = 1;
 
   public lavaEventActive = false;
@@ -604,6 +730,8 @@ export class HeadlessGame {
     this.spawnTreasures(this.cfg.treasureCount);
     this.spawnExpBottles(this.cfg.expBottleCount);
     this.spawnCreepers(this.cfg.creeperCount);
+    this.spawnGhasts(GHAST_INITIAL_COUNT);
+    this.spawnSpiders(SPIDER_INITIAL_COUNT);
   }
 
   // ── Map generation ────────────────────────────────────────────
@@ -801,13 +929,95 @@ export class HeadlessGame {
     return null;
   }
 
+  // ━━━ Ghast Spawn Methods ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  
+  private spawnGhasts(count: number) {
+    for (let i = 0; i < count; i++) {
+      let x: number, y: number;
+      let attempts = 0;
+      do {
+        x = randInt(3, GRID_W - 4);
+        y = randInt(3, GRID_H - 4);
+        attempts++;
+      } while (attempts < 200 && (
+        this.walls.has(this.key(x, y)) ||
+        this.obstacles.has(this.key(x, y)) ||
+        this.bots.some(b => b.alive && b.x === x && b.y === y) ||
+        this.creepers.some(c => c.alive && c.x === x && c.y === y) ||
+        this.ghasts.some(g => g.alive && g.x === x && g.y === y)
+      ));
+      
+      if (attempts >= 200) continue; // Skip if no valid position found
+      
+      const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const ghast: Ghast = {
+        id: this.nextGhastId++,
+        x, y,
+        hp: GHAST_HP,
+        maxHp: GHAST_HP,
+        alive: true,
+        targetBot: null,
+        fireCooldown: 0,
+        patrolDirection: dirs[randInt(0, dirs.length - 1)],
+        moveTimer: 0,
+        facing: 1,
+      };
+      this.ghasts.push(ghast);
+      this.events.push({ type: 'enemy_spawn', enemyType: 'ghast', pos: [x, y], id: ghast.id });
+    }
+  }
+
+  // ━━━ Spider Spawn Methods ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  
+  private spawnSpiders(count: number) {
+    for (let i = 0; i < count; i++) {
+      let x: number, y: number;
+      let attempts = 0;
+      do {
+        x = randInt(3, GRID_W - 4);
+        y = randInt(3, GRID_H - 4);
+        attempts++;
+      } while (attempts < 200 && (
+        this.walls.has(this.key(x, y)) ||
+        this.obstacles.has(this.key(x, y)) ||
+        this.bots.some(b => b.alive && b.x === x && b.y === y) ||
+        this.creepers.some(c => c.alive && c.x === x && c.y === y) ||
+        this.ghasts.some(g => g.alive && g.x === x && g.y === y) ||
+        this.spiders.some(sp => sp.alive && sp.x === x && sp.y === y)
+      ));
+      
+      if (attempts >= 200) continue;
+      
+      const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const spider: Spider = {
+        id: this.nextSpiderId++,
+        x, y,
+        hp: SPIDER_HP,
+        maxHp: SPIDER_HP,
+        alive: true,
+        targetBot: null,
+        attackCooldown: 0,
+        patrolDirection: dirs[randInt(0, dirs.length - 1)],
+        moveTimer: 0,
+      };
+      this.spiders.push(spider);
+      this.events.push({ type: 'enemy_spawn', enemyType: 'spider', pos: [x, y], id: spider.id });
+    }
+  }
+
   private findSpawn(): [number, number] {
     for (let attempt = 0; attempt < 500; attempt++) {
       const x = randInt(3, GRID_W - 4);
       const y = randInt(3, GRID_H - 4);
       const k = this.key(x, y);
+      const tooCloseToBot = this.bots.some((b) => {
+        const dx = b.x - x;
+        const dy = b.y - y;
+        return (dx * dx + dy * dy) < (BOT_SPAWN_MIN_RADIUS * BOT_SPAWN_MIN_RADIUS);
+      });
       if (!this.walls.has(k) && !this.obstacles.has(k) &&
-          !this.bots.some(b => b.x === x && b.y === y)) {
+          !this.bots.some(b => b.x === x && b.y === y) &&
+          !tooCloseToBot) {
         return [x, y];
       }
     }
@@ -948,6 +1158,27 @@ export class HeadlessGame {
           hp: c.hp,
           fuse: c.fuse,
         })),
+      ghasts: this.ghasts
+        .filter(g => g.alive)
+        .map(g => ({
+          id: g.id,
+          position: [g.x, g.y],
+          hp: g.hp,
+          maxHp: g.maxHp,
+          facing: g.facing,
+        })),
+      spiders: this.spiders
+        .filter(sp => sp.alive)
+        .map(sp => ({
+          id: sp.id,
+          position: [sp.x, sp.y],
+          hp: sp.hp,
+          maxHp: sp.maxHp,
+        })),
+      projectiles: this.projectiles.map(p => ({
+        id: p.id,
+        position: [Math.floor(p.x), Math.floor(p.y)],
+      })),
     };
   }
 
@@ -1175,6 +1406,27 @@ export class HeadlessGame {
 
     // Process creepers (move, fuse, explode)
     this.processCreepers();
+
+    // Process enemies (ghasts, spiders, projectiles)
+    this.processGhasts();
+    this.processSpiders();
+    this.updateProjectiles();
+    this.processPoisonEffects();
+
+    // Enemy respawn logic
+    this.enemySpawnTimer++;
+    if (this.enemySpawnTimer >= GHAST_RESPAWN_INTERVAL) {
+      this.enemySpawnTimer = 0;
+      const ghastCount = this.ghasts.filter(g => g.alive).length;
+      const spiderCount = this.spiders.filter(sp => sp.alive).length;
+      
+      if (ghastCount < GHAST_MAX_COUNT) {
+        this.spawnGhasts(1);
+      }
+      if (spiderCount < SPIDER_MAX_COUNT) {
+        this.spawnSpiders(1);
+      }
+    }
 
     // Spawn items occasionally
     if (this.turn % 20 === 0) this.spawnItems(3);
@@ -1824,7 +2076,22 @@ export class HeadlessGame {
         let dmg = Math.round(PUSH_DMG * bot.pushDmgMult);
         if (bot.buffs.damage) dmg = Math.round(dmg * DAMAGE_BUFF_MULT);
         this.damageCreeperAt(tx, ty, dmg, bot);
+        return;
       }
+      
+      // Check if pushing into ghast or spider
+      let dmg = Math.round(PUSH_DMG * bot.pushDmgMult);
+      if (bot.buffs.damage) dmg = Math.round(dmg * DAMAGE_BUFF_MULT);
+      if (this.damageEnemyAt(tx, ty, dmg, bot.id)) {
+        bot.pushes++;
+        bot.damage_dealt += dmg;
+        const prevLevel = bot.level;
+        const pushXP = bot.addXP(XP_PUSH_HIT);
+        if (pushXP > 0) this.events.push({ type: 'xp_gain', bot: bot.id, amount: pushXP, source: 'push', pos: [bot.x, bot.y] });
+        if (bot.didLevelUp(prevLevel)) this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
+        return;
+      }
+      
       return;
     }
 
@@ -2276,6 +2543,381 @@ export class HeadlessGame {
     this.events.push({ type: 'kill', killer, victim: bot.id, pos: [bot.x, bot.y] });
   }
 
+  // ━━━ Ghast Enemy Processing ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  
+  private processGhasts() {
+    for (const ghast of this.ghasts) {
+      if (!ghast.alive) continue;
+      
+      if (ghast.fireCooldown > 0) ghast.fireCooldown--;
+      ghast.moveTimer = (ghast.moveTimer ?? 0) + 1;
+      
+      // Find nearest alive bot (always, no range limit)
+      let nearestBot: BotWrapper | null = null;
+      let minDist = Infinity;
+      
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        const dist = Math.sqrt((ghast.x - bot.x) ** 2 + (ghast.y - bot.y) ** 2);
+        if (dist < minDist) {
+          minDist = dist;
+          nearestBot = bot;
+        }
+      }
+      
+      if (nearestBot) {
+        ghast.targetBot = nearestBot.id;
+        
+        // Only move if NOT within attack range (stop at GHAST_ATTACK_RANGE to shoot)
+        if (minDist > GHAST_ATTACK_RANGE && ghast.moveTimer >= GHAST_MOVE_INTERVAL) {
+          ghast.moveTimer = 0;
+          const dx = nearestBot.x - ghast.x;
+          const dy = nearestBot.y - ghast.y;
+          let moveX = 0, moveY = 0;
+          
+          // Move along the dominant axis
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            moveX = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
+          } else {
+            moveY = dy > 0 ? 1 : (dy < 0 ? -1 : 0);
+          }
+          // Requested behavior: flip when moving right (+x), keep base orientation when moving left (-x)
+          if (moveX > 0) ghast.facing = -1;
+          else if (moveX < 0) ghast.facing = 1;
+          
+          const nx = ghast.x + moveX;
+          const ny = ghast.y + moveY;
+          
+          // Ghast phases through walls - only check bounds
+          if (nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H) {
+            ghast.x = nx;
+            ghast.y = ny;
+          }
+        }
+        
+        // Shoot fireball if cooldown ready and target is in attack radius
+        const shotDx = nearestBot.x - ghast.x;
+        const shotDy = nearestBot.y - ghast.y;
+        const shotDist = Math.sqrt(shotDx * shotDx + shotDy * shotDy);
+        if (ghast.fireCooldown <= 0 && shotDist > 0) {
+          // Normalize direction vector so fireball speed is consistent
+          const dirX = shotDx / shotDist;
+          const dirY = shotDy / shotDist;
+          
+          const projectile: Projectile = {
+            id: this.nextProjectileId++,
+            // Spawn exactly at ghast center
+            x: ghast.x,
+            y: ghast.y,
+            vx: dirX * GHAST_FIREBALL_SPEED,
+            vy: dirY * GHAST_FIREBALL_SPEED,
+            damage: GHAST_FIREBALL_DAMAGE,
+            ownerId: `ghast_${ghast.id}`,
+            age: 0,
+            passThroughWalls: true,
+          };
+          this.projectiles.push(projectile);
+          ghast.fireCooldown = GHAST_FIRE_RATE;
+          this.events.push({
+            type: 'fireball_shot',
+            ghastId: ghast.id,
+            startPos: [ghast.x, ghast.y],
+            targetPos: [nearestBot.x, nearestBot.y],
+          });
+        }
+      } else {
+        // No targets alive - patrol randomly
+        ghast.targetBot = null;
+        if (ghast.moveTimer >= GHAST_MOVE_INTERVAL) {
+          ghast.moveTimer = 0;
+          if (Math.random() < 0.25) {
+            const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            ghast.patrolDirection = dirs[Math.floor(Math.random() * dirs.length)];
+          }
+          
+          const [dx, dy] = ghast.patrolDirection;
+          const nx = ghast.x + dx;
+          const ny = ghast.y + dy;
+          
+          if (nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H) {
+            ghast.x = nx;
+            ghast.y = ny;
+          }
+        }
+      }
+    }
+  }
+
+  // ━━━ Spider Enemy Processing ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  
+  private processSpiders() {
+    for (const spider of this.spiders) {
+      if (!spider.alive) continue;
+      
+      spider.attackCooldown = Math.max(0, spider.attackCooldown - 1);
+      spider.moveTimer++;
+      
+      // Find nearest alive bot
+      let nearestBot: BotWrapper | null = null;
+      let minDist = Infinity;
+      
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        const dist = Math.sqrt((spider.x - bot.x) ** 2 + (spider.y - bot.y) ** 2);
+        if (dist < minDist) {
+          minDist = dist;
+          nearestBot = bot;
+        }
+      }
+      
+      if (nearestBot) {
+        spider.targetBot = nearestBot.id;
+        
+        // Check if adjacent (melee range)
+        const dx = Math.abs(spider.x - nearestBot.x);
+        const dy = Math.abs(spider.y - nearestBot.y);
+        const adjacent = (dx === 1 && dy === 0) || (dx === 0 && dy === 1);
+        
+        if (adjacent && spider.attackCooldown === 0) {
+          // Melee attack with poison
+          const dmg = nearestBot.applyDamage(SPIDER_MELEE_DAMAGE);
+          nearestBot.lastDamagedBy = `spider_${spider.id}`;
+          
+          // Apply poison
+          nearestBot.poison = {
+            duration: SPIDER_POISON_DURATION,
+            tickInterval: SPIDER_POISON_TICK_INTERVAL,
+            nextTick: SPIDER_POISON_TICK_INTERVAL,
+            damage: SPIDER_POISON_DAMAGE,
+            sourceId: `spider_${spider.id}`,
+          };
+          
+          spider.attackCooldown = SPIDER_ATTACK_COOLDOWN;
+          this.events.push({
+            type: 'poison_applied',
+            spiderId: spider.id,
+            target: nearestBot.id,
+            pos: [spider.x, spider.y],
+          });
+          this.events.push({
+            type: 'damage',
+            attacker: `spider_${spider.id}`,
+            target: nearestBot.id,
+            amount: dmg,
+            pos: [nearestBot.x, nearestBot.y],
+          });
+          
+          if (!nearestBot.alive) this.eliminate(nearestBot, `spider_${spider.id}`);
+        } else if (spider.moveTimer >= SPIDER_MOVE_INTERVAL) {
+          // Move toward target
+          spider.moveTimer = 0;
+          const moveX = Math.sign(nearestBot.x - spider.x);
+          const moveY = Math.sign(nearestBot.y - spider.y);
+          
+          // Zigzag: prioritize one axis randomly
+          let nx = spider.x, ny = spider.y;
+          if (moveX !== 0 && moveY !== 0) {
+            if (Math.random() < 0.5) {
+              nx += moveX;
+            } else {
+              ny += moveY;
+            }
+          } else if (moveX !== 0) {
+            nx += moveX;
+          } else if (moveY !== 0) {
+            ny += moveY;
+          }
+          
+          if (nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H &&
+              !this.walls.has(this.key(nx, ny)) &&
+              !this.obstacles.has(this.key(nx, ny))) {
+            spider.x = nx;
+            spider.y = ny;
+          }
+        }
+      }
+    }
+  }
+
+  // ━━━ Projectile Updates ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  
+  private updateProjectiles() {
+    const toRemove: number[] = [];
+    
+    for (const projectile of this.projectiles) {
+      // Move projectile
+      projectile.x += projectile.vx;
+      projectile.y += projectile.vy;
+      projectile.age++;
+      
+      const gx = Math.floor(projectile.x);
+      const gy = Math.floor(projectile.y);
+      
+      // Check out of bounds
+      if (gx < 0 || gx >= GRID_W || gy < 0 || gy >= GRID_H) {
+        toRemove.push(projectile.id);
+        continue;
+      }
+      
+      // Check wall collision (unless projectile phases through walls)
+      if (!projectile.passThroughWalls && this.walls.has(this.key(gx, gy))) {
+        toRemove.push(projectile.id);
+        continue;
+      }
+      
+      // Check bot collision
+      let hit = false;
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        if (bot.x === gx && bot.y === gy) {
+          const dmg = bot.applyDamage(projectile.damage);
+          bot.lastDamagedBy = projectile.ownerId;
+          this.events.push({
+            type: 'fireball_hit',
+            projectileId: projectile.id,
+            target: bot.id,
+            pos: [gx, gy],
+            damage: dmg,
+          });
+          this.events.push({
+            type: 'damage',
+            attacker: projectile.ownerId,
+            target: bot.id,
+            amount: dmg,
+            pos: [gx, gy],
+          });
+          
+          if (!bot.alive) this.eliminate(bot, projectile.ownerId);
+          toRemove.push(projectile.id);
+          hit = true;
+          break;
+        }
+      }
+      
+      // Remove old projectiles
+      if (projectile.age > 30) {
+        toRemove.push(projectile.id);
+      }
+    }
+    
+    this.projectiles = this.projectiles.filter(p => !toRemove.includes(p.id));
+  }
+
+  // ━━━ Poison Effect Processing ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  
+  private processPoisonEffects() {
+    for (const bot of this.bots) {
+      if (!bot.alive || !bot.poison) continue;
+      
+      bot.poison.nextTick--;
+      
+      if (bot.poison.nextTick <= 0) {
+        const dmg = bot.applyDamage(bot.poison.damage);
+        bot.lastDamagedBy = bot.poison.sourceId;
+        this.events.push({
+          type: 'damage',
+          attacker: bot.poison.sourceId,
+          target: bot.id,
+          amount: dmg,
+          pos: [bot.x, bot.y],
+        });
+        bot.poison.nextTick = bot.poison.tickInterval;
+        
+        if (!bot.alive) this.eliminate(bot, bot.poison.sourceId);
+      }
+      
+      bot.poison.duration--;
+      if (bot.poison.duration <= 0) {
+        bot.poison = null;
+      }
+    }
+  }
+
+  // Check damage to enemies from bot attacks
+  private damageEnemyAt(x: number, y: number, damage: number, attackerId: string): boolean {
+    // Check ghasts
+    for (const ghast of this.ghasts) {
+      if (ghast.alive && ghast.x === x && ghast.y === y) {
+        ghast.hp -= damage;
+        this.events.push({
+          type: 'damage',
+          attacker: attackerId,
+          target: `ghast_${ghast.id}`,
+          amount: damage,
+          pos: [x, y],
+        });
+        
+        if (ghast.hp <= 0) {
+          ghast.alive = false;
+          const attacker = this.bots.find(b => b.id === attackerId);
+          if (attacker && attacker.alive) {
+            attacker.health = Math.min(START_HP, attacker.health + GHAST_KILL_REWARD);
+            const xp = attacker.addXP(GHAST_KILL_XP);
+            this.events.push({
+              type: 'xp_gain',
+              bot: attacker.id,
+              amount: xp,
+              source: 'ghast_kill',
+              pos: [x, y],
+            });
+          }
+          this.events.push({
+            type: 'enemy_killed',
+            enemyType: 'ghast',
+            pos: [x, y],
+            id: ghast.id,
+            killer: attackerId,
+          });
+        }
+        return true;
+      }
+    }
+    
+    // Check spiders
+    for (const spider of this.spiders) {
+      if (spider.alive && spider.x === x && spider.y === y) {
+        spider.hp -= damage;
+        this.events.push({
+          type: 'damage',
+          attacker: attackerId,
+          target: `spider_${spider.id}`,
+          amount: damage,
+          pos: [x, y],
+        });
+        
+        if (spider.hp <= 0) {
+          spider.alive = false;
+          const attacker = this.bots.find(b => b.id === attackerId);
+          if (attacker && attacker.alive) {
+            attacker.health = Math.min(START_HP, attacker.health + SPIDER_KILL_REWARD);
+            // Cleanse poison if this spider poisoned the attacker
+            if (attacker.poison && attacker.poison.sourceId === `spider_${spider.id}`) {
+              attacker.poison = null;
+            }
+            const xp = attacker.addXP(SPIDER_KILL_XP);
+            this.events.push({
+              type: 'xp_gain',
+              bot: attacker.id,
+              amount: xp,
+              source: 'spider_kill',
+              pos: [x, y],
+            });
+          }
+          this.events.push({
+            type: 'enemy_killed',
+            enemyType: 'spider',
+            pos: [x, y],
+            id: spider.id,
+            killer: attackerId,
+          });
+        }
+        return true;
+      }
+    }
+    
+    return false;
+  }
+
   // ── Capture frame ─────────────────────────────────────────────
   public captureFrame(): GameFrame {
     const obsObj: Record<string, { type: string; hp: number; direction?: string }> = {};
@@ -2296,6 +2938,18 @@ export class HeadlessGame {
       events: [...this.events],
       creepers: this.creepers.filter(c => c.alive).map(c => ({
         id: c.id, x: c.x, y: c.y, hp: c.hp, fuse: c.fuse, alive: c.alive, state: c.state,
+      })),
+      ghasts: this.ghasts.filter(g => g.alive).map(g => ({
+        id: g.id, x: g.x, y: g.y, hp: g.hp, maxHp: g.maxHp, alive: g.alive, facing: g.facing,
+      })),
+      spiders: this.spiders.filter(sp => sp.alive).map(sp => ({
+        id: sp.id, x: sp.x, y: sp.y, hp: sp.hp, maxHp: sp.maxHp, alive: sp.alive,
+      })),
+      projectiles: this.projectiles.map(p => ({
+        id: p.id,
+        x: p.x,
+        y: p.y,
+        angle: Math.atan2(p.vy, p.vx) * 180 / Math.PI,
       })),
       phase: this.cfg.spawnMode ? 'spawn' : 'battle',
       tunnel: this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,

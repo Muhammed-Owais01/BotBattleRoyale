@@ -44,6 +44,9 @@ interface GameFrame {
   events?: any[];
   pulse?: { active: boolean; radius: number; cx?: number; cy?: number };
   creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
+  ghasts?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean; facing?: 1 | -1 }[];
+  spiders?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean }[];
+  projectiles?: { id: number; x: number; y: number; angle: number }[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
   // Skill zone overlays
@@ -313,6 +316,20 @@ const CREEPER_LEGEND_DETAIL: LegendDetail = {
   color: '#2ecc40',
   line1: 'Aggros nearby bots and explodes after a 3-turn fuse.',
   line2: 'Explosion deals 25 damage in radius 2.',
+};
+
+const GHAST_LEGEND_DETAIL: LegendDetail = {
+  label: 'Ghast',
+  color: '#f5f5f5',
+  line1: 'Floats through walls and shoots fireballs at range.',
+  line2: 'Fireball deals 12 damage. Kill reward: +25 HP.',
+};
+
+const SPIDER_LEGEND_DETAIL: LegendDetail = {
+  label: 'Spider',
+  color: '#3aaa4a',
+  line1: 'Crawls toward bots and bites to apply poison.',
+  line2: 'Poison: -2 HP every 5 turns for 25 turns.',
 };
 
 const BUFF_INFO: Record<string, { label: string; cls: string }> = {
@@ -607,6 +624,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const appRef = useRef<Application | null>(null);
   const worldRef = useRef<Container | null>(null);
   const botTexturesReadyRef = useRef(false);
+  const enemyTexturesRef = useRef<{ ghast: Texture | null; spider: Texture | null }>({
+    ghast: null,
+    spider: null,
+  });
   const levelUpSoundRef = useRef<HTMLAudioElement | null>(null);
   const levelUpSoundPathRef = useRef<string>('');
   const levelUpSoundDisabledRef = useRef(false);
@@ -893,6 +914,19 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     }
   }, [playAbilityOneShot, playAbilityTimedFade]);
 
+  const loadEnemyTextures = useCallback(async () => {
+    if (enemyTexturesRef.current.ghast && enemyTexturesRef.current.spider) return;
+    const urls = {
+      ghast: new URL('../../../assets/textures/ghast.png', import.meta.url).href,
+      spider: new URL('../../../assets/textures/spider.png', import.meta.url).href,
+    };
+    const [ghast, spider] = await Promise.all([
+      Assets.load<Texture>(urls.ghast).catch(() => null),
+      Assets.load<Texture>(urls.spider).catch(() => null),
+    ]);
+    enemyTexturesRef.current = { ghast, spider };
+  }, []);
+
   const clampCamera = useCallback((x: number, y: number, zoom: number) => {
     const halfW = MAP_W / (2 * zoom);
     const halfH = MAP_H / (2 * zoom);
@@ -1020,6 +1054,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       if (destroyed) { app.destroy(); return; }
 
       await loadTextures();
+      await loadEnemyTextures();
 
       appRef.current = app;
       el.innerHTML = '';
@@ -1041,6 +1076,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const obstacleLayer = new Container();
       const itemLayer = new Container();
       const creeperLayer = new Container();
+      const ghastLayer = new Container();
+      const spiderLayer = new Container();
+      const projectileLayer = new Container();
       const botLayer = new Container();
       const particleLayer = new Container();
       const pulseLayer = new Container();
@@ -1052,7 +1090,22 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
       // Re-order layers to ensure correct depth: 
       // Decals (low), Spells (mid-high), Overlay (highest)
-      worldContainer.addChild(bgLayer, dangerLayer, obstacleLayer, lavaEventLayer, skillVfxLayer, itemLayer, tntEventLayer, creeperLayer, botLayer, pulseLayer, particleLayer);
+      worldContainer.addChild(
+        bgLayer,
+        dangerLayer,
+        obstacleLayer,
+        lavaEventLayer,
+        skillVfxLayer,
+        itemLayer,
+        tntEventLayer,
+        creeperLayer,
+        ghastLayer,
+        spiderLayer,
+        botLayer,
+        projectileLayer,
+        pulseLayer,
+        particleLayer,
+      );
       // AbilityVFXEngine already added its containers to worldContainer in its constructor.
       // We might want to fix the order specifically for some.
       worldContainer.setChildIndex(vfxEngine.decalsContainer, 1); // Above bg
@@ -1074,6 +1127,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const TNT_EXPLOSION_DMG = 20;
       const TNT_FUSE_TICKS = 60;
       const TNT_PROXIMITY = 2;
+      const TNT_PLAYER_SAFE_RADIUS = 4;
 
       // Load TNT texture
       Assets.load('/sprites/tnt_side.png').then((tex: Texture) => {
@@ -1506,6 +1560,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           /* ── creepers (Minecraft creeper-style) ── */
           destroyContainerChildren(creeperLayer);
+          destroyContainerChildren(ghastLayer);
+          destroyContainerChildren(spiderLayer);
+          destroyContainerChildren(projectileLayer);
           if (frame.creepers) {
             for (const creeper of frame.creepers) {
               if (!creeper.alive) continue;
@@ -1579,6 +1636,153 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               g.fill(0x2ecc40);
 
               creeperLayer.addChild(g);
+            }
+          }
+
+          /* ── ghasts ── */
+          if (frame.ghasts) {
+            for (const gh of frame.ghasts) {
+              if (!gh.alive) continue;
+              const cx = gh.x * CELL + CELL / 2;
+              const cy = gh.y * CELL + CELL / 2;
+              const hpRatio = Math.max(0, gh.hp / gh.maxHp);
+              const tex = enemyTexturesRef.current.ghast;
+
+              if (tex) {
+                const sp = new Sprite(tex);
+                const targetH = CELL * 2.2;
+                const aspect = tex.width / tex.height || 1;
+                sp.height = targetH;
+                sp.width = targetH * aspect;
+                sp.anchor.set(0.5, 1);
+                const baseScaleX = Math.abs(sp.scale.x);
+                // facing: 1 = default PNG orientation, -1 = flipped horizontally
+                sp.scale.x = baseScaleX * (gh.facing ?? 1);
+                sp.x = cx;
+                sp.y = cy + CELL * 0.4;
+                ghastLayer.addChild(sp);
+
+                const hp = new Graphics();
+                hp.roundRect(cx - CELL * 0.6, cy - CELL * 1.1, CELL * hpRatio, 3, 1.5);
+                hp.fill(0xff6666);
+                ghastLayer.addChild(hp);
+              } else {
+                const g = new Graphics();
+                const s = CELL * 0.5;
+                g.roundRect(cx - s, cy - s * 1.2, s * 2, s * 2.4, 4);
+                g.fill(0xf5f5f5);
+                g.rect(cx - s * 0.4, cy - s * 1.0, s * 0.3, s * 0.3);
+                g.fill(0x222222);
+                g.rect(cx + s * 0.1, cy - s * 1.0, s * 0.3, s * 0.3);
+                g.fill(0x222222);
+                g.rect(cx - s * 0.2, cy - s * 0.4, s * 0.4, s * 0.25);
+                g.fill(0x444444);
+                g.roundRect(cx - s, cy - s * 1.4, s * 2 * hpRatio, 3, 1.5);
+                g.fill(0xff6666);
+                ghastLayer.addChild(g);
+              }
+            }
+          }
+
+          /* ── spiders ── */
+          if (frame.spiders) {
+            for (const sp of frame.spiders) {
+              if (!sp.alive) continue;
+              const cx = sp.x * CELL + CELL / 2;
+              const cy = sp.y * CELL + CELL / 2;
+              const hpRatio = Math.max(0, sp.hp / sp.maxHp);
+              const tex = enemyTexturesRef.current.spider;
+
+              if (tex) {
+                const spSprite = new Sprite(tex);
+                const targetW = CELL * 1.8;
+                const aspect = tex.height === 0 ? 1 : tex.width / tex.height;
+                spSprite.width = targetW;
+                spSprite.height = targetW / aspect;
+                spSprite.anchor.set(0.5, 0.65);
+                spSprite.x = cx;
+                spSprite.y = cy + CELL * 0.2;
+                spSprite.tint = 0xb8ffb0; // subtle poison hue
+                spiderLayer.addChild(spSprite);
+
+                const hp = new Graphics();
+                hp.roundRect(cx - CELL * 0.55, cy - CELL * 0.9, CELL * hpRatio, 3, 1.5);
+                hp.fill(0x2ecc40);
+                spiderLayer.addChild(hp);
+              } else {
+                const g = new Graphics();
+                const s = CELL * 0.48;
+
+                g.ellipse(cx, cy, s * 0.9, s * 0.55);
+                g.fill(0x2b1a10);
+                g.ellipse(cx, cy - s * 0.25, s * 0.7, s * 0.35);
+                g.fill(0x1e140d);
+                g.ellipse(cx, cy, s * 0.45, s * 0.28);
+                g.fill(0x3aaa4a);
+
+                g.rect(cx - s * 0.25, cy - s * 0.35, s * 0.15, s * 0.12);
+                g.fill(0x7cff8a);
+                g.rect(cx + s * 0.1, cy - s * 0.35, s * 0.15, s * 0.12);
+                g.fill(0x7cff8a);
+
+                const legColor = 0x1a0f0a;
+                const legLen = s * 1.2;
+                for (const dir of [-1, 1]) {
+                  g.moveTo(cx + dir * s * 0.6, cy - s * 0.2);
+                  g.lineTo(cx + dir * (s * 0.6 + legLen * 0.4), cy - s * 0.55);
+                  g.stroke({ color: legColor, width: 2 });
+                  g.moveTo(cx + dir * s * 0.7, cy);
+                  g.lineTo(cx + dir * (s * 0.7 + legLen * 0.35), cy + s * 0.1);
+                  g.stroke({ color: legColor, width: 2 });
+                  g.moveTo(cx + dir * s * 0.6, cy + s * 0.15);
+                  g.lineTo(cx + dir * (s * 0.6 + legLen * 0.5), cy + s * 0.45);
+                  g.stroke({ color: legColor, width: 2 });
+                }
+
+                g.roundRect(cx - s * 0.7, cy - s * 1.0, s * 1.4 * hpRatio, 2, 1);
+                g.fill(0x2ecc40);
+
+                spiderLayer.addChild(g);
+              }
+            }
+          }
+
+          /* ── arrows (projectiles) ── */
+          if (frame.projectiles) {
+            for (const p of frame.projectiles) {
+              const px = p.x * CELL + CELL / 2;
+              const py = p.y * CELL + CELL / 2;
+              const ang = (p.angle * Math.PI) / 180;
+              const dx = Math.cos(ang);
+              const dy = Math.sin(ang);
+
+              const g = new Graphics();
+              const r = CELL * 0.35;
+              g.circle(px, py, r);
+              g.fill({ color: 0xffaa33, alpha: 0.9 });
+              g.circle(px - dx * r * 0.4, py - dy * r * 0.4, r * 0.7);
+              g.fill({ color: 0xff5500, alpha: 0.8 });
+              g.circle(px - dx * r * 0.7, py - dy * r * 0.7, r * 0.35);
+              g.fill({ color: 0xffffff, alpha: 0.9 });
+              g.rotation = ang;
+              projectileLayer.addChild(g);
+            }
+          }
+
+          /* ── poison indicator (events) ── */
+          if (frame.events) {
+            for (const evt of frame.events) {
+              if (evt.type === 'poison_applied') {
+                const [tx, ty] = evt.pos;
+                const gx = tx * CELL + CELL / 2;
+                const gy = ty * CELL + CELL / 2;
+                const ring = new Graphics();
+                ring.circle(gx, gy, CELL * 0.55);
+                ring.stroke({ color: 0x66ff77, width: 3, alpha: 0.8 });
+                ring.circle(gx, gy, CELL * 0.35);
+                ring.stroke({ color: 0x66ff77, width: 2, alpha: 0.6 });
+                spiderLayer.addChild(ring);
+              }
             }
           }
 
@@ -2328,13 +2532,21 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           for (let y = 0; y < GRID_H; y++) { wallSetLocal.add(`0,${y}`); wallSetLocal.add(`${GRID_W - 1},${y}`); }
 
           const tntCount = 35;
+          const aliveBotsAtSpawn = currentFrame?.bots?.filter((b) => b.alive) ?? [];
           for (let i = 0; i < tntCount; i++) {
             let tx: number, ty: number, attempts = 0;
             do {
               tx = 2 + Math.floor(Math.random() * (GRID_W - 4));
               ty = 2 + Math.floor(Math.random() * (GRID_H - 4));
               attempts++;
-            } while (wallSetLocal.has(`${tx},${ty}`) && attempts < 50);
+            } while (
+              (
+                wallSetLocal.has(`${tx},${ty}`) ||
+                aliveBotsAtSpawn.some((b) => b.x === tx && b.y === ty) ||
+                aliveBotsAtSpawn.some((b) => Math.abs(b.x - tx) + Math.abs(b.y - ty) <= TNT_PLAYER_SAFE_RADIUS)
+              ) &&
+              attempts < 80
+            );
 
             const tntContainer = new Container();
             // Center pivot for clean scaling
@@ -2477,6 +2689,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   if (!tntEventActive) return;
                   const wallSetLocal = new Set<string>();
                   const frame = framesRef.current[state.frameIndex];
+                  const aliveBotsAtRespawn = frame?.bots?.filter((b) => b.alive) ?? [];
                   if (frame?.walls) {
                     for (const [wx, wy] of frame.walls) wallSetLocal.add(`${wx},${wy}`);
                   }
@@ -2485,7 +2698,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                     nx = 2 + Math.floor(Math.random() * (GRID_W - 4));
                     ny = 2 + Math.floor(Math.random() * (GRID_H - 4));
                     attempts++;
-                  } while (wallSetLocal.has(`${nx},${ny}`) && attempts < 50);
+                  } while (
+                    (
+                      wallSetLocal.has(`${nx},${ny}`) ||
+                      aliveBotsAtRespawn.some((b) => b.x === nx && b.y === ny) ||
+                      aliveBotsAtRespawn.some((b) => Math.abs(b.x - nx) + Math.abs(b.y - ny) <= TNT_PLAYER_SAFE_RADIUS)
+                    ) &&
+                    attempts < 80
+                  );
 
                   const tntC = new Container();
                   // Center pivot
@@ -3179,6 +3399,40 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                     <span className="flex-shrink-0 w-[18px] h-[18px]" style={{ backgroundColor: CREEPER_LEGEND_DETAIL.color, borderRadius: 2 }} />
                     <span className={`${hoveredLegendItem?.label === CREEPER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
                       {CREEPER_LEGEND_DETAIL.label}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${hoveredLegendItem?.label === GHAST_LEGEND_DETAIL.label
+                        ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                        : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                      }`}
+                    onMouseEnter={() => setHoveredLegendItem(GHAST_LEGEND_DETAIL)}
+                    onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === GHAST_LEGEND_DETAIL.label ? null : current))}
+                    onFocus={() => setHoveredLegendItem(GHAST_LEGEND_DETAIL)}
+                    onBlur={() => setHoveredLegendItem((current) => (current?.label === GHAST_LEGEND_DETAIL.label ? null : current))}
+                  >
+                    <span className="flex-shrink-0 w-[18px] h-[18px]" style={{ backgroundColor: GHAST_LEGEND_DETAIL.color, borderRadius: 2 }} />
+                    <span className={`${hoveredLegendItem?.label === GHAST_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
+                      {GHAST_LEGEND_DETAIL.label}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`w-full flex items-center gap-1 text-left rounded px-1 py-0.5 border transition-all ${hoveredLegendItem?.label === SPIDER_LEGEND_DETAIL.label
+                        ? 'bg-mc-stone/60 border-mc-grass/70 shadow-mc-glow'
+                        : 'bg-transparent border-transparent hover:bg-mc-stone/40 hover:border-mc-border/80'
+                      }`}
+                    onMouseEnter={() => setHoveredLegendItem(SPIDER_LEGEND_DETAIL)}
+                    onMouseLeave={() => setHoveredLegendItem((current) => (current?.label === SPIDER_LEGEND_DETAIL.label ? null : current))}
+                    onFocus={() => setHoveredLegendItem(SPIDER_LEGEND_DETAIL)}
+                    onBlur={() => setHoveredLegendItem((current) => (current?.label === SPIDER_LEGEND_DETAIL.label ? null : current))}
+                  >
+                    <span className="flex-shrink-0 w-[18px] h-[18px]" style={{ backgroundColor: SPIDER_LEGEND_DETAIL.color, borderRadius: 2 }} />
+                    <span className={`${hoveredLegendItem?.label === SPIDER_LEGEND_DETAIL.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
+                      {SPIDER_LEGEND_DETAIL.label}
                     </span>
                   </button>
                 </div>

@@ -75,6 +75,41 @@ HEALTH_PACK_RESTORE = 30  # HP restored
 SHIELD_ABSORB = 25  # Damage absorbed
 MAGNET_RANGE = 6  # Pull range for magnet
 
+# Enemy Configuration
+ENEMY_SKELETON_HEALTH = 50
+ENEMY_SKELETON_DETECT_RANGE = 8  # tiles
+ENEMY_SKELETON_FIRE_RATE = 10  # turns between shots
+ENEMY_SKELETON_KILL_REWARD = 20  # HP restored
+
+ENEMY_SPIDER_HEALTH = 30
+ENEMY_SPIDER_MELEE_DAMAGE = 5
+ENEMY_SPIDER_POISON_DURATION = 25  # turns (5 seconds at 5 FPS)
+ENEMY_SPIDER_POISON_TICK_INTERVAL = 3  # ~500-600ms between ticks at 5 FPS
+ENEMY_SPIDER_POISON_DAMAGE = 2  # HP per tick
+ENEMY_SPIDER_BITE_COOLDOWN = 8  # ~1.6s between bites
+ENEMY_SPIDER_MOVE_COOLDOWN = 3  # Move every ~0.6s at 5 FPS (slower)
+ENEMY_SPIDER_KILL_REWARD = 10  # HP restored
+
+ENEMY_GHAST_HEALTH = 80
+ENEMY_GHAST_FIRE_RATE = 8   # ~1600ms between fireballs
+ENEMY_GHAST_MOVE_COOLDOWN = 5  # Move slowly but visibly (about 1s per step at 5 FPS)
+ENEMY_GHAST_FIREBALL_DAMAGE = 12
+ENEMY_GHAST_FIREBALL_SPEED = 6  # pixels per frame
+ENEMY_GHAST_KILL_REWARD = 20
+
+ARROW_SPEED = 5  # pixels per frame
+ARROW_DAMAGE = 10
+
+ENEMY_SPAWN_INITIAL = {"skeleton": 2, "spider": 2, "ghast": 2}
+ENEMY_SPAWN_INTERVAL = 50  # turns between respawns
+ENEMY_MAX_COUNT = {"skeleton": 3, "spider": 3, "ghast": 2}
+
+# Enemy Textures
+SKELETON_TEXTURE_PATH = "assets/textures/skeleton.png"
+SPIDER_TEXTURE_PATH = "assets/textures/spider.jpg"
+GHAST_TEXTURE_PATH = "assets/textures/NicePng_ghast-png_3709270.png"
+FIREBALL_RADIUS = max(6, CELL_SIZE // 3)
+
 # --- Game Classes ---
 class Bot:
     def __init__(self, id, brain, color, pos):
@@ -119,6 +154,244 @@ class Bot:
         self.health -= amount
         return amount  # Return actual damage dealt
 
+class BaseEnemy:
+    """Base enemy class for AI foes."""
+    enemy_counter = 0
+    
+    def __init__(self, enemy_type, pos, health):
+        BaseEnemy.enemy_counter += 1
+        self.id = f"{enemy_type}_{BaseEnemy.enemy_counter}"
+        self.type = enemy_type
+        self.x, self.y = pos
+        self.health = health
+        self.max_health = health
+        self.last_damaged_by = None
+        self.target_bot = None
+        self.ai_cooldown = 0
+    
+    def is_alive(self):
+        return self.health > 0
+    
+    def apply_damage(self, amount, attacker_id=None):
+        self.health -= amount
+        if attacker_id:
+            self.last_damaged_by = attacker_id
+        return amount
+    
+    def distance_to(self, x, y):
+        return math.sqrt((self.x - x) ** 2 + (self.y - y) ** 2)
+
+class SkeletonEnemy(BaseEnemy):
+    def __init__(self, pos):
+        super().__init__("skeleton", pos, ENEMY_SKELETON_HEALTH)
+        self.patrol_direction = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+    
+    def update(self, game, living_bots):
+        self.ai_cooldown = max(0, self.ai_cooldown - 1)
+        nearest_bot = None
+        min_distance = ENEMY_SKELETON_DETECT_RANGE + 1
+        
+        for bot in living_bots:
+            dist = self.distance_to(bot.x, bot.y)
+            if dist < min_distance:
+                min_distance = dist
+                nearest_bot = bot
+        
+        if nearest_bot and min_distance <= ENEMY_SKELETON_DETECT_RANGE:
+            self.target_bot = nearest_bot
+            if self.ai_cooldown == 0:
+                arrow = Projectile(self.x, self.y, nearest_bot.x, nearest_bot.y, self.id)
+                game.projectiles.append(arrow)
+                self.ai_cooldown = ENEMY_SKELETON_FIRE_RATE
+                game.log_event(f"Skeleton {self.id} shot an arrow at '{nearest_bot.id}'!")
+        else:
+            self.target_bot = None
+            if random.random() < 0.2:
+                self.patrol_direction = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+            
+            nx = self.x + self.patrol_direction[0]
+            ny = self.y + self.patrol_direction[1]
+            
+            if (0 <= nx < GRID_WIDTH and 0 <= ny < GRID_HEIGHT and
+                (nx, ny) not in game.walls and
+                (nx, ny) not in game.obstacles):
+                self.x, self.y = nx, ny
+
+class PoisonSpider(BaseEnemy):
+    def __init__(self, pos):
+        super().__init__("spider", pos, ENEMY_SPIDER_HEALTH)
+        self.move_cooldown = 0
+    
+    def update(self, game, living_bots):
+        self.ai_cooldown = max(0, self.ai_cooldown - 1)
+        self.move_cooldown = max(0, self.move_cooldown - 1)
+        nearest_bot = None
+        min_distance = float('inf')
+        
+        for bot in living_bots:
+            dist = self.distance_to(bot.x, bot.y)
+            if dist < min_distance:
+                min_distance = dist
+                nearest_bot = bot
+        
+        if not nearest_bot:
+            return
+        
+        self.target_bot = nearest_bot
+        dx = abs(self.x - nearest_bot.x)
+        dy = abs(self.y - nearest_bot.y)
+        
+        if (dx <= 1 and dy == 0) or (dy <= 1 and dx == 0):
+            if self.ai_cooldown == 0:
+                actual_dmg = nearest_bot.apply_damage(ENEMY_SPIDER_MELEE_DAMAGE)
+                nearest_bot.last_damaged_by = self.id
+                if not hasattr(nearest_bot, 'status_effects'):
+                    nearest_bot.status_effects = {}
+                nearest_bot.status_effects['poison'] = {
+                    'duration': ENEMY_SPIDER_POISON_DURATION,
+                    'tick_interval': ENEMY_SPIDER_POISON_TICK_INTERVAL,
+                    'damage': ENEMY_SPIDER_POISON_DAMAGE,
+                    'next_tick': ENEMY_SPIDER_POISON_TICK_INTERVAL,
+                    'source_id': self.id
+                }
+                self.ai_cooldown = ENEMY_SPIDER_BITE_COOLDOWN
+                game.log_event(f"Spider {self.id} attacked '{nearest_bot.id}' with POISON!")
+                game.combat_effects.append({
+                    "pos": (self.x, self.y),
+                    "time": pygame.time.get_ticks(),
+                    "type": "poison",
+                    "duration": 700
+                })
+        else:
+            if self.move_cooldown == 0:
+                move_x = 1 if nearest_bot.x > self.x else (-1 if nearest_bot.x < self.x else 0)
+                move_y = 1 if nearest_bot.y > self.y else (-1 if nearest_bot.y < self.y else 0)
+                if move_x != 0 and move_y != 0:
+                    if random.random() < 0.5:
+                        move_y = 0
+                    else:
+                        move_x = 0
+                if move_x == 0 and move_y == 0:
+                    # Nudge toward target if aligned
+                    if abs(nearest_bot.x - self.x) > 0:
+                        move_x = 1 if nearest_bot.x > self.x else -1
+                    elif abs(nearest_bot.y - self.y) > 0:
+                        move_y = 1 if nearest_bot.y > self.y else -1
+                nx = self.x + move_x
+                ny = self.y + move_y
+                if (0 <= nx < GRID_WIDTH and 0 <= ny < GRID_HEIGHT and
+                    (nx, ny) not in game.walls and
+                    (nx, ny) not in game.obstacles):
+                    self.x, self.y = nx, ny
+                self.move_cooldown = ENEMY_SPIDER_MOVE_COOLDOWN
+
+class Fireball:
+    """Fireball projectile fired by Ghasts."""
+    def __init__(self, start_x, start_y, target_x, target_y, owner_id):
+        self.x = start_x * CELL_SIZE + CELL_SIZE // 2
+        self.y = start_y * CELL_SIZE + CELL_SIZE // 2
+        self.owner_id = owner_id
+        self.damage = ENEMY_GHAST_FIREBALL_DAMAGE
+        dx = target_x - start_x
+        dy = target_y - start_y
+        distance = math.sqrt(dx * dx + dy * dy)
+        if distance > 0:
+            self.vx = (dx / distance) * ENEMY_GHAST_FIREBALL_SPEED
+            self.vy = (dy / distance) * ENEMY_GHAST_FIREBALL_SPEED
+        else:
+            self.vx = ENEMY_GHAST_FIREBALL_SPEED
+            self.vy = 0
+        self.angle = math.degrees(math.atan2(dy, dx))
+    
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+    
+    def get_grid_pos(self):
+        return (int(self.x // CELL_SIZE), int(self.y // CELL_SIZE))
+    
+    def is_out_of_bounds(self):
+        gx, gy = self.get_grid_pos()
+        return gx < 0 or gx >= GRID_WIDTH or gy < 0 or gy >= GRID_HEIGHT
+
+class GhastEnemy(BaseEnemy):
+    def __init__(self, pos):
+        super().__init__("ghast", pos, ENEMY_GHAST_HEALTH)
+        self.move_cooldown = 0
+    
+    def update(self, game, living_bots):
+        if not living_bots:
+            return
+        self.ai_cooldown = max(0, self.ai_cooldown - 1)
+        self.move_cooldown = max(0, self.move_cooldown - 1)
+        
+        # Follow the nearest living bot
+        self.target_bot = min(living_bots, key=lambda b: self.distance_to(b.x, b.y))
+        
+        # Movement: always move toward target, ignoring walls
+        if self.move_cooldown == 0:
+            dx = self.target_bot.x - self.x
+            dy = self.target_bot.y - self.y
+            move_x = 0
+            move_y = 0
+            if abs(dx) >= abs(dy):
+                move_x = 1 if dx > 0 else (-1 if dx < 0 else 0)
+                move_y = 0 if dx != 0 else (1 if dy > 0 else (-1 if dy < 0 else 0))
+            else:
+                move_y = 1 if dy > 0 else (-1 if dy < 0 else 0)
+                move_x = 0 if dy != 0 else (1 if dx > 0 else (-1 if dx < 0 else 0))
+            if move_x == 0 and move_y == 0:
+                # Nudge randomly toward target axis if already aligned
+                if abs(dx) > abs(dy):
+                    move_x = 1 if dx > 0 else -1
+                elif abs(dy) > 0:
+                    move_y = 1 if dy > 0 else -1
+            nx = self.x + move_x
+            ny = self.y + move_y
+            if 0 <= nx < GRID_WIDTH and 0 <= ny < GRID_HEIGHT:
+                self.x, self.y = nx, ny
+            self.move_cooldown = ENEMY_GHAST_MOVE_COOLDOWN
+        
+        # Fireball attack toward the current target snapshot
+        if self.ai_cooldown == 0 and self.target_bot and self.target_bot.is_alive():
+            target_x, target_y = self.target_bot.x, self.target_bot.y
+            fireball = Fireball(self.x, self.y, target_x, target_y, self.id)
+            game.fireballs.append(fireball)
+            self.ai_cooldown = ENEMY_GHAST_FIRE_RATE
+            game.log_event(f"Ghast {self.id} launched a fireball at '{self.target_bot.id}'!")
+
+class Projectile:
+    """Arrow projectile fired by Skeletons"""
+    def __init__(self, start_x, start_y, target_x, target_y, owner_id):
+        self.x = start_x * CELL_SIZE + CELL_SIZE // 2  # Pixel coordinates
+        self.y = start_y * CELL_SIZE + CELL_SIZE // 2
+        self.owner_id = owner_id
+        self.damage = ARROW_DAMAGE
+        
+        dx = target_x - start_x
+        dy = target_y - start_y
+        distance = math.sqrt(dx * dx + dy * dy)
+        
+        if distance > 0:
+            self.vx = (dx / distance) * ARROW_SPEED
+            self.vy = (dy / distance) * ARROW_SPEED
+        else:
+            self.vx = ARROW_SPEED
+            self.vy = 0
+        
+        self.angle = math.degrees(math.atan2(dy, dx))
+    
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+    
+    def get_grid_pos(self):
+        return (int(self.x // CELL_SIZE), int(self.y // CELL_SIZE))
+    
+    def is_out_of_bounds(self):
+        gx, gy = self.get_grid_pos()
+        return gx < 0 or gx >= GRID_WIDTH or gy < 0 or gy >= GRID_HEIGHT
+
 class Game:
     def __init__(self):
         pygame.init()
@@ -136,6 +409,11 @@ class Game:
         self.walls = []
         self.obstacles = {}  # {(x,y): {"type": str, "hp": int (for rocks)}}
         self.items = {}  # {(x,y): {"type": str, "in_danger_zone": bool}}
+        self.enemies = []  # List of enemy objects
+        self.projectiles = []  # List of Projectile objects (arrows)
+        self.fireballs = []  # List of Fireball objects (ghasts)
+        self.enemy_sprites = {}  # Cached enemy textures
+        self.enemy_spawn_timer = 0  # Timer for enemy respawning
         self.events = []
         self.elimination_messages = []  # For flashing elimination messages
         self.combat_effects = []  # For visual combat effects (position, timestamp, type)
@@ -153,6 +431,7 @@ class Game:
         self.logo = None
         self.load_logo()
         self.load_sounds()
+        self.load_enemy_sprites()
     
     def load_logo(self):
         """Load the competition logo"""
@@ -203,6 +482,22 @@ class Game:
                 print(f"✓ Background music loaded: {music_path}")
         except Exception as e:
             print(f"Warning: Could not load background music: {e}", file=sys.stderr)
+
+    def load_enemy_sprites(self):
+        """Load and scale enemy sprites once."""
+        def load_sprite(path, scale):
+            try:
+                if os.path.exists(path):
+                    img = pygame.image.load(path).convert_alpha()
+                    return pygame.transform.scale(img, scale)
+            except Exception as e:
+                print(f"Warning: Could not load sprite {path}: {e}", file=sys.stderr)
+            return None
+        
+        self.enemy_sprites["skeleton"] = load_sprite(SKELETON_TEXTURE_PATH, (CELL_SIZE, CELL_SIZE))
+        self.enemy_sprites["spider"] = load_sprite(SPIDER_TEXTURE_PATH, (CELL_SIZE, CELL_SIZE))
+        ghast_size = (int(CELL_SIZE * 1.5), int(CELL_SIZE * 1.5))
+        self.enemy_sprites["ghast"] = load_sprite(GHAST_TEXTURE_PATH, ghast_size)
     
     def play_sound(self, sound_name):
         """Play a sound effect"""
@@ -333,6 +628,55 @@ class Game:
             print(f"Warning: Could only generate {len(points)} spawn points out of {n} requested", file=sys.stderr)
         
         return list(points)
+    
+    def spawn_enemies(self, skeleton_count=0, spider_count=0, ghast_count=0):
+        """Spawn enemies at random valid positions"""
+        # Get valid spawn positions (not on walls/obstacles/bots)
+        occupied = set(self.walls) | set(self.obstacles.keys())
+        occupied |= {(bot.x, bot.y) for bot in self.bots if bot.is_alive()}
+        occupied |= {(enemy.x, enemy.y) for enemy in self.enemies if enemy.is_alive()}
+        
+        padding = 3
+        spawn_attempts = 50
+        
+        # Spawn Skeletons
+        for _ in range(skeleton_count):
+            for attempt in range(spawn_attempts):
+                x = random.randint(padding, GRID_WIDTH - 1 - padding)
+                y = random.randint(padding, GRID_HEIGHT - 1 - padding)
+                
+                if (x, y) not in occupied:
+                    skeleton = SkeletonEnemy((x, y))
+                    self.enemies.append(skeleton)
+                    occupied.add((x, y))
+                    self.log_event(f"A Skeleton has appeared at ({x}, {y})!")
+                    break
+        
+        # Spawn Spiders
+        for _ in range(spider_count):
+            for attempt in range(spawn_attempts):
+                x = random.randint(padding, GRID_WIDTH - 1 - padding)
+                y = random.randint(padding, GRID_HEIGHT - 1 - padding)
+                
+                if (x, y) not in occupied:
+                    spider = PoisonSpider((x, y))
+                    self.enemies.append(spider)
+                    occupied.add((x, y))
+                    self.log_event(f"A Poisonous Spider has appeared at ({x}, {y})!")
+                    break
+        
+        # Spawn Ghasts
+        for _ in range(ghast_count):
+            for attempt in range(spawn_attempts):
+                x = random.randint(padding, GRID_WIDTH - 1 - padding)
+                y = random.randint(padding, GRID_HEIGHT - 1 - padding)
+                
+                if (x, y) not in occupied:
+                    ghast = GhastEnemy((x, y))
+                    self.enemies.append(ghast)
+                    occupied.add((x, y))
+                    self.log_event(f"A Ghast has appeared at ({x}, {y})!")
+                    break
 
     def generate_walls(self, count=20, length=5):
         """Generate walls with validation to ensure they don't block too much space"""
@@ -627,6 +971,100 @@ class Game:
             if b.is_alive() and b.x == x and b.y == y:
                 return True
         return False
+    
+    def update_enemies(self):
+        """Update all enemy AI and behavior"""
+        living_bots = [b for b in self.bots if b.is_alive()]
+        for enemy in [e for e in self.enemies if e.is_alive()]:
+            if isinstance(enemy, GhastEnemy):
+                # Prevent ghast stacking on bots/enemies; allow wall phasing
+                previous_pos = (enemy.x, enemy.y)
+                enemy.update(self, living_bots)
+                if any(b.is_alive() and b.x == enemy.x and b.y == enemy.y for b in living_bots):
+                    enemy.x, enemy.y = previous_pos
+                elif any(e != enemy and e.is_alive() and e.x == enemy.x and e.y == enemy.y for e in self.enemies):
+                    enemy.x, enemy.y = previous_pos
+            else:
+                enemy.update(self, living_bots)
+    
+    def update_projectiles(self):
+        """Update all projectiles (arrows)"""
+        living_bots = [b for b in self.bots if b.is_alive()]
+        projectiles_to_remove = []
+        
+        for projectile in self.projectiles:
+            projectile.update()
+            
+            # Check if out of bounds
+            if projectile.is_out_of_bounds():
+                projectiles_to_remove.append(projectile)
+                continue
+            
+            # Check if hit a wall
+            gx, gy = projectile.get_grid_pos()
+            if (gx, gy) in self.walls:
+                projectiles_to_remove.append(projectile)
+                continue
+            
+            # Check if hit a bot
+            for bot in living_bots:
+                if bot.x == gx and bot.y == gy:
+                    actual_dmg = bot.apply_damage(projectile.damage)
+                    bot.last_damaged_by = projectile.owner_id
+                    self.log_event(f"Arrow hit '{bot.id}' for {actual_dmg} damage!")
+                    self.combat_effects.append({
+                        "pos": (bot.x, bot.y),
+                        "time": pygame.time.get_ticks(),
+                        "type": "arrow",
+                        "duration": 500
+                    })
+                    projectiles_to_remove.append(projectile)
+                    break
+        
+        # Remove hit/expired projectiles
+        for p in projectiles_to_remove:
+            if p in self.projectiles:
+                self.projectiles.remove(p)
+
+    def update_fireballs(self):
+        """Update ghast fireballs"""
+        living_bots = [b for b in self.bots if b.is_alive()]
+        fireballs_to_remove = []
+        
+        for fireball in self.fireballs:
+            fireball.update()
+            
+            if fireball.is_out_of_bounds():
+                fireballs_to_remove.append(fireball)
+                continue
+            
+            gx, gy = fireball.get_grid_pos()
+            
+            if (gx, gy) in self.walls:
+                fireballs_to_remove.append(fireball)
+                continue
+            
+            if (gx, gy) in self.obstacles and self.obstacles[(gx, gy)]["type"] == "rock":
+                fireballs_to_remove.append(fireball)
+                continue
+            
+            for bot in living_bots:
+                if bot.x == gx and bot.y == gy:
+                    actual_dmg = bot.apply_damage(fireball.damage)
+                    bot.last_damaged_by = fireball.owner_id
+                    self.log_event(f"Fireball hit '{bot.id}' for {actual_dmg} damage!")
+                    self.combat_effects.append({
+                        "pos": (bot.x, bot.y),
+                        "time": pygame.time.get_ticks(),
+                        "type": "fireball",
+                        "duration": 700
+                    })
+                    fireballs_to_remove.append(fireball)
+                    break
+        
+        for f in fireballs_to_remove:
+            if f in self.fireballs:
+                self.fireballs.remove(f)
 
     def update(self):
         self.turn += 1
@@ -700,9 +1138,28 @@ class Game:
                         break
 
                     target_bot = next((b for b in living_bots if b.x == nx and b.y == ny), None)
+                    target_enemy = next((e for e in self.enemies if e.is_alive() and e.x == nx and e.y == ny), None)
 
                     if is_push:
-                        if target_bot:
+                        # Check if pushing an enemy
+                        if target_enemy:
+                            push_damage = 5
+                            if bot.has_buff("damage"):
+                                push_damage = int(push_damage * DAMAGE_BUFF_MULTIPLIER)
+                            
+                            actual_dmg = target_enemy.apply_damage(push_damage, bot.id)
+                            bot.pushes += 1
+                            bot.damage_dealt += actual_dmg
+                            self.play_sound("push")
+                            self.combat_effects.append({
+                                "pos": (target_enemy.x, target_enemy.y),
+                                "time": pygame.time.get_ticks(),
+                                "type": "push",
+                                "duration": 500
+                            })
+                            self.log_event(f"'{bot.id}' attacked {target_enemy.type}! -{push_damage} HP" + (" (BOOSTED)" if bot.has_buff("damage") else ""))
+                            break  # Push only once
+                        elif target_bot:
                             nnx, nny = target_bot.x + dx, target_bot.y + dy
                             push_damage = 5
                             if bot.has_buff("damage"):
@@ -774,6 +1231,28 @@ class Game:
         # 2.5 Process ice sliding
         self.process_ice_sliding()
         
+        # 2.6 Update Enemies and Projectiles
+        self.update_enemies()
+        self.update_projectiles()
+        self.update_fireballs()
+        
+        # 2.7 Spawn new enemies periodically
+        self.enemy_spawn_timer += 1
+        if self.enemy_spawn_timer >= ENEMY_SPAWN_INTERVAL:
+            self.enemy_spawn_timer = 0
+            # Count current enemies
+            skeleton_count = sum(1 for e in self.enemies if e.type == "skeleton" and e.is_alive())
+            spider_count = sum(1 for e in self.enemies if e.type == "spider" and e.is_alive())
+            ghast_count = sum(1 for e in self.enemies if e.type == "ghast" and e.is_alive())
+            
+            # Spawn if under limit
+            spawn_skeleton = 1 if skeleton_count < ENEMY_MAX_COUNT["skeleton"] else 0
+            spawn_spider = 1 if spider_count < ENEMY_MAX_COUNT["spider"] else 0
+            spawn_ghast = 1 if ghast_count < ENEMY_MAX_COUNT["ghast"] else 0
+            
+            if spawn_skeleton > 0 or spawn_spider > 0 or spawn_ghast > 0:
+                self.spawn_enemies(spawn_skeleton, spawn_spider, spawn_ghast)
+        
         # 3. Update Pulse
         # if self.turn > PULSE_START_TURN and self.turn % PULSE_INTERVAL == 0:
         #     self.pulse["active"] = True
@@ -824,6 +1303,52 @@ class Game:
                 zone_damage = 10
                 bot.apply_damage(zone_damage)
                 self.log_event(f"'{bot.id}' took {zone_damage} damage from the danger zone!")
+        
+        # 4.5 Process poison status effects
+        for bot in living_bots:
+            if hasattr(bot, 'status_effects') and 'poison' in bot.status_effects:
+                poison = bot.status_effects['poison']
+                poison['next_tick'] -= 1
+                
+                if poison['next_tick'] <= 0:
+                    # Apply poison damage
+                    actual_dmg = bot.apply_damage(poison['damage'])
+                    bot.last_damaged_by = poison['source_id']
+                    self.log_event(f"'{bot.id}' took {actual_dmg} poison damage!")
+                    poison['next_tick'] = poison['tick_interval']
+                
+                # Decrement duration
+                poison['duration'] -= 1
+                if poison['duration'] <= 0:
+                    del bot.status_effects['poison']
+                    self.log_event(f"'{bot.id}' is no longer poisoned!")
+        
+        # 4.6 Check for enemy deaths and award rewards
+        for enemy in list(self.enemies):
+            if enemy.health <= 0:
+                # Find the bot that killed this enemy
+                if enemy.last_damaged_by:
+                    killer_bot = next((b for b in self.bots if b.id == enemy.last_damaged_by and b.is_alive()), None)
+                    if killer_bot:
+                        # Award HP reward
+                        if enemy.type == "skeleton":
+                            reward_hp = ENEMY_SKELETON_KILL_REWARD
+                        elif enemy.type == "spider":
+                            reward_hp = ENEMY_SPIDER_KILL_REWARD
+                        else:
+                            reward_hp = ENEMY_GHAST_KILL_REWARD
+                        killer_bot.health = min(BOT_HEALTH, killer_bot.health + reward_hp)
+                        self.log_event(f"'{killer_bot.id}' killed {enemy.type} and gained {reward_hp} HP!")
+                        self.play_sound("kill")
+                        self.combat_effects.append({
+                            "pos": (enemy.x, enemy.y),
+                            "time": pygame.time.get_ticks(),
+                            "type": "explosion",
+                            "duration": 800
+                        })
+                
+                # Remove dead enemy
+                self.enemies.remove(enemy)
         
         # 5. Check for deaths and update placements
         for bot in living_bots:
@@ -970,6 +1495,9 @@ class Game:
         self.draw_items()
         self.draw_pulse()
         self.draw_combat_effects()
+        self.draw_enemies()
+        self.draw_projectiles()
+        self.draw_fireballs()
         self.draw_item_effects()
         self.draw_bots()
         self.draw_enhanced_scoreboard()
@@ -1419,9 +1947,13 @@ class Game:
     def draw_combat_effects(self):
         """Draw visual effects for combat actions"""
         current_time = pygame.time.get_ticks()
-        # Remove expired effects
-        self.combat_effects = [effect for effect in self.combat_effects 
-                              if current_time - effect["time"] < effect["duration"]]
+        valid_effects = []
+        for effect in self.combat_effects:
+            if not isinstance(effect, dict):
+                continue
+            if current_time - effect.get("time", 0) < effect.get("duration", 0):
+                valid_effects.append(effect)
+        self.combat_effects = valid_effects
         
         for effect in self.combat_effects:
             elapsed = current_time - effect["time"]
@@ -1444,6 +1976,80 @@ class Game:
                 pygame.draw.circle(explosion_surf, (255, 0, 0, alpha), (radius, radius), radius, 4)
                 pygame.draw.circle(explosion_surf, (255, 100, 0, alpha // 2), (radius, radius), radius // 2)
                 self.screen.blit(explosion_surf, (px - radius, py - radius))
+            elif effect["type"] == "fireball":
+                radius = int(FIREBALL_RADIUS * 2)
+                fb_surf = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+                pygame.draw.circle(fb_surf, (255, 120, 40, alpha), (radius, radius), radius, 4)
+                pygame.draw.circle(fb_surf, (255, 200, 80, max(0, alpha - 40)), (radius, radius), radius // 2)
+                self.screen.blit(fb_surf, (px - radius, py - radius))
+
+    def draw_enemies(self):
+        """Draw all enemies with sprites and health bars."""
+        for enemy in self.enemies:
+            if not enemy.is_alive():
+                continue
+            px, py = enemy.x * CELL_SIZE, enemy.y * CELL_SIZE
+            sprite = self.enemy_sprites.get(enemy.type)
+            draw_x, draw_y = px, py
+            bar_width = CELL_SIZE
+            if sprite:
+                ox = px
+                oy = py
+                if enemy.type == "ghast":
+                    ox -= (sprite.get_width() - CELL_SIZE) // 2
+                    oy -= (sprite.get_height() - CELL_SIZE) // 2
+                draw_x, draw_y = ox, oy
+                bar_width = sprite.get_width()
+                self.screen.blit(sprite, (draw_x, draw_y))
+            else:
+                color = (255, 255, 255)
+                if enemy.type == "skeleton":
+                    color = (200, 200, 220)
+                elif enemy.type == "spider":
+                    color = (120, 20, 20)
+                elif enemy.type == "ghast":
+                    color = (230, 230, 240)
+                size = CELL_SIZE if enemy.type != "ghast" else int(CELL_SIZE * 1.5)
+                bar_width = size
+                if enemy.type == "ghast":
+                    draw_x = px - (size - CELL_SIZE) // 2
+                    draw_y = py - (size - CELL_SIZE) // 2
+                else:
+                    draw_x, draw_y = px, py
+                pygame.draw.rect(self.screen, color, (draw_x + 4, draw_y + 4, size - 8, size - 8), border_radius=4)
+            
+            # Health bar
+            health_ratio = max(0, enemy.health / enemy.max_health)
+            hb_x = draw_x
+            hb_y = draw_y - 6
+            pygame.draw.rect(self.screen, COLOR_HEALTH_BAR_BG, (hb_x, hb_y, bar_width, 4))
+            pygame.draw.rect(self.screen, COLOR_HEALTH_BAR, (hb_x, hb_y, int(bar_width * health_ratio), 4))
+            pygame.draw.rect(self.screen, (255, 255, 255), (hb_x, hb_y, bar_width, 4), 1)
+
+    def draw_projectiles(self):
+        """Draw skeleton arrows."""
+        for projectile in self.projectiles:
+            px, py = projectile.x, projectile.y
+            arrow_rect = pygame.Rect(px - 4, py - 2, 8, 4)
+            pygame.draw.rect(self.screen, (200, 200, 200), arrow_rect)
+            head_points = [
+                (px + 4, py),
+                (px + 8, py - 3),
+                (px + 8, py + 3)
+            ]
+            pygame.draw.polygon(self.screen, (255, 255, 255), head_points)
+
+    def draw_fireballs(self):
+        """Draw ghast fireballs as glowing orbs."""
+        for fireball in self.fireballs:
+            px, py = int(fireball.x), int(fireball.y)
+            radius = FIREBALL_RADIUS
+            fb_surf = pygame.Surface((radius * 4, radius * 4), pygame.SRCALPHA)
+            center = (radius * 2, radius * 2)
+            pygame.draw.circle(fb_surf, (255, 180, 80, 160), center, radius * 2)
+            pygame.draw.circle(fb_surf, (255, 90, 30, 220), center, radius)
+            pygame.draw.circle(fb_surf, (255, 230, 160, 255), center, max(2, radius // 2))
+            self.screen.blit(fb_surf, (px - radius * 2, py - radius * 2))
 
     def draw_bots(self):
         """Draw bots with unique visuals per personality type and clear buff indicators"""
@@ -1477,6 +2083,13 @@ class Game:
                 x, y = bot.x * CELL_SIZE, bot.y * CELL_SIZE
                 cx, cy = x + CELL_SIZE // 2, y + CELL_SIZE // 2
                 style = get_bot_style(bot.id)
+                poisoned = hasattr(bot, "status_effects") and "poison" in bot.status_effects
+                
+                if poisoned:
+                    poison_surf = pygame.Surface((CELL_SIZE + 10, CELL_SIZE + 10), pygame.SRCALPHA)
+                    pygame.draw.rect(poison_surf, (60, 200, 60, 70), (5, 5, CELL_SIZE, CELL_SIZE), border_radius=8)
+                    pygame.draw.rect(poison_surf, (120, 255, 120, 120), (5, 5, CELL_SIZE, CELL_SIZE), 2, border_radius=8)
+                    self.screen.blit(poison_surf, (x - 5, y - 5))
                 
                 # --- Buff auras BEHIND the bot ---
                 if bot.has_buff("magnet"):
@@ -1817,6 +2430,12 @@ class Game:
         self.load_bots()
         # Spawn initial items
         self.spawn_items()
+        # Spawn initial enemies
+        self.spawn_enemies(
+            skeleton_count=ENEMY_SPAWN_INITIAL["skeleton"],
+            spider_count=ENEMY_SPAWN_INITIAL["spider"],
+            ghast_count=ENEMY_SPAWN_INITIAL.get("ghast", 0)
+        )
         
         if not self.bots:
             print("No bots found in the 'bots' directory. Exiting.", file=sys.stderr)
