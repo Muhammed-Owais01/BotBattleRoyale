@@ -37,8 +37,9 @@ ${getCommonStateDocs()}
 ${ROUND_DOCS[round]}
    *   }`;
 
-  return `// Bot Template — Vibe Coding: Bot Battle Royale (Round ${round})
-// Your bot MUST export a Bot class with constructor(botId) and takeTurn(gameState).
+  return `// DO NOT EXPORT ANYTHING. NO EXPORT DEFAULT. NO MODULE.EXPORTS.
+// Bot Template — Vibe Coding: Bot Battle Royale (Round ${round})
+// Your bot must define a Bot class with constructor(botId) and takeTurn(gameState).
 
 class Bot {
   constructor(botId) {
@@ -75,8 +76,6 @@ ${stateDocs}
   }
 }
 
-// DO NOT REMOVE BELOW: Required for loading
-module.exports = Bot;
 `;
 }
 
