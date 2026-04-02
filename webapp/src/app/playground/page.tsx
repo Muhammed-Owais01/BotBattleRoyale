@@ -4,9 +4,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
-  Play, Upload, Trash2, ChevronDown, ChevronUp, FileCode,
+  Play, Upload,
   Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette, Lock,
+  BookOpen,
 } from 'lucide-react';
+import { ROUND_DOCS } from '@/lib/round-docs';
 import toast from 'react-hot-toast';
 import { getBotSpritePath, updateBotSpriteRegistry } from '@/lib/botSprite';
 
@@ -24,6 +26,7 @@ const THEME_LABELS: Record<ArenaTheme, string> = {
 interface BotSubmission {
   id: string;
   bot_name: string;
+  code?: string;
   is_active: boolean;
   submitted_at: string;
 }
@@ -44,7 +47,6 @@ export default function PlaygroundPage() {
   const [gameResult, setGameResult] = useState<GameResult | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [showBots, setShowBots] = useState(false);
   const [editorLoaded, setEditorLoaded] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
   const [codeError, setCodeError] = useState<{ message: string; type?: string } | null>(null);
@@ -52,6 +54,7 @@ export default function PlaygroundPage() {
   const [submissionsLocked, setSubmissionsLocked] = useState(false);
   const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
   const [practiceRound, setPracticeRound] = useState<1 | 2 | 3>(1);
+  const [showDocs, setShowDocs] = useState(false);
 
   // Poll competition status for submission lock
   useEffect(() => {
@@ -74,12 +77,28 @@ export default function PlaygroundPage() {
 
   // Load bot template
   useEffect(() => {
-    fetch('/api/template')
-      .then(r => r.json())
-      .then(d => { if (d.template && !code) setCode(d.template); })
-      .catch(() => { });
+    if (!code) {
+      fetch(`/api/template?round=${practiceRound}`)
+        .then(r => r.json())
+        .then(d => { if (d.template) setCode(d.template); })
+        .catch(() => { });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [practiceRound]);
+
+  const resetTemplate = async () => {
+    if (confirm('Reset your code to the current round template? All your changes will be lost.')) {
+      try {
+        const res = await fetch(`/api/template?round=${practiceRound}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.template) setCode(data.template);
+        }
+      } catch {
+        toast.error('Failed to reset template');
+      }
+    }
+  };
 
   const fetchBots = useCallback(async () => {
     if (!token) return;
@@ -162,18 +181,20 @@ export default function PlaygroundPage() {
     }
   };
 
-  const deleteBot = async (id: string) => {
-    if (!token) return;
-    try {
-      const res = await fetch(`/api/bots/${id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        toast.success('Bot deleted');
-        fetchBots();
-      }
-    } catch { }
+  const loadLiveSubmissionCode = () => {
+    const liveSubmission = bots.find((bot) => bot.is_active);
+    if (!liveSubmission) {
+      toast.error('No live bot submission found');
+      return;
+    }
+    if (!liveSubmission.code) {
+      toast.error('No code found for this submission');
+      return;
+    }
+    setCode(liveSubmission.code);
+    setBotName(liveSubmission.bot_name);
+    setShowEditor(true);
+    toast.success('Live bot code loaded into editor');
   };
 
   if (authLoading || !user) {
@@ -250,6 +271,11 @@ export default function PlaygroundPage() {
             {showEditor ? 'Hide Workspace' : 'Show Workspace'}
           </button>
 
+          <button onClick={resetTemplate} className="mc-btn !text-xs group relative overflow-hidden">
+            <RefreshCw className="w-4 h-4 inline mr-1 group-hover:rotate-180 transition-transform duration-500" />
+            <span>Reset Template</span>
+          </button>
+
           <button onClick={runGame} disabled={running}
             className="mc-btn mc-btn-gold !text-xs disabled:opacity-50">
             {running ? <RefreshCw className="w-4 h-4 animate-spin inline mr-1" /> : <Play className="w-4 h-4 inline mr-1" />}
@@ -263,6 +289,13 @@ export default function PlaygroundPage() {
             {submissionsLocked ? 'Locked' : 'Deploy to Arena'}
           </button>
 
+          <button onClick={loadLiveSubmissionCode}
+            className="mc-btn !text-xs"
+            title="Load your currently live bot code into the editor">
+            <Code2 className="w-4 h-4 inline mr-1" />
+            Retrieve Live Code
+          </button>
+
           <button
             onClick={() => setArenaTheme(prev => prev === 'moss_block' ? 'end_stone' : 'moss_block')}
             className="mc-btn !text-xs"
@@ -270,53 +303,68 @@ export default function PlaygroundPage() {
             <Palette className="w-4 h-4 inline mr-1" />
             Theme: {THEME_LABELS[arenaTheme]}
           </button>
-        </div>
 
-        <div className="ml-auto flex items-center gap-4">
-          <button onClick={() => setShowBots(!showBots)}
-            className="flex items-center gap-2 font-pixel text-xs text-mc-textPrimary mc-block-border bg-mc-black px-4 py-2 hover:shadow-mc-glow transition-all">
-            <FileCode className="w-4 h-4 text-mc-grass" />
-            <span>My Vault ({bots.length})</span>
-            {showBots ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          <button onClick={() => setShowDocs(!showDocs)}
+            className={`mc-btn !text-xs ${showDocs ? 'mc-btn-gold' : ''}`}>
+            <BookOpen className="w-4 h-4 inline mr-1" />
+            {showDocs ? 'Hide Rules' : 'Show Rules & Docs'}
           </button>
         </div>
+
       </div>
 
-      {/* Submissions Dropdown */}
-      {showBots && (
-        <div className="bg-mc-cobble mc-block-border overflow-hidden mb-6 animate-slide-up">
-          <div className="bg-mc-black font-pixel text-xs text-mc-grass px-3 py-2 border-b-2 border-mc-grass">
-            Deployed Bot Artifacts
+      {/* Round Rules Modal/Overlay */}
+      {showDocs && (
+        <div className="bg-mc-cobble mc-block-border overflow-hidden mb-6 animate-slide-up border-l-4 border-mc-gold">
+          <div className="bg-mc-black font-pixel text-xs text-mc-gold px-3 py-2 border-b-2 border-mc-gold flex items-center justify-between">
+            <span>RULEBOOK - {ROUND_DOCS[practiceRound].title}</span>
+            <button onClick={() => setShowDocs(false)} className="text-mc-gold hover:text-white">✕</button>
           </div>
-          <div className="px-4 py-4 space-y-3">
-            {bots.length === 0 ? (
-              <p className="font-mono text-mc-textMuted text-sm py-4 text-center">No bot artifacts found in vault.</p>
-            ) : bots.map(bot => (
-              <div key={bot.id} className="flex items-center justify-between py-3 px-4 bg-mc-stone mc-block-border hover:shadow-mc-glow transition-all">
-                <div className="flex items-center gap-4">
-                  <img
-                    src={getBotSpritePath(bot.bot_name ?? 'unknown')}
-                    alt={bot.bot_name ?? 'unknown'}
-                    width={28}
-                    height={28}
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                  <span className="font-mono text-sm text-mc-textPrimary">{bot.bot_name}</span>
-                  {bot.is_active && (
-                    <span className="font-pixel text-xs px-2 py-0.5 bg-mc-black mc-block-border text-mc-grass">LIVE</span>
-                  )}
+          <div className="px-6 py-4 grid grid-cols-1 md:grid-cols-2 gap-8 bg-mc-stone/90 backdrop-blur-sm">
+            <div className="space-y-4">
+              <div>
+                <h3 className="font-pixel text-mc-grass text-sm mb-2">Round {practiceRound} Objective</h3>
+                <p className="font-mono text-sm text-mc-textPrimary leading-relaxed">{ROUND_DOCS[practiceRound].description}</p>
+              </div>
+              <div>
+                <h3 className="font-pixel text-mc-grass text-sm mb-2">Key Features</h3>
+                <ul className="list-disc list-inside space-y-1">
+                  {ROUND_DOCS[practiceRound].keyFeatures.map((f, idx) => (
+                    <li key={idx} className="font-mono text-xs text-mc-textPrimary">{f}</li>
+                  ))}
+                </ul>
+              </div>
+              {ROUND_DOCS[practiceRound].mechanics && (
+                <div>
+                  <h3 className="font-pixel text-mc-grass text-sm mb-2">Engine Mechanics</h3>
+                  <div className="space-y-2">
+                    {ROUND_DOCS[practiceRound].mechanics?.map((m, idx) => (
+                      <p key={idx} className="font-mono text-[11px] text-mc-textMuted bg-mc-black/40 p-2 border-l-2 border-mc-grass">{m}</p>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex items-center gap-4">
-                  <span className="font-mono text-xs text-mc-textMuted">
-                    {new Date(bot.submitted_at).toLocaleDateString()}
-                  </span>
-                  <button onClick={() => deleteBot(bot.id)}
-                    className="mc-btn mc-btn-red !py-1 !px-2 !text-xs">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+              )}
+            </div>
+            <div className="space-y-4">
+              <div>
+                <h3 className="font-pixel text-mc-redstone text-sm mb-2">Live Event: {ROUND_DOCS[practiceRound].liveEvent.name}</h3>
+                <p className="font-mono text-xs text-mc-textPrimary mb-2">{ROUND_DOCS[practiceRound].liveEvent.description}</p>
+                <div className="bg-mc-black mc-block-border-inset p-3">
+                   <p className="font-mono text-[11px] italic text-mc-gold">Strategy: {ROUND_DOCS[practiceRound].liveEvent.strategy}</p>
                 </div>
               </div>
-            ))}
+              <div>
+                <h3 className="font-pixel text-mc-redstone text-sm mb-2">Enemies Encountered</h3>
+                <div className="grid grid-cols-1 gap-2">
+                   {ROUND_DOCS[practiceRound].enemies.map((e, idx) => (
+                     <div key={idx} className="bg-mc-black/30 p-2 border border-mc-border/30">
+                       <span className="font-pixel text-mc-grass text-[10px] uppercase">{e.type}:</span>
+                       <span className="font-mono text-[11px] text-mc-textPrimary ml-2">{e.description}</span>
+                     </div>
+                   ))}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -423,6 +471,7 @@ export default function PlaygroundPage() {
               gameResult={gameResult}
               currentFrameIndex={currentFrameIndex}
               userBotId={user ? `${user.username}_bot` : undefined}
+              roundNumber={practiceRound}
             />
           </div>
 

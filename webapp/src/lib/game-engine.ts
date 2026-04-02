@@ -1256,8 +1256,8 @@ export class HeadlessGame {
       items: itemsObj,
       pulse: { active: this.pulseActive, radius: this.pulseRadius, speed: PULSE_SPEED, damage: PULSE_BASE_DMG },
       phase: this.cfg.spawnMode ? 'spawn' as const : 'battle' as const,
-      tunnel: this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
-      skillTree: SKILL_TREE_CLIENT,
+      tunnel: this.cfg.spawnMode && this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
+      skillTree: this.cfg.allowSkillUnlock ? SKILL_TREE_CLIENT : [],
       unlockSkill,
       myBot: {
         id: bot.id,
@@ -1282,31 +1282,15 @@ export class HeadlessGame {
           buffs: { ...b.buffs },
           shieldHp: Math.round(b.shieldHp),
         })),
-      creepers: this.creepers
-        .filter(c => c.alive)
-        .map(c => ({
-          id: c.id,
-          position: [c.x, c.y],
-          hp: c.hp,
-          fuse: c.fuse,
-        })),
-      ghasts: this.ghasts
-        .filter(g => g.alive)
-        .map(g => ({
-          id: g.id,
-          position: [g.x, g.y],
-          hp: g.hp,
-          maxHp: g.maxHp,
-          facing: g.facing,
-        })),
-      spiders: this.spiders
-        .filter(sp => sp.alive)
-        .map(sp => ({
-          id: sp.id,
-          position: [sp.x, sp.y],
-          hp: sp.hp,
-          maxHp: sp.maxHp,
-        })),
+      creepers: (this.cfg.enabledEnemyTypes?.includes('creeper')) 
+        ? this.creepers.filter(c => c.alive).map(c => ({ id: c.id, position: [c.x, c.y], hp: c.hp, fuse: c.fuse }))
+        : [],
+      ghasts: (this.cfg.enabledEnemyTypes?.includes('ghast'))
+        ? this.ghasts.filter(g => g.alive).map(g => ({ id: g.id, position: [g.x, g.y], hp: g.hp, maxHp: g.maxHp, facing: g.facing }))
+        : [],
+      spiders: (this.cfg.enabledEnemyTypes?.includes('spider'))
+        ? this.spiders.filter(sp => sp.alive).map(sp => ({ id: sp.id, position: [sp.x, sp.y], hp: sp.hp, maxHp: sp.maxHp }))
+        : [],
       projectiles: this.projectiles.map(p => ({
         id: p.id,
         position: [Math.floor(p.x), Math.floor(p.y)],

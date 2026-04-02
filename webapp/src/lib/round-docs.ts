@@ -1,0 +1,80 @@
+export interface RoundDocumentation {
+  title: string;
+  round: number;
+  description: string;
+  keyFeatures: string[];
+  enemies: { type: string; description: string }[];
+  liveEvent: { name: string; description: string; strategy: string };
+  mechanics?: string[];
+}
+
+export const ROUND_DOCS: Record<number, RoundDocumentation> = {
+  1: {
+    title: "Round 1: The Pulse",
+    round: 1,
+    description: "The initial battle. Focus on survival and basic movement. No skills are available yet.",
+    keyFeatures: [
+      "No skills enabled",
+      "XP collection is vital for health restoration during level-ups",
+      "Arena shrinks over time",
+    ],
+    enemies: [
+      { type: "Creeper", description: "Standard explosive enemy. Push them once to kill and get +15 XP! If fuse starts (2-3 turns), RUN!" },
+      { type: "Spider", description: "Fast-moving enemy that chases you. High HP but low damage." },
+    ],
+    liveEvent: {
+      name: "The Pulse",
+      description: "A periodic energy wave originating from the center of the map.",
+      strategy: "Hide behind walls or obstacles to avoid damage. The pulse deals high damage if you're caught in the open."
+    },
+    mechanics: [
+      "PUSH: Push adjacent bots or creepers into walls for bonus damage or into pits for an instant kill.",
+      "ZONE: Outside the safe zone (arenaBounds), you take 10 damage per turn.",
+    ]
+  },
+  2: {
+    title: "Round 2: TNT Rainfall",
+    round: 2,
+    description: "The stakes are higher. New threats emerge from the sky and the ground. No skills available.",
+    keyFeatures: [
+      "Still no skills — focus on environmental mastery",
+      "Introduces TNT Rainfall events",
+      "Flying enemies appear",
+    ],
+    enemies: [
+      { type: "Creeper", description: "Same as Round 1. XP source, but explosive risk." },
+      { type: "Ghast", description: "Flying enemy that fires fireballs from a distance. Harder to reach!" },
+    ],
+    liveEvent: {
+      name: "TNT Rainfall",
+      description: "Bombs fall from the sky onto random locations in the arena.",
+      strategy: "Look out for landing indicators and move away. TNT breaks walls and deals massive splash damage."
+    },
+     mechanics: [
+      "PUSH: Still your primary defense and offense tool.",
+      "SPAWN PHASE: You start in a private map to farm items and XP before the main battle.",
+    ]
+  },
+  3: {
+    title: "Round 3: Talents & The Floor is Lava",
+    round: 3,
+    description: "The ultimate showdown. Full arsenal unlocked. The environment itself turns against you.",
+    keyFeatures: [
+      "SKILL TREE FULLY ENABLED",
+      "Unlock abilities using Level-up points (gameState.unlockSkill)",
+      "Lava events turn the floor into a hazard",
+    ],
+    enemies: [
+      { type: "Creeper, Spider, Ghast", description: "The full roster of enemies is present." },
+    ],
+    liveEvent: {
+      name: "The Floor is Lava",
+      description: "Large areas of the arena floor turn into lava for a duration.",
+      strategy: "Stay on safe ground or use mobility skills like DASH or PHASE_SHIFT to survive."
+    },
+    mechanics: [
+      "SKILLS: 4 branches (Offense, Control, Defense, Mobility).",
+      "LEVEL-UP BONUS: If at full health when leveling, you get extra shields and buffs instead of healing.",
+    ]
+  }
+};
