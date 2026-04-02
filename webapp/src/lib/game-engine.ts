@@ -84,6 +84,13 @@ const SPIDER_INITIAL_COUNT = 3;
 const SPIDER_RESPAWN_INTERVAL = 50;
 const SPIDER_MAX_COUNT = 3;
 
+// ── Bomb Live Event System ────────────────────────────────────
+const BOMB_SPAWN_INTERVAL = 10;
+const BOMB_FUSE_TURNS = 4;
+const BOMB_MAX_ACTIVE = 10;
+const BOMB_EXPLOSION_RADIUS = 2;
+const BOMB_BASE_DAMAGE = 24;
+
 interface Creeper {
   id: number;
   x: number;
@@ -180,6 +187,20 @@ export interface SpiderFrame {
   alive: boolean;
 }
 
+interface Bomb {
+  id: number;
+  x: number;
+  y: number;
+  fuse: number;
+}
+
+export interface BombFrame {
+  id: number;
+  x: number;
+  y: number;
+  fuse: number;
+}
+
 // ── Poison Status Effect ────────────────────────────────────────
 interface PoisonEffect {
   duration: number;          // turns remaining
@@ -241,6 +262,8 @@ interface Obstacle { type: ObstacleType; hp: number; direction?: Dir; }
 type ItemType = 'speed' | 'damage' | 'health' | 'shield' | 'magnet' | 'treasure' | 'exp_bottle';
 interface Item { type: ItemType; }
 
+export type EnemyType = 'creeper' | 'ghast' | 'spider';
+
 interface TempestHitState {
   entryHits: number;
   secondHitApplied: boolean;
@@ -273,6 +296,8 @@ export type GameEvent =
   | { type: 'creeper_fuse'; pos: [number, number]; id: number; turnsLeft: number }
   | { type: 'creeper_explode'; pos: [number, number]; id: number; hits: string[] }
   | { type: 'creeper_killed'; pos: [number, number]; id: number; killer: string }
+  | { type: 'bomb_spawn'; id: number; pos: [number, number]; fuse: number }
+  | { type: 'bomb_explode'; id: number; pos: [number, number]; hits: string[] }
   // Enemy system events
   | { type: 'enemy_spawn'; enemyType: 'ghast' | 'spider'; pos: [number, number]; id: number }
   | { type: 'enemy_killed'; enemyType: 'ghast' | 'spider'; pos: [number, number]; id: number; killer: string }
@@ -322,6 +347,7 @@ export interface GameFrame {
   creepers: CreeperFrame[];
   ghasts: GhastFrame[];
   spiders: SpiderFrame[];
+  bombs: BombFrame[];
   projectiles: ProjectileFrame[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
@@ -345,6 +371,21 @@ export interface GameResult {
   total_turns: number;
   eliminations: { turn: number; bot: string; cause: string }[];
   botErrors?: { bot: string; turn: number; message: string }[];
+  liveEventDebug?: LiveEventDebug;
+}
+
+export interface LiveEventDebug {
+  type: 'none' | 'pulse' | 'bomb' | 'lava';
+  startTurn: number | null;
+  endTurn: number | null;
+  pulseBurstLimit: number;
+  pulseBurstsTriggered: number;
+  pulseBurstStartTurns: number[];
+  bombSpawnLimit: number;
+  bombSpawnsTriggered: number;
+  bombSpawnTurns: number[];
+  lavaActivatedTurn: number | null;
+  lavaEndedTurn: number | null;
 }
 
 /**
@@ -369,6 +410,18 @@ export interface HeadlessGameConfig {
   shrinkStart?: number;
   shrinkInterval?: number;
   noPulse?: boolean;
+  allowSkillUnlock?: boolean;
+  enabledEnemyTypes?: EnemyType[];
+  lavaEventActive?: boolean;
+  bombEventActive?: boolean;
+  liveEventStartDelayTurns?: number;
+  liveEventStartLatestTurn?: number;
+  pulseBurstMinCount?: number;
+  pulseBurstMaxCount?: number;
+  maxBombSpawns?: number;
+  bombSpawnIntervalTurns?: number;
+  bombMaxActive?: number;
+  lavaEventDurationTurns?: number;
 }
 
 export interface SpawnPhaseResult {
@@ -389,6 +442,7 @@ export interface TournamentGameResult {
   results: BotResult[];
   total_turns: number;
   eliminations: { turn: number; bot: string; cause: string }[];
+  liveEventDebug?: LiveEventDebug;
 }
 
 // ── Bot wrapper ─────────────────────────────────────────────────
@@ -679,9 +733,11 @@ export class HeadlessGame {
   private creepers: Creeper[] = [];
   private ghasts: Ghast[] = [];
   private spiders: Spider[] = [];
+  private bombs: Bomb[] = [];
   private projectiles: Projectile[] = [];
   private nextGhastId = 1;
   private nextSpiderId = 1;
+  private nextBombId = 1;
   private nextProjectileId = 1;
   private enemySpawnTimer = 0;
   private nextCreeperId = 1;
@@ -693,8 +749,23 @@ export class HeadlessGame {
   private pulseWaveCount = 0;
   private pulseBetweenTimer = 0;
   private pulseCooldownTimer = 0;
+  private pulseBurstsTriggered = 0;
+  private pulseBurstLimit = Number.MAX_SAFE_INTEGER;
+  private pulseBurstStartTurns: number[] = [];
   private pulsePhase: 'waiting' | 'wave' | 'between' | 'cooldown' = 'waiting';
   private pulseInitialDelay = PULSE_INTERVAL;
+  private liveEventType: 'none' | 'pulse' | 'bomb' | 'lava' = 'none';
+  private scheduledLiveEventStartTurn = 0;
+  private scheduledLiveEventEndTurn: number | null = null;
+  private nextBombSpawnTurn: number | null = null;
+  private bombSpawnTurns: number[] = [];
+
+  private bombSpawnsTriggered = 0;
+  private lastBombExplodeTurn: number | null = null;
+  private lavaEventConsumed = false;
+  private lavaEventTurnsLeft = 0;
+  private lavaActivatedTurn: number | null = null;
+  private lavaEndedTurn: number | null = null;
 
   // ── Spawn mode state ──
   private cfg: Required<HeadlessGameConfig>;
@@ -719,8 +790,64 @@ export class HeadlessGame {
       shrinkStart: SHRINK_START,
       shrinkInterval: SHRINK_INTERVAL,
       noPulse: false,
+      allowSkillUnlock: true,
+      enabledEnemyTypes: ['creeper', 'ghast', 'spider'],
+      lavaEventActive: false,
+      bombEventActive: false,
+      liveEventStartDelayTurns: 0,
+      liveEventStartLatestTurn: 60,
+      pulseBurstMinCount: 999999,
+      pulseBurstMaxCount: 999999,
+      maxBombSpawns: 999999,
+      bombSpawnIntervalTurns: BOMB_SPAWN_INTERVAL,
+      bombMaxActive: BOMB_MAX_ACTIVE,
+      lavaEventDurationTurns: 0,
       ...config,
     };
+
+    if (!this.cfg.enabledEnemyTypes.length) {
+      this.cfg.enabledEnemyTypes = ['creeper', 'ghast', 'spider'];
+    }
+
+    this.lavaEventActive = this.cfg.lavaEventActive;
+    this.tntEventActive = this.cfg.bombEventActive;
+
+    if (this.cfg.bombEventActive) this.liveEventType = 'bomb';
+    else if (this.cfg.lavaEventActive) this.liveEventType = 'lava';
+    else if (this.cfg.noPulse) this.liveEventType = 'none';
+    else this.liveEventType = 'pulse';
+
+    const startMinTurn = Math.max(0, this.cfg.liveEventStartDelayTurns);
+    let startMaxTurn = this.cfg.liveEventStartLatestTurn ?? (startMinTurn + 60);
+    startMaxTurn = Math.max(startMinTurn, startMaxTurn);
+
+    if (this.liveEventType === 'lava' && this.cfg.lavaEventDurationTurns > 0) {
+      const latestForFullLavaWindow = Math.max(startMinTurn, this.cfg.maxTurns - this.cfg.lavaEventDurationTurns);
+      startMaxTurn = Math.min(startMaxTurn, latestForFullLavaWindow);
+    }
+
+    if (this.liveEventType === 'bomb' && this.cfg.maxBombSpawns > 0) {
+      const requiredBombWindow =
+        Math.max(0, this.cfg.maxBombSpawns - 1) * this.cfg.bombSpawnIntervalTurns + BOMB_FUSE_TURNS;
+      const latestForBombWindow = Math.max(startMinTurn, this.cfg.maxTurns - requiredBombWindow);
+      startMaxTurn = Math.min(startMaxTurn, latestForBombWindow);
+    }
+
+    this.scheduledLiveEventStartTurn = randInt(startMinTurn, startMaxTurn);
+
+    const pulseMin = Math.max(1, this.cfg.pulseBurstMinCount);
+    const pulseMax = Math.max(pulseMin, this.cfg.pulseBurstMaxCount);
+    this.pulseBurstLimit = this.cfg.noPulse ? 0 : randInt(pulseMin, pulseMax);
+    this.pulseInitialDelay = Math.max(PULSE_INTERVAL, this.scheduledLiveEventStartTurn);
+
+    this.nextBombSpawnTurn = this.scheduledLiveEventStartTurn;
+
+    if (this.cfg.lavaEventDurationTurns > 0) {
+      this.lavaEventActive = false;
+      this.lavaEventTurnsLeft = this.cfg.lavaEventDurationTurns;
+      this.scheduledLiveEventEndTurn = this.scheduledLiveEventStartTurn + this.cfg.lavaEventDurationTurns;
+    }
+
     if (this.cfg.spawnMode && this.cfg.tunnelPos) {
       this.tunnelPos = this.cfg.tunnelPos;
     }
@@ -729,13 +856,17 @@ export class HeadlessGame {
     this.spawnItems(this.cfg.itemCount);
     this.spawnTreasures(this.cfg.treasureCount);
     this.spawnExpBottles(this.cfg.expBottleCount);
-    this.spawnCreepers(this.cfg.creeperCount);
-    this.spawnGhasts(GHAST_INITIAL_COUNT);
-    this.spawnSpiders(SPIDER_INITIAL_COUNT);
+    if (this.isEnemyTypeEnabled('creeper')) this.spawnCreepers(this.cfg.creeperCount);
+    if (this.isEnemyTypeEnabled('ghast')) this.spawnGhasts(GHAST_INITIAL_COUNT);
+    if (this.isEnemyTypeEnabled('spider')) this.spawnSpiders(SPIDER_INITIAL_COUNT);
   }
 
   // ── Map generation ────────────────────────────────────────────
   private key(x: number, y: number) { return `${x},${y}`; }
+
+  private isEnemyTypeEnabled(type: EnemyType): boolean {
+    return this.cfg.enabledEnemyTypes.includes(type);
+  }
 
   private generateWalls() {
     for (let x = 0; x < GRID_W; x++) { this.walls.add(this.key(x, 0)); this.walls.add(this.key(x, GRID_H - 1)); }
@@ -1103,6 +1234,7 @@ export class HeadlessGame {
     // unlockSkill closure — captured by the bot's takeTurn call
     const self = this;
     const unlockSkill = (skillId: string): boolean => {
+      if (!self.cfg.allowSkillUnlock) return false;
       if (canUnlock(skillId, bot.unlockedSkills, bot.skillPoints, bot.level)) {
         const skill = SKILL_MAP[skillId];
         bot.unlockedSkills.add(skillId);
@@ -1301,10 +1433,11 @@ export class HeadlessGame {
     if (!this.cfg.noPulse) {
       switch (this.pulsePhase) {
         case 'waiting':
-          if (this.turn >= this.pulseInitialDelay) {
+          if (this.pulseBurstsTriggered < this.pulseBurstLimit && this.turn >= this.pulseInitialDelay) {
             this.pulsePhase = 'wave';
             this.pulseActive = true;
             this.pulseRadius = 0;
+            this.pulseBurstStartTurns.push(this.turn);
           }
           break;
         case 'wave':
@@ -1317,8 +1450,13 @@ export class HeadlessGame {
             if (this.pulseWaveCount >= 2) {
               // Burst complete — enter random cooldown
               this.pulseWaveCount = 0;
-              this.pulseCooldownTimer = randInt(40, 100);
-              this.pulsePhase = 'cooldown';
+              this.pulseBurstsTriggered++;
+              if (this.pulseBurstsTriggered >= this.pulseBurstLimit) {
+                this.pulsePhase = 'waiting';
+              } else {
+                this.pulseCooldownTimer = randInt(40, 100);
+                this.pulsePhase = 'cooldown';
+              }
             } else {
               // Small gap between waves in burst
               this.pulseBetweenTimer = 5;
@@ -1340,8 +1478,33 @@ export class HeadlessGame {
             this.pulsePhase = 'wave';
             this.pulseActive = true;
             this.pulseRadius = 0;
+            this.pulseBurstStartTurns.push(this.turn);
           }
           break;
+      }
+    }
+
+    if (
+      this.cfg.lavaEventDurationTurns > 0 &&
+      this.cfg.lavaEventActive &&
+      !this.lavaEventConsumed &&
+      !this.lavaEventActive &&
+      this.turn >= this.scheduledLiveEventStartTurn
+    ) {
+      this.lavaEventActive = true;
+      this.lavaEventTurnsLeft = this.cfg.lavaEventDurationTurns;
+      this.lavaEventConsumed = true;
+      this.lavaActivatedTurn = this.turn;
+    }
+
+    if (
+      this.cfg.lavaEventDurationTurns > 0 &&
+      this.lavaEventActive
+    ) {
+      this.lavaEventTurnsLeft--;
+      if (this.lavaEventTurnsLeft <= 0) {
+        this.lavaEventActive = false;
+        this.lavaEndedTurn = this.turn;
       }
     }
 
@@ -1381,6 +1544,10 @@ export class HeadlessGame {
       }
     }
 
+    if (this.tntEventActive && this.turn >= this.scheduledLiveEventStartTurn) {
+      this.processBombEvent();
+    }
+
     // Zone damage (Circular)
     const centerX = (this.bounds.minX + this.bounds.maxX) / 2;
     const centerY = (this.bounds.minY + this.bounds.maxY) / 2;
@@ -1405,11 +1572,17 @@ export class HeadlessGame {
     }
 
     // Process creepers (move, fuse, explode)
-    this.processCreepers();
+    if (this.isEnemyTypeEnabled('creeper')) {
+      this.processCreepers();
+    }
 
     // Process enemies (ghasts, spiders, projectiles)
-    this.processGhasts();
-    this.processSpiders();
+    if (this.isEnemyTypeEnabled('ghast')) {
+      this.processGhasts();
+    }
+    if (this.isEnemyTypeEnabled('spider')) {
+      this.processSpiders();
+    }
     this.updateProjectiles();
     this.processPoisonEffects();
 
@@ -1420,10 +1593,10 @@ export class HeadlessGame {
       const ghastCount = this.ghasts.filter(g => g.alive).length;
       const spiderCount = this.spiders.filter(sp => sp.alive).length;
       
-      if (ghastCount < GHAST_MAX_COUNT) {
+      if (this.isEnemyTypeEnabled('ghast') && ghastCount < GHAST_MAX_COUNT) {
         this.spawnGhasts(1);
       }
-      if (spiderCount < SPIDER_MAX_COUNT) {
+      if (this.isEnemyTypeEnabled('spider') && spiderCount < SPIDER_MAX_COUNT) {
         this.spawnSpiders(1);
       }
     }
@@ -2237,6 +2410,106 @@ export class HeadlessGame {
     this.items.delete(key);
   }
 
+  private processBombEvent() {
+    let spawnedBombId: number | null = null;
+    if (
+      this.bombSpawnsTriggered < this.cfg.maxBombSpawns &&
+      this.nextBombSpawnTurn != null &&
+      this.turn >= this.nextBombSpawnTurn &&
+      this.bombs.length < this.cfg.bombMaxActive
+    ) {
+      const spawnedBomb = this.spawnBomb();
+      spawnedBombId = spawnedBomb?.id ?? null;
+      this.nextBombSpawnTurn = spawnedBomb
+        ? this.turn + this.cfg.bombSpawnIntervalTurns
+        : this.turn + 1;
+    }
+
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const bomb = this.bombs[i];
+      // Preserve full fuse duration: a bomb should not lose a tick on its spawn turn.
+      if (spawnedBombId != null && bomb.id === spawnedBombId) continue;
+      bomb.fuse--;
+      if (bomb.fuse <= 0) {
+        this.explodeBomb(bomb);
+        this.bombs.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnBomb(): Bomb | null {
+    for (let attempts = 0; attempts < 300; attempts++) {
+      const x = randInt(2, GRID_W - 3);
+      const y = randInt(2, GRID_H - 3);
+      const k = this.key(x, y);
+      if (this.walls.has(k) || this.tempWalls.has(k) || this.obstacles.has(k)) continue;
+      if (this.bombs.some(b => b.x === x && b.y === y)) continue;
+      if (this.bots.some(b => b.alive && b.x === x && b.y === y)) continue;
+      if (this.creepers.some(c => c.alive && c.x === x && c.y === y)) continue;
+      if (this.ghasts.some(g => g.alive && g.x === x && g.y === y)) continue;
+      if (this.spiders.some(sp => sp.alive && sp.x === x && sp.y === y)) continue;
+
+      const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS };
+      this.bombs.push(bomb);
+      this.bombSpawnsTriggered++;
+      this.bombSpawnTurns.push(this.turn);
+      this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse });
+      return bomb;
+    }
+    return null;
+  }
+
+  private explodeBomb(bomb: Bomb) {
+    this.lastBombExplodeTurn = this.turn;
+    const hits: string[] = [];
+
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const d = Math.abs(bot.x - bomb.x) + Math.abs(bot.y - bomb.y);
+      if (d > BOMB_EXPLOSION_RADIUS) continue;
+      const dmg = Math.max(6, BOMB_BASE_DAMAGE - d * 8);
+      bot.applyDamage(dmg);
+      this.events.push({ type: 'damage', attacker: 'bomb_event', target: bot.id, amount: dmg, pos: [bot.x, bot.y] });
+      hits.push(bot.id);
+      if (!bot.alive) this.eliminate(bot, 'bomb_event');
+    }
+
+    for (const creeper of this.creepers) {
+      if (!creeper.alive) continue;
+      const d = Math.abs(creeper.x - bomb.x) + Math.abs(creeper.y - bomb.y);
+      if (d > BOMB_EXPLOSION_RADIUS) continue;
+      creeper.hp -= Math.max(3, BOMB_BASE_DAMAGE - d * 8);
+      if (creeper.hp <= 0) {
+        creeper.alive = false;
+        this.events.push({ type: 'creeper_killed', pos: [creeper.x, creeper.y], id: creeper.id, killer: 'bomb_event' });
+      }
+    }
+
+    for (const ghast of this.ghasts) {
+      if (!ghast.alive) continue;
+      const d = Math.abs(ghast.x - bomb.x) + Math.abs(ghast.y - bomb.y);
+      if (d > BOMB_EXPLOSION_RADIUS) continue;
+      ghast.hp -= Math.max(4, BOMB_BASE_DAMAGE - d * 7);
+      if (ghast.hp <= 0) {
+        ghast.alive = false;
+        this.events.push({ type: 'enemy_killed', enemyType: 'ghast', pos: [ghast.x, ghast.y], id: ghast.id, killer: 'bomb_event' });
+      }
+    }
+
+    for (const spider of this.spiders) {
+      if (!spider.alive) continue;
+      const d = Math.abs(spider.x - bomb.x) + Math.abs(spider.y - bomb.y);
+      if (d > BOMB_EXPLOSION_RADIUS) continue;
+      spider.hp -= Math.max(4, BOMB_BASE_DAMAGE - d * 7);
+      if (spider.hp <= 0) {
+        spider.alive = false;
+        this.events.push({ type: 'enemy_killed', enemyType: 'spider', pos: [spider.x, spider.y], id: spider.id, killer: 'bomb_event' });
+      }
+    }
+
+    this.events.push({ type: 'bomb_explode', id: bomb.id, pos: [bomb.x, bomb.y], hits });
+  }
+
   /** Process all living creepers: idle until a bot comes near, then aggro and chase */
   private processCreepers() {
     for (const creeper of this.creepers) {
@@ -2945,6 +3218,7 @@ export class HeadlessGame {
       spiders: this.spiders.filter(sp => sp.alive).map(sp => ({
         id: sp.id, x: sp.x, y: sp.y, hp: sp.hp, maxHp: sp.maxHp, alive: sp.alive,
       })),
+      bombs: this.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, fuse: b.fuse })),
       projectiles: this.projectiles.map(p => ({
         id: p.id,
         x: p.x,
@@ -2975,7 +3249,11 @@ export class HeadlessGame {
       }
 
       this.processTurn();
-      if (this.turn % captureEvery === 0 || this.botsAlive <= 1 || this.botExitedTunnel) {
+      const hasCriticalReplayEvent = this.events.some((evt) => {
+        if (evt.type === 'bomb_spawn' || evt.type === 'bomb_explode') return true;
+        return evt.type === 'damage' && evt.attacker === 'floor_is_lava';
+      });
+      if (this.turn % captureEvery === 0 || hasCriticalReplayEvent || this.botsAlive <= 1 || this.botExitedTunnel) {
         this.frames.push(this.captureFrame());
       }
     }
@@ -2998,12 +3276,39 @@ export class HeadlessGame {
         xp: b.xp, level: b.level,
       }));
 
-    return { frames: this.frames, results, total_turns: this.turn, eliminations: this.eliminations, botErrors: this.botErrors.length > 0 ? this.botErrors : undefined };
+    const bombDebugEndTurn =
+      this.lastBombExplodeTurn ??
+      (this.bombSpawnTurns.length > 0
+        ? this.bombSpawnTurns[this.bombSpawnTurns.length - 1] + BOMB_FUSE_TURNS
+        : null);
+
+    const liveEventDebug: LiveEventDebug = {
+      type: this.liveEventType,
+      startTurn: this.scheduledLiveEventStartTurn,
+      endTurn: this.liveEventType === 'bomb' ? bombDebugEndTurn : this.scheduledLiveEventEndTurn,
+      pulseBurstLimit: this.pulseBurstLimit,
+      pulseBurstsTriggered: this.pulseBurstsTriggered,
+      pulseBurstStartTurns: [...this.pulseBurstStartTurns],
+      bombSpawnLimit: this.cfg.maxBombSpawns,
+      bombSpawnsTriggered: this.bombSpawnsTriggered,
+      bombSpawnTurns: [...this.bombSpawnTurns],
+      lavaActivatedTurn: this.lavaActivatedTurn,
+      lavaEndedTurn: this.lavaEndedTurn,
+    };
+
+    return {
+      frames: this.frames,
+      results,
+      total_turns: this.turn,
+      eliminations: this.eliminations,
+      botErrors: this.botErrors.length > 0 ? this.botErrors : undefined,
+      liveEventDebug,
+    };
   }
 }
 
 // ── Tournament Game — Spawn Phase + Main Battle ────────────────
-const SPAWN_MAX_TURNS = 200;
+export const SPAWN_MAX_TURNS = 200;
 const SPAWN_SHRINK_START = 60;
 const SPAWN_SHRINK_INTERVAL = 8;
 const SPAWN_ITEM_COUNT = 10;
@@ -3044,6 +3349,7 @@ export class TournamentGame {
   static runSpawnPhase(
     botEntries: { code: string; botId: string }[],
     carriedLevels?: Record<string, { xp: number; level: number; armorReduction: number; pushDmgMult: number }>,
+    spawnConfig?: Partial<HeadlessGameConfig>,
   ): {
     spawnFrames: Record<string, GameFrame[]>;
     spawnStates: Record<string, SpawnPhaseResult>;
@@ -3054,6 +3360,7 @@ export class TournamentGame {
     for (const entry of botEntries) {
       const tunnelPos = { x: GRID_W - 2, y: Math.floor(GRID_H / 2) };
       const spawnGame = new HeadlessGame({
+        ...spawnConfig,
         spawnMode: true,
         tunnelPos,
         maxTurns: SPAWN_MAX_TURNS,
@@ -3064,6 +3371,8 @@ export class TournamentGame {
         shrinkStart: SPAWN_SHRINK_START,
         shrinkInterval: SPAWN_SHRINK_INTERVAL,
         noPulse: true,
+        lavaEventActive: false,
+        bombEventActive: false,
       });
 
       // If carried levels exist for this bot, add with state so spawn starts at carried level
@@ -3098,8 +3407,10 @@ export class TournamentGame {
     botEntries: { code: string; botId: string }[],
     spawnStates: Record<string, SpawnPhaseResult>,
     maxTurns?: number,
-  ): { mainFrames: GameFrame[]; results: BotResult[]; total_turns: number; eliminations: { turn: number; bot: string; cause: string }[] } {
+    mainConfig?: Partial<HeadlessGameConfig>,
+  ): { mainFrames: GameFrame[]; results: BotResult[]; total_turns: number; eliminations: { turn: number; bot: string; cause: string }[]; liveEventDebug?: LiveEventDebug } {
     const mainGame = new HeadlessGame({
+      ...mainConfig,
       maxTurns: maxTurns ?? MAIN_MATCH_MAX_TURNS,
     });
 
@@ -3127,6 +3438,7 @@ export class TournamentGame {
       results: mainResult.results,
       total_turns: mainResult.total_turns,
       eliminations: mainResult.eliminations,
+      liveEventDebug: mainResult.liveEventDebug,
     };
   }
 
@@ -3195,6 +3507,10 @@ export class TournamentGame {
         pulse: { active: false, radius: 0 },
         events,
         creepers: [...templateFrame.creepers],
+        ghasts: [...templateFrame.ghasts],
+        spiders: [...templateFrame.spiders],
+        bombs: [...templateFrame.bombs],
+        projectiles: [...templateFrame.projectiles],
         phase: 'battle',
         burningGround: [],
         stormZones: [],

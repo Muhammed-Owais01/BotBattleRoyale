@@ -46,6 +46,7 @@ interface GameFrame {
   creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
   ghasts?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean; facing?: 1 | -1 }[];
   spiders?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean }[];
+  bombs?: { id: number; x: number; y: number; fuse: number }[];
   projectiles?: { id: number; x: number; y: number; angle: number }[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
@@ -100,6 +101,8 @@ interface Props {
   enableManualCamera?: boolean;
   lavaEventActive?: boolean;
   tntEventActive?: boolean;
+  liveEventStartTurn?: number;
+  liveEventEndTurn?: number;
 }
 
 /* ───────── constants ───────── */
@@ -612,7 +615,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
 /* ═══════════════════════════════════════════════════════ */
 /*  GAME RENDERER COMPONENT                               */
 /* ═══════════════════════════════════════════════════════ */
-export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId, fullscreenLiveControls, enableManualCamera = false, lavaEventActive = false, tntEventActive = false }: Props) {
+export default function GameRenderer({ frames, results, onComplete, theme = 'moss_block', onFrameChange, live = false, highlightBotId, fullscreenLiveControls, enableManualCamera = false, lavaEventActive = false, tntEventActive = false, liveEventStartTurn = 0, liveEventEndTurn }: Props) {
   const MAP_W = GRID_W * CELL;
   const MAP_H = GRID_H * CELL;
   const CAMERA_MIN_ZOOM = 1;
@@ -1769,6 +1772,59 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             }
           }
 
+          /* ── server bombs (round event) ── */
+          if (frame.bombs) {
+            for (const bomb of frame.bombs) {
+              const bx = bomb.x * CELL + CELL / 2;
+              const by = bomb.y * CELL + CELL / 2;
+              const fuseProgress = Math.max(0, Math.min(1, (4 - bomb.fuse) / 4));
+              const flashSpeed = 8 + fuseProgress * 18;
+              const flash = Math.max(0, Math.sin(globalTime * flashSpeed));
+              const pulseScale = 0.96 + flash * (0.08 + fuseProgress * 0.22);
+
+              const warningRing = new Graphics();
+              warningRing.circle(bx, by, CELL * (0.52 + flash * 0.18));
+              warningRing.stroke({ color: 0xff5500, width: 2 + fuseProgress * 2, alpha: 0.35 + flash * 0.35 });
+              projectileLayer.addChild(warningRing);
+
+              if (tntTexture) {
+                const sp = new Sprite(tntTexture);
+                sp.anchor.set(0.5, 0.5);
+                sp.width = CELL * 0.95 * pulseScale;
+                sp.height = CELL * 0.95 * pulseScale;
+                sp.x = bx;
+                sp.y = by;
+                sp.alpha = 0.88 + flash * 0.12;
+                projectileLayer.addChild(sp);
+              } else {
+                const g = new Graphics();
+                g.roundRect(bx - CELL * 0.42, by - CELL * 0.42, CELL * 0.84, CELL * 0.84, 4);
+                g.fill(0xcc2222);
+                g.roundRect(bx - CELL * 0.42, by - CELL * 0.05, CELL * 0.84, CELL * 0.18, 2);
+                g.fill(0xffffff);
+                g.scale.set(pulseScale, pulseScale);
+                g.x = bx - (bx * pulseScale - bx);
+                g.y = by - (by * pulseScale - by);
+                projectileLayer.addChild(g);
+              }
+
+              const fuseText = new Text({
+                text: `${Math.max(0, bomb.fuse)}`,
+                style: new TextStyle({
+                  fontSize: 11,
+                  fill: 0xffe066,
+                  fontWeight: 'bold',
+                  fontFamily: 'monospace',
+                }),
+              });
+              fuseText.anchor.set(0.5, 1);
+              fuseText.x = bx;
+              fuseText.y = by - CELL * 0.45;
+              fuseText.alpha = 0.8 + flash * 0.2;
+              projectileLayer.addChild(fuseText);
+            }
+          }
+
           /* ── poison indicator (events) ── */
           if (frame.events) {
             for (const evt of frame.events) {
@@ -2449,8 +2505,16 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         // Advance VFX Engine
         if (vfxEngine) vfxEngine.update(ticker.deltaMS / 1000);
 
+        const liveEventFrame = framesRef.current[state.frameIndex];
+        const currentTurn = liveEventFrame?.turn ?? 0;
+        const liveEventWindowOpen =
+          currentTurn >= liveEventStartTurn &&
+          (liveEventEndTurn == null || currentTurn <= liveEventEndTurn);
+        const lavaEnabledNow = lavaEventActive && liveEventWindowOpen;
+        const tntEnabledNow = tntEventActive && liveEventWindowOpen;
+
         /* ── Live Event: Floor is Lava ── */
-        if (lavaEventActive && !lavaEventRendered) {
+        if (lavaEnabledNow && !lavaEventRendered) {
           lavaEventRendered = true;
           destroyContainerChildren(lavaEventLayer);
           const lavaTex = getTexture('lava');
@@ -2486,13 +2550,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               }
             }
           }
-        } else if (!lavaEventActive && lavaEventRendered) {
+        } else if (!lavaEnabledNow && lavaEventRendered) {
           lavaEventRendered = false;
           destroyContainerChildren(lavaEventLayer);
         }
 
         // Lava damage: if active, damage bots standing on lava cells (every 15 ticks)
-        if (lavaEventActive && state.frameIndex % 15 === 0) {
+        if (lavaEnabledNow && state.frameIndex % 15 === 0) {
           const currentFrame = framesRef.current[state.frameIndex];
           if (currentFrame?.bots) {
             for (const bot of currentFrame.bots) {
@@ -2520,7 +2584,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         }
 
         /* ── Live Event: TNT Rain ── */
-        if (tntEventActive && !tntEventRendered) {
+        if (tntEnabledNow && !tntEventRendered) {
           tntEventRendered = true;
           // Spawn initial TNT blocks
           const currentFrame = framesRef.current[state.frameIndex];
@@ -2590,14 +2654,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             tntEventLayer.addChild(tntContainer);
             tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true });
           }
-        } else if (!tntEventActive && tntEventRendered) {
+        } else if (!tntEnabledNow && tntEventRendered) {
           tntEventRendered = false;
           destroyContainerChildren(tntEventLayer);
           tntBlocks.length = 0;
         }
 
         // TNT proximity check and explosion logic
-        if (tntEventActive) {
+        if (tntEnabledNow) {
           const currentFrame = framesRef.current[state.frameIndex];
           const aliveBots = currentFrame?.bots?.filter(b => b.alive) ?? [];
 
@@ -2686,7 +2750,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
                 // Respawn a new TNT after explosion
                 setTimeout(() => {
-                  if (!tntEventActive) return;
+                  if (!tntEnabledNow) return;
                   const wallSetLocal = new Set<string>();
                   const frame = framesRef.current[state.frameIndex];
                   const aliveBotsAtRespawn = frame?.bots?.filter((b) => b.alive) ?? [];
@@ -2832,7 +2896,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.lastVfxFrame = -1;
       if (vfxEngine) vfxEngine.destroy();
     };
-  }, [theme, lavaEventActive, tntEventActive, routeAbilitySoundEvent, stopAbilityLoopSounds, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
+  }, [theme, lavaEventActive, tntEventActive, liveEventStartTurn, liveEventEndTurn, routeAbilitySoundEvent, stopAbilityLoopSounds, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
   useEffect(() => {
     applyCameraTransform();

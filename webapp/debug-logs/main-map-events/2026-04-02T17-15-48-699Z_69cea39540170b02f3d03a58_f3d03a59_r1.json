@@ -1,0 +1,132 @@
+{
+  "createdAt": "2026-04-02T17:15:48.700Z",
+  "tournamentId": "69cea39540170b02f3d03a58",
+  "matchId": "f3d03a59",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 28,
+    "endTurn": null,
+    "pulseBurstLimit": 3,
+    "pulseBurstsTriggered": 3,
+    "pulseBurstStartTurns": [
+      30,
+      249,
+      477
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": [
+      42,
+      44,
+      122,
+      124,
+      262,
+      264,
+      340,
+      342,
+      344
+    ]
+  },
+  "timeline": [
+    {
+      "turn": 42,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 44,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 122,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 124,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 262,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 264,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 340,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 342,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 344,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

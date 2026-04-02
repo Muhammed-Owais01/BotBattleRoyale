@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { HeadlessGame, loadBotFromCode } from '@/lib/game-engine';
+import { buildRoundGameConfig, normalizeRoundNumber } from '@/lib/round-rules';
 
 export async function POST(req: Request) {
   let botId = 'local_bot';
@@ -22,8 +23,10 @@ export async function POST(req: Request) {
     }
   }
 
-  const { code } = await req.json();
+  const { code, round_number } = await req.json();
   if (!code) return NextResponse.json({ error: 'Missing code' }, { status: 400 });
+
+  const roundNumber = normalizeRoundNumber(round_number);
 
   // Step 1: Validate bot code compiles and can be instantiated
   try {
@@ -84,11 +87,11 @@ export async function POST(req: Request) {
 
   // Step 3: Run the full simulation
   try {
-    const game = new HeadlessGame();
+    const game = new HeadlessGame(buildRoundGameConfig(roundNumber, { includeLiveEvents: false }));
     game.addBotFromCode(code, botId);
     game.addDefaultBots(4);
     const result = game.runFull(2);
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, round_number: roundNumber });
   } catch (e: any) {
     return NextResponse.json({
       error: `Simulation crashed: ${e.message}`,

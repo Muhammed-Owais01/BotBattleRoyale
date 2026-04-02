@@ -32,6 +32,7 @@ interface GameResult {
   frames: any[];
   results: any[];
   total_turns: number;
+  round_number?: number;
   botErrors?: { bot: string; turn: number; message: string }[];
 }
 
@@ -50,6 +51,7 @@ export default function PlaygroundPage() {
   const [arenaTheme, setArenaTheme] = useState<ArenaTheme>('moss_block');
   const [submissionsLocked, setSubmissionsLocked] = useState(false);
   const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
+  const [practiceRound, setPracticeRound] = useState<1 | 2 | 3>(1);
 
   // Poll competition status for submission lock
   useEffect(() => {
@@ -59,6 +61,9 @@ export default function PlaygroundPage() {
         if (res.ok) {
           const data = await res.json();
           setSubmissionsLocked(data.active && data.submissions_locked);
+          if (data?.round_number >= 1 && data?.round_number <= 3) {
+            setPracticeRound(data.round_number as 1 | 2 | 3);
+          }
         }
       } catch { /* ignore */ }
     };
@@ -107,7 +112,7 @@ export default function PlaygroundPage() {
       const res = await fetch('/api/playground/run', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ code, bot_name: botName }),
+        body: JSON.stringify({ code, bot_name: botName, round_number: practiceRound }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -224,6 +229,19 @@ export default function PlaygroundPage() {
         </div>
 
         <div className="h-8 w-[1px] bg-mc-border mx-2" />
+
+        <div className="flex items-center gap-2">
+          <label className="font-pixel text-xs text-mc-textMuted">Practice Round</label>
+          <select
+            value={practiceRound}
+            onChange={(e) => setPracticeRound(Number(e.target.value) as 1 | 2 | 3)}
+            className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-2 focus:outline-none"
+          >
+            <option value={1}>Round 1</option>
+            <option value={2}>Round 2</option>
+            <option value={3}>Round 3</option>
+          </select>
+        </div>
 
         <div className="flex gap-3 items-center">
           <button onClick={() => setShowEditor(!showEditor)}
@@ -345,6 +363,11 @@ export default function PlaygroundPage() {
           <div className="mc-block-border shadow-mc-raised bg-mc-black overflow-hidden">
             <div className="bg-mc-black border-b-2 border-mc-grass px-3 py-1">
               <span className="font-pixel text-xs text-mc-grass">⚔ Battle Arena</span>
+            </div>
+            <div className="px-3 py-1 border-b border-mc-border bg-mc-stone/60">
+              <span className="font-pixel text-[10px] text-mc-textMuted">
+                Round {practiceRound} rules active. Live events are disabled in Playground.
+              </span>
             </div>
             <div className="flex items-center gap-4 px-4 py-2">
               <div className="flex items-center gap-2">

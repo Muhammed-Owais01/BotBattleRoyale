@@ -218,6 +218,7 @@ export interface MatchReplayDoc {
   main_frames: any[];
   spawn_frames: Record<string, any[]>;
   results: any[];
+  live_event_debug?: any;
   created_at: Date;
 }
 
@@ -227,6 +228,7 @@ export async function saveMatchReplay(
   mainFrames: any[],
   spawnFrames: Record<string, any[]>,
   results: any[],
+  liveEventDebug?: any,
 ) {
   const db = await getDb();
   // Upsert: replace if exists for this match
@@ -239,6 +241,7 @@ export async function saveMatchReplay(
         main_frames: mainFrames,
         spawn_frames: spawnFrames,
         results,
+        live_event_debug: liveEventDebug,
         created_at: new Date(),
       },
     },

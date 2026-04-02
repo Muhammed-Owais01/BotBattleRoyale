@@ -1,0 +1,137 @@
+{
+  "createdAt": "2026-04-02T17:36:20.366Z",
+  "tournamentId": "69cea89040170b02f3d03a5c",
+  "matchId": "f3d03a5d",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 61,
+    "endTurn": null,
+    "pulseBurstLimit": 2,
+    "pulseBurstsTriggered": 1,
+    "pulseBurstStartTurns": [
+      61,
+      310
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": [
+      62,
+      78,
+      80,
+      80,
+      160,
+      332,
+      334,
+      390,
+      412,
+      414
+    ]
+  },
+  "timeline": [
+    {
+      "turn": 62,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "admin_my_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 78,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user1_my_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 80,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user1_my_bot",
+          "amount": 5
+        },
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 160,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 332,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 334,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 390,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "admin_my_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 412,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 414,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

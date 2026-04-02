@@ -8,10 +8,11 @@ import {
   Shield, Users, Trophy, Play, Plus, Trash2, ChevronDown,
   ChevronUp, ArrowRight, Crown, Skull, CheckCircle, Circle, Clock,
   Swords, UserPlus, Shuffle, Settings, ArrowLeft, Eye, RotateCcw, RefreshCw, Timer,
-  Lock, Unlock, ArrowRightCircle, MoveRight, GripVertical, X, Edit3, Save,
+  Lock, Unlock, ArrowRightCircle, MoveRight, GripVertical, X, Edit3, Save, ExternalLink, Copy,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getBotSpritePath } from '@/lib/botSprite';
+import { getRoundGameplayRules } from '@/lib/round-rules';
 
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
 
@@ -80,6 +81,23 @@ interface Tournament {
   auto_submitted?: string[];
 }
 
+interface ReplayViewData {
+  frames: any[];
+  results: any[];
+  playback_start?: number;
+  round_number?: number;
+  live_event_debug?: any;
+  debug_log_path?: string;
+}
+
+interface ReplayLiveEventFlags {
+  lavaEventActive: boolean;
+  tntEventActive: boolean;
+  liveEventStartTurn: number;
+  liveEventEndTurn?: number;
+  eventType: 'pulse' | 'bomb' | 'lava' | 'unknown';
+}
+
 export default function TournamentPage() {
   const { user, token, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -100,10 +118,12 @@ export default function TournamentPage() {
   ]);
 
   // Match viewer state
-  const [viewingMatch, setViewingMatch] = useState<{ frames: any[]; results: any[]; playback_start?: number } | null>(null);
+  const [viewingMatch, setViewingMatch] = useState<ReplayViewData | null>(null);
+  const [replayFrameIndex, setReplayFrameIndex] = useState(0);
   const [runningMatch, setRunningMatch] = useState<string | null>(null);
   const [loadingReplay, setLoadingReplay] = useState<string | null>(null);
-  const [replayCache, setReplayCache] = useState<Record<string, { frames: any[]; results: any[] }>>({});
+  const [replayCache, setReplayCache] = useState<Record<string, ReplayViewData>>({});
+  const [latestDebugLogPath, setLatestDebugLogPath] = useState<string | null>(null);
 
   // Admin playback sync
   const [adminPlaybackReady, setAdminPlaybackReady] = useState(false);
@@ -385,6 +405,82 @@ export default function TournamentPage() {
     toast.success('Round config updated');
   };
 
+  const resolveLiveEventFlags = (roundNumber?: number, frames?: any[]): ReplayLiveEventFlags => {
+    const explicitDebug = viewingMatch?.live_event_debug;
+    if (explicitDebug && typeof explicitDebug === 'object') {
+      const inferredType: 'pulse' | 'bomb' | 'lava' | 'unknown' =
+        explicitDebug.type && explicitDebug.type !== 'none'
+          ? explicitDebug.type
+          : (explicitDebug.bombSpawnsTriggered ?? 0) > 0
+            ? 'bomb'
+            : explicitDebug.lavaActivatedTurn != null
+              ? 'lava'
+              : (explicitDebug.pulseBurstsTriggered ?? 0) > 0
+                ? 'pulse'
+                : 'unknown';
+      const inferredStart =
+        explicitDebug.startTurn ??
+        (inferredType === 'lava' ? explicitDebug.lavaActivatedTurn : undefined) ??
+        (inferredType === 'bomb' ? explicitDebug.bombSpawnTurns?.[0] : undefined) ??
+        0;
+      const inferredEnd =
+        explicitDebug.endTurn ??
+        (inferredType === 'lava' ? (explicitDebug.lavaEndedTurn ?? undefined) : undefined);
+      return {
+        lavaEventActive: inferredType === 'lava',
+        tntEventActive: inferredType === 'bomb',
+        liveEventStartTurn: inferredStart,
+        liveEventEndTurn: inferredEnd,
+        eventType: inferredType,
+      };
+    }
+
+    if (roundNumber && roundNumber >= 1 && roundNumber <= 3) {
+      const rules = getRoundGameplayRules(roundNumber);
+      const liveEventEndTurn =
+        rules.lavaEventDurationTurns != null
+          ? rules.liveEventStartDelayTurns + rules.lavaEventDurationTurns
+          : undefined;
+      return {
+        lavaEventActive: rules.liveEvent === 'lava',
+        tntEventActive: rules.liveEvent === 'bomb',
+        liveEventStartTurn: rules.liveEventStartDelayTurns,
+        liveEventEndTurn,
+        eventType: rules.liveEvent === 'none' ? 'unknown' : rules.liveEvent,
+      };
+    }
+
+    let sawLava = false;
+    let firstLavaTurn: number | null = null;
+    let lastLavaTurn: number | null = null;
+    let firstBombTurn: number | null = null;
+    if (Array.isArray(frames)) {
+      for (const frame of frames) {
+        const events = frame?.events;
+        if (!Array.isArray(events)) continue;
+        for (const evt of events) {
+          if (evt?.type === 'bomb_spawn' || evt?.type === 'bomb_explode') {
+            if (firstBombTurn == null) firstBombTurn = frame?.turn ?? 0;
+          }
+          if (evt?.attacker === 'floor_is_lava') {
+            sawLava = true;
+            if (firstLavaTurn == null) firstLavaTurn = frame?.turn ?? 0;
+            lastLavaTurn = frame?.turn ?? 0;
+          }
+        }
+      }
+    }
+    const liveEventStartTurn = firstBombTurn ?? firstLavaTurn ?? 0;
+    const liveEventEndTurn = lastLavaTurn ?? undefined;
+    return {
+      lavaEventActive: sawLava,
+      tntEventActive: firstBombTurn != null,
+      liveEventStartTurn,
+      liveEventEndTurn,
+      eventType: firstBombTurn != null ? 'bomb' : sawLava ? 'lava' : 'unknown',
+    };
+  };
+
   const moveParticipant = async (subId: string, fromMatchId: string, toMatchId: string) => {
     const phase = activeTournament?.competition_phase ?? '';
     const roundNumber = phase.includes('1') ? 1 : phase.includes('2') ? 2 : 3;
@@ -401,6 +497,7 @@ export default function TournamentPage() {
     if (!token || !activeTournament) return;
     setRunningMatch(matchId);
     setViewingMatch(null);
+    setReplayFrameIndex(0);
     try {
       const res = await fetch(`/api/admin/tournaments/${activeTournament.id}`, {
         method: 'POST',
@@ -414,9 +511,20 @@ export default function TournamentPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      const matchData = { frames: data.frames, results: data.results, playback_start: data.playback_start as number | undefined };
+      const matchData: ReplayViewData = {
+        frames: data.frames,
+        results: data.results,
+        playback_start: data.playback_start as number | undefined,
+        round_number: roundNumber,
+        live_event_debug: data.live_event_debug,
+        debug_log_path: data.debug_log_path,
+      };
       setViewingMatch(matchData);
+      setReplayFrameIndex(0);
       setReplayCache(prev => ({ ...prev, [matchId]: matchData }));
+      if (typeof data.debug_log_path === 'string' && data.debug_log_path.length > 0) {
+        setLatestDebugLogPath(data.debug_log_path);
+      }
       await refreshTournament(activeTournament.id);
       toast.success(`Match completed — ${data.total_turns} turns`);
     } catch (e: any) {
@@ -425,9 +533,14 @@ export default function TournamentPage() {
     setRunningMatch(null);
   };
 
-  const loadReplay = async (matchId: string) => {
+  const loadReplay = async (matchId: string, roundNumber?: number) => {
     if (replayCache[matchId]) {
-      setViewingMatch(replayCache[matchId]);
+      const cached = replayCache[matchId];
+      setViewingMatch({
+        ...cached,
+        round_number: roundNumber ?? cached.round_number,
+      });
+      setReplayFrameIndex(0);
       return;
     }
     if (!token || !activeTournament) return;
@@ -440,8 +553,10 @@ export default function TournamentPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No replay found');
-      const matchData = { frames: data.frames, results: data.results };
+      const matchData: ReplayViewData = { frames: data.frames, results: data.results, round_number: roundNumber };
+      matchData.live_event_debug = data.live_event_debug;
       setViewingMatch(matchData);
+      setReplayFrameIndex(0);
       setReplayCache(prev => ({ ...prev, [matchId]: matchData }));
     } catch (e: any) {
       toast.error(`Replay: ${e.message}`);
@@ -458,6 +573,45 @@ export default function TournamentPage() {
   const getParticipantBotName = (subId: string): string => {
     const p = activeTournament?.participants.find(p => p.submission_id === subId);
     return p?.bot_name ?? 'unknown';
+  };
+
+  const replayLiveEvent = resolveLiveEventFlags(viewingMatch?.round_number, viewingMatch?.frames);
+  const replayTurn = viewingMatch?.frames?.[replayFrameIndex]?.turn ?? 0;
+  const replayEventActive =
+    replayTurn >= replayLiveEvent.liveEventStartTurn &&
+    (replayLiveEvent.liveEventEndTurn == null || replayTurn <= replayLiveEvent.liveEventEndTurn);
+  const visibleDebugLogPath = viewingMatch?.debug_log_path ?? latestDebugLogPath;
+
+  const toFileUrl = (localPath: string): string => {
+    const slashNormalized = localPath.replace(/\\/g, '/');
+    if (/^[A-Za-z]:\//.test(slashNormalized)) {
+      return `file:///${slashNormalized}`;
+    }
+    return `file://${slashNormalized}`;
+  };
+
+  const openDebugLog = () => {
+    if (!visibleDebugLogPath) {
+      toast.error('No debug log path available yet');
+      return;
+    }
+    const opened = window.open(toFileUrl(visibleDebugLogPath), '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      toast.error('Could not open file directly. Use Copy Path.');
+    }
+  };
+
+  const copyDebugLogPath = async () => {
+    if (!visibleDebugLogPath) {
+      toast.error('No debug log path available yet');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(visibleDebugLogPath);
+      toast.success('Debug log path copied');
+    } catch {
+      toast.error('Clipboard copy failed');
+    }
   };
 
   if (authLoading || !user?.is_admin) {
@@ -990,7 +1144,7 @@ export default function TournamentPage() {
                   onRun={() => runMatch(currentRound, match.match_id,
                     currentRoundConfig?.winners_per_match,
                     currentRoundConfig?.losers_per_match)}
-                  onReplay={() => loadReplay(match.match_id)}
+                  onReplay={() => loadReplay(match.match_id, currentRound)}
                   onStartMove={(subId) => setMovingParticipant({ subId, fromMatchId: match.match_id })}
                   onConfirmMove={(toMatchId) => movingParticipant && moveParticipant(movingParticipant.subId, movingParticipant.fromMatchId, toMatchId)}
                   onCancelMove={() => setMovingParticipant(null)}
@@ -1199,6 +1353,40 @@ export default function TournamentPage() {
                 Close (Esc)
               </button>
             </div>
+            <div className="px-4 py-2 bg-mc-stone/80 border-b border-mc-border flex flex-wrap items-center gap-3">
+              <span className="font-pixel text-[10px] text-mc-textPrimary">
+                Live Event: {replayLiveEvent.eventType.toUpperCase()}
+              </span>
+              <span className="font-mono text-[11px] text-mc-textMuted">Turn {replayTurn}</span>
+              <span className="font-mono text-[11px] text-mc-textMuted">Start {replayLiveEvent.liveEventStartTurn}</span>
+              <span className="font-mono text-[11px] text-mc-textMuted">
+                End {replayLiveEvent.liveEventEndTurn ?? '-'}
+              </span>
+              <span className={`font-pixel text-[10px] ${replayEventActive ? 'text-mc-grass' : 'text-mc-redstone'}`}>
+                {replayEventActive ? 'ACTIVE' : 'INACTIVE'}
+              </span>
+              {visibleDebugLogPath && (
+                <>
+                  <span className="font-mono text-[10px] text-mc-cobbleLight truncate max-w-[520px]" title={visibleDebugLogPath}>
+                    Log: {visibleDebugLogPath}
+                  </span>
+                  <button
+                    onClick={openDebugLog}
+                    className="mc-btn !py-0.5 !px-2 !text-[10px] flex items-center gap-1"
+                    title="Open latest debug log file"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Open Log
+                  </button>
+                  <button
+                    onClick={copyDebugLogPath}
+                    className="mc-btn !py-0.5 !px-2 !text-[10px] flex items-center gap-1"
+                    title="Copy latest debug log path"
+                  >
+                    <Copy className="w-3 h-3" /> Copy Path
+                  </button>
+                </>
+              )}
+            </div>
             {!adminPlaybackReady && adminCountdown != null && (
               <div className="px-4 py-2 bg-mc-stone border-b border-mc-border">
                 <p className="font-pixel text-xs text-mc-gold flex items-center gap-2">
@@ -1209,7 +1397,12 @@ export default function TournamentPage() {
             )}
             <div className="flex-1 min-h-0" style={{ height: '70vh' }}>
               {adminPlaybackReady ? (
-                <GameRenderer frames={viewingMatch.frames} results={viewingMatch.results} />
+                <GameRenderer
+                  frames={viewingMatch.frames}
+                  results={viewingMatch.results}
+                  onFrameChange={setReplayFrameIndex}
+                  {...replayLiveEvent}
+                />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-6 bg-[#1a1a2e]">
                   <div className="font-pixel text-5xl text-mc-gold animate-bounce">
@@ -1512,7 +1705,7 @@ function RoundCard({
   runningMatch: string | null;
   loadingReplay: string | null;
   onRunMatch: (roundNumber: number, matchId: string) => void;
-  onLoadReplay: (matchId: string) => void;
+  onLoadReplay: (matchId: string, roundNumber?: number) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const bracketColor = round.bracket === 'winners' ? 'text-mc-gold' :
@@ -1552,7 +1745,7 @@ function RoundCard({
                   }`}>{match.status}</span>
                 <div className="flex-1" />
                 {match.status === 'completed' && (
-                  <button onClick={() => onLoadReplay(match.match_id)}
+                  <button onClick={() => onLoadReplay(match.match_id, round.round_number)}
                     disabled={loadingReplay === match.match_id}
                     className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1 disabled:opacity-50">
                     {loadingReplay === match.match_id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
