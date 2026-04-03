@@ -128,6 +128,32 @@ const LEVEL_UP_SOUND_CANDIDATES = [
   '/sounds/level_up.wav',
 ];
 
+type EventSoundId = 'creeper_death' | 'tnt_explosion';
+
+const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
+  creeper_death: [
+    '/sounds/death.ogg',
+    '/sounds/death.wav',
+    '/death.ogg',
+  ],
+  tnt_explosion: [
+    '/sounds/explosion.ogg',
+    '/sounds/Explosion1.ogg',
+    '/explosion.ogg',
+    '/Explosion1.ogg',
+  ],
+};
+
+const EVENT_SOUND_VOLUMES: Record<EventSoundId, number> = {
+  creeper_death: 0.48,
+  tnt_explosion: 0.56,
+};
+
+const EVENT_SOUND_COOLDOWNS_MS: Record<EventSoundId, number> = {
+  creeper_death: 120,
+  tnt_explosion: 160,
+};
+
 type AbilitySoundId =
   | 'barrier_wall'
   | 'dash'
@@ -631,6 +657,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const levelUpSoundRef = useRef<HTMLAudioElement | null>(null);
   const levelUpSoundPathRef = useRef<string>('');
   const levelUpSoundDisabledRef = useRef(false);
+  const eventSoundCacheRef = useRef<Map<EventSoundId, HTMLAudioElement>>(new Map());
+  const eventSoundPathRef = useRef<Map<EventSoundId, string>>(new Map());
+  const eventSoundCooldownRef = useRef<Map<EventSoundId, number>>(new Map());
   const abilitySoundCacheRef = useRef<Map<AbilitySoundId, HTMLAudioElement>>(new Map());
   const abilitySoundCooldownRef = useRef<Map<AbilitySoundId, number>>(new Map());
   const activeAbilityLoopsRef = useRef<Map<AbilitySoundId, HTMLAudioElement>>(new Map());
@@ -700,6 +729,36 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const clearAbilitySoundInterval = useCallback((intervalId: ReturnType<typeof setInterval>) => {
     clearInterval(intervalId);
     abilitySoundIntervalsRef.current.delete(intervalId);
+  }, []);
+
+  const playEventOneShot = useCallback(async (soundId: EventSoundId) => {
+    const now = Date.now();
+    const cooldown = EVENT_SOUND_COOLDOWNS_MS[soundId] ?? 0;
+    const lastPlayed = eventSoundCooldownRef.current.get(soundId) ?? 0;
+    if (now - lastPlayed < cooldown) return;
+    eventSoundCooldownRef.current.set(soundId, now);
+
+    const candidates = EVENT_SOUND_PATH_CANDIDATES[soundId] ?? [];
+    for (const path of candidates) {
+      try {
+        const existingPath = eventSoundPathRef.current.get(soundId);
+        let audio = eventSoundCacheRef.current.get(soundId);
+        if (!audio || existingPath !== path) {
+          audio = new Audio(path);
+          audio.preload = 'auto';
+          eventSoundCacheRef.current.set(soundId, audio);
+          eventSoundPathRef.current.set(soundId, path);
+        }
+
+        audio.loop = false;
+        audio.volume = EVENT_SOUND_VOLUMES[soundId] ?? 0.5;
+        audio.currentTime = 0;
+        await audio.play();
+        return;
+      } catch {
+        // Try next candidate sound path.
+      }
+    }
   }, []);
 
   const playAbilityOneShot = useCallback((soundId: AbilitySoundId) => {
@@ -2322,6 +2381,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 if (typeof evt.bot === 'string') levelUpShineTriggered.add(evt.bot);
               }
               if (evt.type === 'creeper_explode' && evt.pos) {
+                void playEventOneShot('creeper_death');
                 const bx = evt.pos[0] * CELL + CELL / 2;
                 const by = evt.pos[1] * CELL + CELL / 2;
                 state.particles.push(...createParticles(particleLayer, bx, by, 0xff4444, 20, 5, 50));
@@ -2635,6 +2695,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               if (tnt.fuse <= 0) {
                 // EXPLODE!
                 tnt.alive = false;
+                void playEventOneShot('tnt_explosion');
                 const bx = tnt.x * CELL + CELL / 2;
                 const by = tnt.y * CELL + CELL / 2;
 
@@ -2818,6 +2879,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       }
       abilitySoundCacheRef.current.clear();
       abilitySoundCooldownRef.current.clear();
+      for (const audio of eventSoundCacheRef.current.values()) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      eventSoundCacheRef.current.clear();
+      eventSoundPathRef.current.clear();
+      eventSoundCooldownRef.current.clear();
       for (const timer of stateRef.current.deathCleanupTimers.values()) clearTimeout(timer);
       for (const timer of stateRef.current.hitFlashTimers.values()) clearTimeout(timer);
       stateRef.current.deathCleanupTimers.clear();
@@ -2832,7 +2900,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.lastVfxFrame = -1;
       if (vfxEngine) vfxEngine.destroy();
     };
-  }, [theme, lavaEventActive, tntEventActive, routeAbilitySoundEvent, stopAbilityLoopSounds, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
+  }, [theme, lavaEventActive, tntEventActive, playEventOneShot, routeAbilitySoundEvent, stopAbilityLoopSounds, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
   useEffect(() => {
     applyCameraTransform();
