@@ -128,7 +128,7 @@ const LEVEL_UP_SOUND_CANDIDATES = [
   '/sounds/level_up.wav',
 ];
 
-type EventSoundId = 'creeper_death' | 'tnt_explosion' | 'tnt_trigger';
+type EventSoundId = 'creeper_death' | 'tnt_explosion' | 'tnt_trigger' | 'lava_death';
 
 const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
   creeper_death: [
@@ -146,23 +146,31 @@ const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
     '/sounds/tnt_trigger.mp3',
     '/sounds/Minecraft%20TNT%20Explosion%20Sound%20Effect!.mp3',
   ],
+  lava_death: [
+    '/sounds/lava_death.mp3',
+    '/sounds/Minecraft%20lava%20damage%20loop.mp3',
+    '/sounds/Minecraft lava damage loop.mp3',
+  ],
 };
 
 const EVENT_SOUND_VOLUMES: Record<EventSoundId, number> = {
   creeper_death: 0.48,
   tnt_explosion: 0.56,
   tnt_trigger: 0.45,
+  lava_death: 0.5,
 };
 
 const EVENT_SOUND_COOLDOWNS_MS: Record<EventSoundId, number> = {
   creeper_death: 120,
   tnt_explosion: 160,
   tnt_trigger: 2000,  // 2 second cooldown to match the sound duration
+  lava_death: 250,  // Increased to allow sound to finish before replaying
 };
 
 // Maximum play duration in seconds (undefined = play full audio)
 const EVENT_SOUND_DURATIONS: Partial<Record<EventSoundId, number>> = {
   tnt_trigger: 2.0,  // Only play first 2 seconds of the TNT trigger sound
+  lava_death: 0.22,
 };
 
 type AbilitySoundId =
@@ -782,6 +790,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       } catch {
         // Try next candidate sound path.
       }
+    }
+  }, []);
+
+  const stopLavaSoundNow = useCallback(() => {
+    const audio = eventSoundCacheRef.current.get('lava_death');
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
     }
   }, []);
 
@@ -2354,6 +2370,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             });
 
             // Handle UI/impact events directly in GameRenderer
+            let lavaSoundPlayedThisFrame = false; // Track if we've played lava sound for this frame
             for (const evt of frame.events) {
               if (state.particles.length >= MAX_PARTICLES) break;
 
@@ -2372,6 +2389,22 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 );
                 state.shakeX = (Math.random() - 0.5) * 3;
                 state.shakeY = (Math.random() - 0.5) * 3;
+
+                const damageAttacker = typeof evt.attacker === 'string' ? evt.attacker.toLowerCase() : '';
+                const px = evt.pos[0];
+                const py = evt.pos[1];
+                const onLavaCheckerTile = lavaEventActive && (px + py) % 2 === 0 && px > 0 && py > 0 && px < GRID_W - 1 && py < GRID_H - 1;
+                const cellKey = `${px},${py}`;
+                const obstacleAtPos = frame.obstacles ? (frame.obstacles as Record<string, any>)[cellKey] : undefined;
+                const onPitTile = obstacleAtPos?.type === 'pit';
+
+                const isFloorLavaDamage = damageAttacker.includes('floor_is_lava') && onLavaCheckerTile;
+                const isPitDamage = damageAttacker === 'pit' && onPitTile;
+                // Only play lava sound once per frame, regardless of how many bots are taking lava damage
+                if ((isFloorLavaDamage || isPitDamage) && !lavaSoundPlayedThisFrame) {
+                  void playEventOneShot('lava_death');
+                  lavaSoundPlayedThisFrame = true;
+                }
               }
               if (evt.type === 'kill' && evt.pos) {
                 state.particles.push(
@@ -2382,6 +2415,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 );
                 state.shakeX = (Math.random() - 0.5) * 6;
                 state.shakeY = (Math.random() - 0.5) * 6;
+
+                const killCause = typeof evt.killer === 'string' ? evt.killer.toLowerCase() : '';
+                if (
+                  killCause.includes('floor_is_lava') ||
+                  killCause.includes('pit') ||
+                  killCause.includes('pushed into pit')
+                ) {
+                  stopLavaSoundNow();
+                }
               }
               if (evt.type === 'item_collect' && evt.pos) {
                 const c = ITEM_COLORS[evt.itemType] ?? 0xffffff;
@@ -2560,12 +2602,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 sp.y = gy * CELL;
                 sp.width = CELL;
                 sp.height = CELL;
-                sp.alpha = 0.85;
+                // Same appearance as pit obstacles - no transparency
                 lavaEventLayer.addChild(sp);
               } else {
                 const g = new Graphics();
                 g.rect(gx * CELL, gy * CELL, CELL, CELL);
-                g.fill({ color: 0xcc4400, alpha: 0.7 });
+                g.fill(0xcc4400);
                 lavaEventLayer.addChild(g);
               }
             }
@@ -2931,7 +2973,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.lastVfxFrame = -1;
       if (vfxEngine) vfxEngine.destroy();
     };
-  }, [theme, lavaEventActive, tntEventActive, playEventOneShot, routeAbilitySoundEvent, stopAbilityLoopSounds, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
+  }, [theme, lavaEventActive, tntEventActive, playEventOneShot, routeAbilitySoundEvent, stopAbilityLoopSounds, stopLavaSoundNow, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
   useEffect(() => {
     applyCameraTransform();

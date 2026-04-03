@@ -1363,21 +1363,27 @@ export class HeadlessGame {
       }
     }
 
-    // Live Event: Floor is Lava (Passive check at end of turn)
-    if (this.lavaEventActive) {
-      for (const bot of this.bots) {
-        if (!bot.alive || bot.tookLavaDamage) continue;
-        if ((bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
-          // Check for existing pit obstacle. If already a pit, don't double damage (handleObstacleEffect likely hit it)
-          const obs = this.obstacles.get(this.key(bot.x, bot.y));
-          if (obs?.type === 'pit') continue;
-
-          bot.applyDamage(PIT_DMG);
-          bot.stunned = true;
-          bot.tookLavaDamage = true;
-          this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
-          if (!bot.alive) this.eliminate(bot, 'floor_is_lava');
-        }
+    // Continuous lava damage: pits and floor-is-lava tiles both deal damage each turn
+    // Note: Don't re-stun — initial stun was applied on first entry. Continuous damage only.
+    for (const bot of this.bots) {
+      if (!bot.alive || bot.tookLavaDamage) continue;
+      
+      // Check if standing on a pit obstacle (permanent lava)
+      const obs = this.obstacles.get(this.key(bot.x, bot.y));
+      const onPitObstacle = obs?.type === 'pit';
+      
+      // Check if standing on floor-is-lava tile (event-based lava)
+      const onLavaTile = this.lavaEventActive && 
+                         (bot.x + bot.y) % 2 === 0 && 
+                         bot.x > 0 && bot.y > 0 && 
+                         bot.x < GRID_W - 1 && bot.y < GRID_H - 1;
+      
+      if (onPitObstacle || onLavaTile) {
+        bot.applyDamage(PIT_DMG);
+        bot.tookLavaDamage = true;
+        const attacker = onPitObstacle ? 'pit' : 'floor_is_lava';
+        this.events.push({ type: 'damage', attacker, target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+        if (!bot.alive) this.eliminate(bot, attacker);
       }
     }
 
@@ -2016,7 +2022,9 @@ export class HeadlessGame {
     switch (obs.type) {
       case 'pit':
         bot.applyDamage(PIT_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
         bot.stunned = true;
+        bot.tookLavaDamage = true;  // Prevent double damage this turn
         if (!bot.alive) this.eliminate(bot, 'pit');
         break;
       case 'mud':
@@ -2054,7 +2062,9 @@ export class HeadlessGame {
       if (obs?.type === 'pit') {
         bot.x = nx; bot.y = ny;
         bot.applyDamage(PIT_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
         bot.stunned = true;
+        bot.tookLavaDamage = true;  // Prevent double damage this turn
         if (!bot.alive) this.eliminate(bot, 'pit');
         return;
       }
@@ -2118,7 +2128,9 @@ export class HeadlessGame {
       } else if (obs?.type === 'pit') {
         target.x = pushX; target.y = pushY;
         target.applyDamage(PIT_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: target.id, amount: PIT_DMG, pos: [target.x, target.y] });
         target.stunned = true;
+        target.tookLavaDamage = true;  // Prevent double damage this turn
         target.lastDamagedBy = bot.id;
         bot.damage_dealt += PIT_DMG;
         // XP for push hit
