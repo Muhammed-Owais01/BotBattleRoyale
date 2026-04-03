@@ -128,7 +128,7 @@ const LEVEL_UP_SOUND_CANDIDATES = [
   '/sounds/level_up.wav',
 ];
 
-type EventSoundId = 'creeper_death' | 'tnt_explosion';
+type EventSoundId = 'creeper_death' | 'tnt_explosion' | 'tnt_trigger';
 
 const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
   creeper_death: [
@@ -142,16 +142,27 @@ const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
     '/explosion.ogg',
     '/Explosion1.ogg',
   ],
+  tnt_trigger: [
+    '/sounds/tnt_trigger.mp3',
+    '/sounds/Minecraft%20TNT%20Explosion%20Sound%20Effect!.mp3',
+  ],
 };
 
 const EVENT_SOUND_VOLUMES: Record<EventSoundId, number> = {
   creeper_death: 0.48,
   tnt_explosion: 0.56,
+  tnt_trigger: 0.45,
 };
 
 const EVENT_SOUND_COOLDOWNS_MS: Record<EventSoundId, number> = {
   creeper_death: 120,
   tnt_explosion: 160,
+  tnt_trigger: 2000,  // 2 second cooldown to match the sound duration
+};
+
+// Maximum play duration in seconds (undefined = play full audio)
+const EVENT_SOUND_DURATIONS: Partial<Record<EventSoundId, number>> = {
+  tnt_trigger: 2.0,  // Only play first 2 seconds of the TNT trigger sound
 };
 
 type AbilitySoundId =
@@ -739,6 +750,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     eventSoundCooldownRef.current.set(soundId, now);
 
     const candidates = EVENT_SOUND_PATH_CANDIDATES[soundId] ?? [];
+    const maxDuration = EVENT_SOUND_DURATIONS[soundId];
+    
     for (const path of candidates) {
       try {
         const existingPath = eventSoundPathRef.current.get(soundId);
@@ -753,6 +766,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         audio.loop = false;
         audio.volume = EVENT_SOUND_VOLUMES[soundId] ?? 0.5;
         audio.currentTime = 0;
+        
+        // If there's a max duration, stop the audio after that time
+        if (maxDuration !== undefined) {
+          setTimeout(() => {
+            if (audio && !audio.paused) {
+              audio.pause();
+              audio.currentTime = 0;
+            }
+          }, maxDuration * 1000);
+        }
+        
         await audio.play();
         return;
       } catch {
@@ -1179,7 +1203,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       let lavaEventRendered = false;
       let tntEventRendered = false;
       interface TntBlock {
-        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean;
+        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean; triggerSoundPlayed: boolean;
       }
       const tntBlocks: TntBlock[] = [];
       const TNT_EXPLOSION_RADIUS = 2;
@@ -2648,7 +2672,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             tntContainer.addChild(flashOverlay);
 
             tntEventLayer.addChild(tntContainer);
-            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true });
+            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false });
           }
         } else if (!tntEventActive && tntEventRendered) {
           tntEventRendered = false;
@@ -2676,6 +2700,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             }
 
             if (botNear) {
+              // Play trigger sound when TNT first starts flickering
+              if (!tnt.triggerSoundPlayed) {
+                tnt.triggerSoundPlayed = true;
+                void playEventOneShot('tnt_trigger');
+              }
+              
               tnt.fuse--;
               
               // Escalating flash and scale as fuse runs out
@@ -2794,12 +2824,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   tntC.addChild(flashOverlay);
 
                   tntEventLayer.addChild(tntC);
-                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true });
+                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false });
                 }, 2000 + Math.random() * 3000);
               }
             } else {
               // Reset fuse & appearance when no bot nearby
               tnt.fuse = TNT_FUSE_TICKS;
+              tnt.triggerSoundPlayed = false;  // Reset so sound plays again next time
               tnt.gfx.alpha = 1;
               tnt.gfx.scale.set(1, 1);
               if (tnt.overlay) tnt.overlay.alpha = 0;
