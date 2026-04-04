@@ -424,6 +424,8 @@ export interface HeadlessGameConfig {
   bombSpawnIntervalTurns?: number;
   bombMaxActive?: number;
   lavaEventDurationTurns?: number;
+  /** Vision radius for fog of war on enemy bots. Infinity = no fog. */
+  visionRadius?: number;
 }
 
 export interface SpawnPhaseResult {
@@ -804,6 +806,7 @@ export class HeadlessGame {
       bombSpawnIntervalTurns: BOMB_SPAWN_INTERVAL,
       bombMaxActive: BOMB_MAX_ACTIVE,
       lavaEventDurationTurns: 0,
+      visionRadius: Infinity,
       ...config,
     };
 
@@ -1261,6 +1264,7 @@ export class HeadlessGame {
       tunnel: this.cfg.spawnMode && this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
       skillTree: this.cfg.allowSkillUnlock ? SKILL_TREE_CLIENT : [],
       unlockSkill,
+      visionRadius: this.cfg.visionRadius === Infinity ? null : this.cfg.visionRadius,
       myBot: {
         id: bot.id,
         position: [bot.x, bot.y],
@@ -1276,7 +1280,17 @@ export class HeadlessGame {
         skills: skillsObj,
       },
       otherBots: this.bots
-        .filter(b => b.alive && b.id !== bot.id)
+        .filter(b => {
+          if (!b.alive || b.id === bot.id) return false;
+          // Fog of war: only show bots within vision radius
+          if (this.cfg.visionRadius !== Infinity) {
+            const dx = b.x - bot.x;
+            const dy = b.y - bot.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > this.cfg.visionRadius!) return false;
+          }
+          return true;
+        })
         .map(b => ({
           id: b.id,
           position: [b.x, b.y],

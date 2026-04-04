@@ -30,6 +30,7 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
     mechanics: [
       "PUSH: Push adjacent bots or creepers into walls for bonus damage or into pits for an instant kill.",
       "ZONE: Outside the safe zone (arenaBounds), you take 10 damage per turn.",
+      "FOG OF WAR: otherBots array only contains enemies within your vision radius!",
     ]
   },
   2: {
@@ -40,6 +41,7 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       "Still no skills — focus on environmental mastery",
       "Introduces TNT Rainfall events",
       "Flying enemies appear",
+      "FOG OF WAR: Vision radius 12 — tighter visibility in the chaos!",
     ],
     enemies: [
       { type: "Creeper", description: "Same as Round 1. XP source, but explosive risk." },
@@ -53,6 +55,7 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
      mechanics: [
       "PUSH: Still your primary defense and offense tool.",
       "SPAWN PHASE: You start in a private map to farm items and XP before the main battle.",
+      "FOG OF WAR: Enemies can surprise you — be cautious when moving blind!",
     ]
   },
   3: {
@@ -63,6 +66,7 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       "SKILL TREE FULLY ENABLED",
       "Unlock abilities using Level-up points (gameState.unlockSkill)",
       "Lava events turn the floor into a hazard",
+      "FOG OF WAR: Vision radius 10 — the tightest visibility of all rounds!",
     ],
     enemies: [
       { type: "Creeper, Spider, Ghast", description: "The full roster of enemies is present." },
@@ -75,6 +79,7 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
     mechanics: [
       "SKILLS: 4 branches (Offense, Control, Defense, Mobility).",
       "LEVEL-UP BONUS: If at full health when leveling, you get extra shields and buffs instead of healing.",
+      "FOG OF WAR: Limited vision + lava = high-stakes positioning decisions!",
     ]
   }
 };
