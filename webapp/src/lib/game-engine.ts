@@ -17,8 +17,7 @@ const BOT_SPAWN_MIN_RADIUS = 3;
 const PUSH_DMG = 5;
 const WALL_PUSH_DMG = 20;
 const ROCK_PUSH_DMG = 15;
-const PIT_DMG = 15;
-const FLOOR_LAVA_DMG = 8;
+const LAVA_DMG = 8;  // Unified damage for both pit obstacles and floor-is-lava event tiles
 const ZONE_DMG = 10;
 const BUFF_DURATION = 12;
 const DAMAGE_BUFF_MULT = 2.0;
@@ -61,9 +60,9 @@ const GHAST_HP = 60;
 const GHAST_DETECT_RANGE = 99;        // effectively detect all bots on the map
 const GHAST_ATTACK_RANGE = 6;         // stops at this distance to shoot fireballs
 const GHAST_FIRE_RANGE_BUFFER = 2;    // can still shoot slightly outside stop radius
-const GHAST_FIRE_RATE = 10;           // turns between fireballs
+const GHAST_FIRE_RATE = 6;            // turns between fireballs (reduced for more action)
 const GHAST_FIREBALL_DAMAGE = 12;
-const GHAST_FIREBALL_SPEED = 0.4;     // grid cells per turn
+const GHAST_FIREBALL_SPEED = 1.2;     // grid cells per turn (faster for better targeting)
 const GHAST_KILL_REWARD = 25;         // HP restored to killer
 const GHAST_KILL_XP = 25;
 const GHAST_INITIAL_COUNT = 2;
@@ -356,6 +355,8 @@ export interface GameFrame {
   burningGround: { pos: string; turnsLeft: number }[];
   stormZones: { cx: number; cy: number; radius: number; turnsLeft: number }[];
   tempWalls: [number, number][];
+  // Live event state for accurate sound/rendering
+  lavaEventActive?: boolean;
 }
 
 export interface BotResult {
@@ -1512,26 +1513,21 @@ export class HeadlessGame {
     }
 
     // Continuous lava damage: pits and floor-is-lava tiles both deal damage each turn
-    // Note: Don't re-stun — initial stun was applied on first entry. Continuous damage only.
+    // Uses unified helper for consistent damage logic
     for (const bot of this.bots) {
       if (!bot.alive || bot.tookLavaDamage) continue;
       
-      // Check if standing on a pit obstacle (permanent lava)
-      const obs = this.obstacles.get(this.key(bot.x, bot.y));
-      const onPitObstacle = obs?.type === 'pit';
+      const onPit = this.isOnPitObstacle(bot.x, bot.y);
+      const onLavaTile = this.isOnLavaTile(bot.x, bot.y);
       
-      // Check if standing on floor-is-lava tile (event-based lava)
-      const onLavaTile = this.lavaEventActive && 
-                         (bot.x + bot.y) % 2 === 0 && 
-                         bot.x > 0 && bot.y > 0 && 
-                         bot.x < GRID_W - 1 && bot.y < GRID_H - 1;
-      
-      if (onPitObstacle || onLavaTile) {
-        const lavaDamage = onPitObstacle ? PIT_DMG : FLOOR_LAVA_DMG;
-        bot.applyDamage(lavaDamage);
+      if (onPit || onLavaTile) {
+        // Apply unified lava damage (same for both pit and floor-is-lava)
+        const damage = LAVA_DMG;
+        const attacker = onPit ? 'pit' : 'floor_is_lava';
+        
+        bot.applyDamage(damage);
         bot.tookLavaDamage = true;
-        const attacker = onPitObstacle ? 'pit' : 'floor_is_lava';
-        this.events.push({ type: 'damage', attacker, target: bot.id, amount: lavaDamage, pos: [bot.x, bot.y] });
+        this.events.push({ type: 'damage', attacker, target: bot.id, amount: damage, pos: [bot.x, bot.y] });
         if (!bot.alive) this.eliminate(bot, attacker);
       }
     }
@@ -2159,11 +2155,12 @@ export class HeadlessGame {
         this.handleObstacleEffect(bot, obs, dir);
         if (!bot.alive) return;
         if (bot.stunned) return; // mud stun stops further steps
-      } else if (this.lavaEventActive && !bot.tookLavaDamage && (bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
-        bot.applyDamage(FLOOR_LAVA_DMG);
+      } else if (this.isOnLavaTile(bot.x, bot.y) && !bot.tookLavaDamage) {
+        // Floor-is-lava tile damage (uses same damage as pit)
+        bot.applyDamage(LAVA_DMG);
         bot.stunned = true;
         bot.tookLavaDamage = true;
-        this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: FLOOR_LAVA_DMG, pos: [bot.x, bot.y] });
+        this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: LAVA_DMG, pos: [bot.x, bot.y] });
         if (!bot.alive) this.eliminate(bot, 'floor_is_lava');
         if (!bot.alive) return;
         if (bot.stunned) return;
@@ -2180,8 +2177,9 @@ export class HeadlessGame {
   private handleObstacleEffect(bot: BotWrapper, obs: Obstacle, dir: Dir) {
     switch (obs.type) {
       case 'pit':
-        bot.applyDamage(PIT_DMG);
-        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+        // Use unified lava damage for pit obstacles
+        bot.applyDamage(LAVA_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: LAVA_DMG, pos: [bot.x, bot.y] });
         bot.stunned = true;
         bot.tookLavaDamage = true;  // Prevent double damage this turn
         if (!bot.alive) this.eliminate(bot, 'pit');
@@ -2196,6 +2194,50 @@ export class HeadlessGame {
         if (obs.direction) this.launchFromRamp(bot, obs.direction);
         break;
     }
+  }
+
+  /** Check if a position is on a floor-is-lava tile (event-based lava) */
+  private isOnLavaTile(x: number, y: number): boolean {
+    return this.lavaEventActive && 
+           (x + y) % 2 === 0 && 
+           x > 0 && y > 0 && 
+           x < GRID_W - 1 && y < GRID_H - 1;
+  }
+
+  /** Check if a position is on a pit obstacle (permanent lava) */
+  private isOnPitObstacle(x: number, y: number): boolean {
+    const obs = this.obstacles.get(this.key(x, y));
+    return obs?.type === 'pit';
+  }
+
+  /** Apply lava damage to a bot (from either pit or floor-is-lava). Returns true if damage was applied. */
+  private applyLavaDamage(bot: BotWrapper, isPushed: boolean = false, pusher?: BotWrapper): boolean {
+    if (!bot.alive || bot.tookLavaDamage) return false;
+    
+    const onPit = this.isOnPitObstacle(bot.x, bot.y);
+    const onLavaTile = this.isOnLavaTile(bot.x, bot.y);
+    
+    if (!onPit && !onLavaTile) return false;
+    
+    // Use unified lava damage (same for both pit and floor-is-lava for consistency)
+    const damage = LAVA_DMG;
+    const attacker = onPit ? 'pit' : 'floor_is_lava';
+    
+    bot.applyDamage(damage);
+    bot.stunned = true;
+    bot.tookLavaDamage = true;
+    
+    // If pushed, credit the pusher
+    if (isPushed && pusher) {
+      bot.lastDamagedBy = pusher.id;
+      pusher.damage_dealt += damage;
+    }
+    
+    this.events.push({ type: 'damage', attacker, target: bot.id, amount: damage, pos: [bot.x, bot.y] });
+    
+    if (!bot.alive) this.eliminate(bot, attacker);
+    
+    return true;
   }
 
   private slideOnIce(bot: BotWrapper, dir: Dir) {
@@ -2220,8 +2262,9 @@ export class HeadlessGame {
       const obs = this.obstacles.get(nk);
       if (obs?.type === 'pit') {
         bot.x = nx; bot.y = ny;
-        bot.applyDamage(PIT_DMG);
-        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+        // Use unified lava damage for pit
+        bot.applyDamage(LAVA_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: LAVA_DMG, pos: [bot.x, bot.y] });
         bot.stunned = true;
         bot.tookLavaDamage = true;  // Prevent double damage this turn
         if (!bot.alive) this.eliminate(bot, 'pit');
@@ -2286,12 +2329,13 @@ export class HeadlessGame {
         }
       } else if (obs?.type === 'pit') {
         target.x = pushX; target.y = pushY;
-        target.applyDamage(PIT_DMG);
-        this.events.push({ type: 'damage', attacker: 'pit', target: target.id, amount: PIT_DMG, pos: [target.x, target.y] });
+        // Use unified lava damage for pit
+        target.applyDamage(LAVA_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: target.id, amount: LAVA_DMG, pos: [target.x, target.y] });
         target.stunned = true;
         target.tookLavaDamage = true;  // Prevent double damage this turn
         target.lastDamagedBy = bot.id;
-        bot.damage_dealt += PIT_DMG;
+        bot.damage_dealt += LAVA_DMG;
         // XP for push hit
         const prevLevel = bot.level;
         const pushXP = bot.addXP(XP_PUSH_HIT);
@@ -2308,12 +2352,13 @@ export class HeadlessGame {
         // Trigger obstacle effects at new position
         if (obs) {
             this.handleObstacleEffect(target, obs, dir);
-        } else if (this.lavaEventActive && !target.tookLavaDamage && (target.x + target.y) % 2 === 0 && target.x > 0 && target.y > 0 && target.x < GRID_W - 1 && target.y < GRID_H - 1) {
-          target.applyDamage(FLOOR_LAVA_DMG);
-            target.stunned = true;
-            target.tookLavaDamage = true;
-          this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: target.id, amount: FLOOR_LAVA_DMG, pos: [target.x, target.y] });
-            if (!target.alive) this.eliminate(target, 'floor_is_lava');
+        } else if (this.isOnLavaTile(target.x, target.y) && !target.tookLavaDamage) {
+          // Floor-is-lava tile damage (uses same damage as pit)
+          target.applyDamage(LAVA_DMG);
+          target.stunned = true;
+          target.tookLavaDamage = true;
+          this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: target.id, amount: LAVA_DMG, pos: [target.x, target.y] });
+          if (!target.alive) this.eliminate(target, 'floor_is_lava');
         }
         
         // Chain push — check if pushed into another bot
@@ -3016,6 +3061,17 @@ export class HeadlessGame {
     const toRemove: number[] = [];
     
     for (const projectile of this.projectiles) {
+      // Skip movement on the turn the projectile was created (age=0)
+      // This ensures the fireball visually originates from the ghast position
+      if (projectile.age === 0) {
+        projectile.age++;
+        continue;
+      }
+      
+      // Store previous position for line-of-sight collision
+      const prevX = projectile.x;
+      const prevY = projectile.y;
+      
       // Move projectile
       projectile.x += projectile.vx;
       projectile.y += projectile.vy;
@@ -3036,10 +3092,12 @@ export class HeadlessGame {
         continue;
       }
       
-      // Check bot collision
+      // Check bot collision along the entire path (line-of-sight)
       let hit = false;
       for (const bot of this.bots) {
         if (!bot.alive) continue;
+        
+        // Check if bot is at current position
         if (bot.x === gx && bot.y === gy) {
           const dmg = bot.applyDamage(projectile.damage);
           bot.lastDamagedBy = projectile.ownerId;
@@ -3063,7 +3121,57 @@ export class HeadlessGame {
           hit = true;
           break;
         }
+        
+        // Also check cells along the path for fast projectiles
+        // Use simple line intersection check
+        const speed = Math.sqrt(projectile.vx * projectile.vx + projectile.vy * projectile.vy);
+        if (speed > 0.5) {
+          // Check if bot was along the path from prevX,prevY to current x,y
+          const botCenterX = bot.x + 0.5;
+          const botCenterY = bot.y + 0.5;
+          const dx = projectile.x - prevX;
+          const dy = projectile.y - prevY;
+          const fx = prevX - botCenterX;
+          const fy = prevY - botCenterY;
+          
+          // Distance from line to bot center
+          const a = dx * dx + dy * dy;
+          const b = 2 * (fx * dx + fy * dy);
+          const c = fx * fx + fy * fy - 0.7 * 0.7; // 0.7 = hit radius
+          
+          const discriminant = b * b - 4 * a * c;
+          if (discriminant >= 0 && a > 0) {
+            const t1 = (-b - Math.sqrt(discriminant)) / (2 * a);
+            const t2 = (-b + Math.sqrt(discriminant)) / (2 * a);
+            // Check if intersection is within the path segment
+            if ((t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1)) {
+              const dmg = bot.applyDamage(projectile.damage);
+              bot.lastDamagedBy = projectile.ownerId;
+              this.events.push({
+                type: 'fireball_hit',
+                projectileId: projectile.id,
+                target: bot.id,
+                pos: [bot.x, bot.y],
+                damage: dmg,
+              });
+              this.events.push({
+                type: 'damage',
+                attacker: projectile.ownerId,
+                target: bot.id,
+                amount: dmg,
+                pos: [bot.x, bot.y],
+              });
+              
+              if (!bot.alive) this.eliminate(bot, projectile.ownerId);
+              toRemove.push(projectile.id);
+              hit = true;
+              break;
+            }
+          }
+        }
       }
+      
+      if (hit) continue;
       
       // Remove old projectiles
       if (projectile.age > 30) {
@@ -3228,6 +3336,7 @@ export class HeadlessGame {
       burningGround: [...this.burningGround.entries()].map(([pos, v]) => ({ pos, turnsLeft: v.turnsLeft })),
       stormZones: this.stormZones.map(z => ({ cx: z.cx, cy: z.cy, radius: z.radius, turnsLeft: z.turnsLeft })),
       tempWalls: [...this.tempWalls.keys()].map(k => k.split(',').map(Number) as [number, number]),
+      lavaEventActive: this.lavaEventActive,
     };
   }
 
@@ -3249,9 +3358,12 @@ export class HeadlessGame {
       this.processTurn();
       const hasCriticalReplayEvent = this.events.some((evt) => {
         if (evt.type === 'bomb_spawn' || evt.type === 'bomb_explode') return true;
+        if (evt.type === 'fireball_shot') return true;  // Capture frame when ghast fires
+        if (evt.type === 'fireball_hit') return true;
         return evt.type === 'damage' && evt.attacker === 'floor_is_lava';
       });
-      if (this.turn % captureEvery === 0 || hasCriticalReplayEvent || this.botsAlive <= 1 || this.botExitedTunnel) {
+      const hasActiveProjectiles = this.projectiles.length > 0;
+      if (this.turn % captureEvery === 0 || hasCriticalReplayEvent || hasActiveProjectiles || this.botsAlive <= 1 || this.botExitedTunnel) {
         this.frames.push(this.captureFrame());
       }
     }

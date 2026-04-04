@@ -1957,8 +1957,19 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           /* ── arrows (projectiles) ── */
           if (frame.projectiles) {
             for (const p of frame.projectiles) {
-              const px = p.x * CELL + CELL / 2;
-              const py = p.y * CELL + CELL / 2;
+              // Interpolate projectile position between frames for smooth movement
+              let interpX = p.x;
+              let interpY = p.y;
+              if (prevFrame?.projectiles) {
+                const prevProj = prevFrame.projectiles.find((pp: any) => pp.id === p.id);
+                if (prevProj) {
+                  interpX = lerp(prevProj.x, p.x, t);
+                  interpY = lerp(prevProj.y, p.y, t);
+                }
+              }
+              
+              const px = interpX * CELL + CELL / 2;
+              const py = interpY * CELL + CELL / 2;
               const ang = (p.angle * Math.PI) / 180;
               const dx = Math.cos(ang);
               const dy = Math.sin(ang);
@@ -2555,7 +2566,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 const damageAttacker = typeof evt.attacker === 'string' ? evt.attacker.toLowerCase() : '';
                 const px = evt.pos[0];
                 const py = evt.pos[1];
-                const onLavaCheckerTile = lavaEventActive && (px + py) % 2 === 0 && px > 0 && py > 0 && px < GRID_W - 1 && py < GRID_H - 1;
+                // Use frame's lavaEventActive state for accurate sound triggers (fallback to prop)
+                const frameLavaActive = (frame as any).lavaEventActive ?? lavaEventActive;
+                const onLavaCheckerTile = frameLavaActive && (px + py) % 2 === 0 && px > 0 && py > 0 && px < GRID_W - 1 && py < GRID_H - 1;
                 const cellKey = `${px},${py}`;
                 const obstacleAtPos = frame.obstacles ? (frame.obstacles as Record<string, any>)[cellKey] : undefined;
                 const onPitTile = obstacleAtPos?.type === 'pit';
@@ -2771,7 +2784,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         const liveEventWindowOpen =
           currentTurn >= liveEventStartTurn &&
           (liveEventEndTurn == null || currentTurn <= liveEventEndTurn);
-        const lavaEnabledNow = lavaEventActive && liveEventWindowOpen;
+        // Use frame's lavaEventActive state if available (accurate to game state), fallback to prop
+        const frameLavaActive = (liveEventFrame as any)?.lavaEventActive ?? lavaEventActive;
+        const lavaEnabledNow = (frameLavaActive || (lavaEventActive && liveEventWindowOpen));
         const tntEnabledNow = tntEventActive && liveEventWindowOpen;
 
         /* ── Live Event: Floor is Lava ── */
