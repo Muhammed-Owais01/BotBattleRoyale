@@ -91,6 +91,11 @@ const BOMB_MAX_ACTIVE = 10;
 const BOMB_EXPLOSION_RADIUS = 2;
 const BOMB_BASE_DAMAGE = 24;
 
+// ── Hot Zone System ────────────────────────────────────────────
+const HOT_ZONE_RADIUS = 8;              // Radius to check for entity clustering
+const HOT_ZONE_MIN_ENTITIES = 3;        // Minimum entities (bots + NPCs) to trigger hot zone
+const HOT_ZONE_DISPLAY_RADIUS = 6;      // Visual radius for the hot zone indicator
+
 interface Creeper {
   id: number;
   x: number;
@@ -357,6 +362,8 @@ export interface GameFrame {
   tempWalls: [number, number][];
   // Live event state for accurate sound/rendering
   lavaEventActive?: boolean;
+  // Hot zone (area with most enemy concentration)
+  hotZone: { x: number; y: number; radius: number } | null;
 }
 
 export interface BotResult {
@@ -781,6 +788,9 @@ export class HeadlessGame {
   private burningGround = new Map<string, { turnsLeft: number; owner: string }>();
   private stormZones: StormZoneState[] = [];
   private tempWalls = new Map<string, { turnsLeft: number; owner: string }>();
+
+  // ── Hot Zone state ──
+  private hotZone: { x: number; y: number; radius: number } | null = null;
 
   constructor(config?: Partial<HeadlessGameConfig>) {
     this.cfg = {
@@ -1311,6 +1321,7 @@ export class HeadlessGame {
         id: p.id,
         position: [Math.floor(p.x), Math.floor(p.y)],
       })),
+      hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
     };
   }
 
@@ -1627,6 +1638,84 @@ export class HeadlessGame {
           this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
         }
       }
+    }
+
+    // Calculate hot zone (area with highest enemy concentration)
+    this.updateHotZone();
+  }
+
+  // ── Hot Zone Calculation ─────────────────────────────────────
+  private updateHotZone() {
+    // Collect all entities (bots + NPCs)
+    const entities: Array<{ x: number; y: number }> = [];
+    
+    // Add alive bots
+    for (const bot of this.bots) {
+      if (bot.alive) entities.push({ x: bot.x, y: bot.y });
+    }
+    
+    // Add alive creepers
+    for (const creeper of this.creepers) {
+      if (creeper.alive) entities.push({ x: creeper.x, y: creeper.y });
+    }
+    
+    // Add alive ghasts
+    for (const ghast of this.ghasts) {
+      if (ghast.alive) entities.push({ x: ghast.x, y: ghast.y });
+    }
+    
+    // Add alive spiders
+    for (const spider of this.spiders) {
+      if (spider.alive) entities.push({ x: spider.x, y: spider.y });
+    }
+
+    // Not enough entities to form a hot zone
+    if (entities.length < HOT_ZONE_MIN_ENTITIES) {
+      this.hotZone = null;
+      return;
+    }
+
+    // Find the point with the highest density of entities within HOT_ZONE_RADIUS
+    let maxDensity = 0;
+    let hotCenter: { x: number; y: number } | null = null;
+
+    // Sample grid points (optimization: check every entity position + grid sample points)
+    const samplePoints = [...entities];
+    
+    // Add additional grid samples in safe zone bounds
+    const step = 5; // Sample every 5 cells
+    for (let x = this.bounds.minX; x <= this.bounds.maxX; x += step) {
+      for (let y = this.bounds.minY; y <= this.bounds.maxY; y += step) {
+        samplePoints.push({ x, y });
+      }
+    }
+
+    for (const point of samplePoints) {
+      let density = 0;
+      for (const entity of entities) {
+        const dx = entity.x - point.x;
+        const dy = entity.y - point.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist <= HOT_ZONE_RADIUS) {
+          density++;
+        }
+      }
+
+      if (density > maxDensity) {
+        maxDensity = density;
+        hotCenter = point;
+      }
+    }
+
+    // Only set hot zone if it meets the minimum threshold
+    if (maxDensity >= HOT_ZONE_MIN_ENTITIES && hotCenter) {
+      this.hotZone = { 
+        x: hotCenter.x, 
+        y: hotCenter.y, 
+        radius: HOT_ZONE_DISPLAY_RADIUS 
+      };
+    } else {
+      this.hotZone = null;
     }
   }
 
@@ -3351,6 +3440,7 @@ export class HeadlessGame {
       stormZones: this.stormZones.map(z => ({ cx: z.cx, cy: z.cy, radius: z.radius, turnsLeft: z.turnsLeft })),
       tempWalls: [...this.tempWalls.keys()].map(k => k.split(',').map(Number) as [number, number]),
       lavaEventActive: this.lavaEventActive,
+      hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
     };
   }
 

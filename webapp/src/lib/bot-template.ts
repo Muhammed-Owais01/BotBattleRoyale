@@ -6,6 +6,7 @@ function getCommonStateDocs() {
    *   obstacles: { "x,y": { type, hp } }, // obstacles like rock, pit, mud, ice, ramp
    *   items: { "x,y": { type, inDangerZone } }, // health, shield, speed, damage, magnet, etc.
    *   visionRadius: number | null,     // FOG OF WAR: Only see enemies within this distance (null = unlimited)
+   *   marker: { x, y, radius } | null, // Special coordinate marker (when active)
    *   myBot: {
    *     id, position: [x, y], health, shieldHp, stunned, itemsCollected, xp, level, armor,
    *     buffs: { speed: turnsRemaining, damage, etc. }

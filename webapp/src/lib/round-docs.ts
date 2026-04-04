@@ -12,11 +12,12 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
   1: {
     title: "Round 1: The Pulse",
     round: 1,
-    description: "The initial battle. Focus on survival and basic movement. No skills are available yet.",
+    description: "The initial battle. Focus on survival and basic movement. No skills are available yet. WARNING: Not everything is documented — observe and experiment!",
     keyFeatures: [
       "No skills enabled",
       "XP collection is vital for health restoration during level-ups",
       "Arena shrinks over time",
+      "Hidden elements exist throughout the map — discover them through simulation!",
     ],
     enemies: [
       { type: "Creeper", description: "Standard explosive enemy. Push them once to kill and get +15 XP! If fuse starts (2-3 turns), RUN!" },
@@ -31,17 +32,20 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       "PUSH: Push adjacent bots or creepers into walls for bonus damage or into pits for an instant kill.",
       "ZONE: Outside the safe zone (arenaBounds), you take 10 damage per turn.",
       "FOG OF WAR: otherBots array only contains enemies within your vision radius!",
+      "MYSTERY: There's a variable called 'marker' in gameState — figure out what it does!",
+      "HIDDEN MECHANICS: The arena contains undocumented patterns. Test strategies and observe carefully!",
     ]
   },
   2: {
     title: "Round 2: TNT Rainfall",
     round: 2,
-    description: "The stakes are higher. New threats emerge from the sky and the ground. No skills available.",
+    description: "The stakes are higher. New threats emerge from the sky and the ground. No skills available. Keep observing — new patterns will emerge.",
     keyFeatures: [
       "Still no skills — focus on environmental mastery",
       "Introduces TNT Rainfall events",
       "Flying enemies appear",
       "FOG OF WAR: Vision radius 12 — tighter visibility in the chaos!",
+      "Hidden elements become more critical — run simulations to discover them!",
     ],
     enemies: [
       { type: "Creeper", description: "Same as Round 1. XP source, but explosive risk." },
@@ -56,17 +60,20 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       "PUSH: Still your primary defense and offense tool.",
       "SPAWN PHASE: You start in a private map to farm items and XP before the main battle.",
       "FOG OF WAR: Enemies can surprise you — be cautious when moving blind!",
+      "MYSTERY: There's a variable called 'marker' in gameState — figure out what it does!",
+      "HIDDEN MECHANICS: The arena contains undocumented patterns. Test strategies and observe carefully!",
     ]
   },
   3: {
     title: "Round 3: Talents & The Floor is Lava",
     round: 3,
-    description: "The ultimate showdown. Full arsenal unlocked. The environment itself turns against you.",
+    description: "The ultimate showdown. Full arsenal unlocked. The environment itself turns against you. Master the hidden mechanics to dominate!",
     keyFeatures: [
       "SKILL TREE FULLY ENABLED",
       "Unlock abilities using Level-up points (gameState.unlockSkill)",
       "Lava events turn the floor into a hazard",
       "FOG OF WAR: Vision radius 10 — the tightest visibility of all rounds!",
+      "Hidden elements provide the greatest strategic advantage here — observation is key!",
     ],
     enemies: [
       { type: "Creeper, Spider, Ghast", description: "The full roster of enemies is present." },
@@ -80,6 +87,8 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       "SKILLS: 4 branches (Offense, Control, Defense, Mobility).",
       "LEVEL-UP BONUS: If at full health when leveling, you get extra shields and buffs instead of healing.",
       "FOG OF WAR: Limited vision + lava = high-stakes positioning decisions!",
+      "MYSTERY: There's a variable called 'marker' in gameState — figure out what it does!",
+      "HIDDEN MECHANICS: The arena contains undocumented patterns. Test strategies and observe carefully!",
     ]
   }
 };
