@@ -2295,6 +2295,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 const a = new Audio(path);
                 a.preload = 'auto';
                 a.volume = 0.85;
+                a.playbackRate = 0.8;
                 levelUpSoundRef.current = a;
                 levelUpSoundPathRef.current = path;
               }

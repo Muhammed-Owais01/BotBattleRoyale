@@ -12,12 +12,13 @@ import {
 const GRID_W = 59;
 const GRID_H = 39;
 const MAX_TURNS = 300;
-const START_HP = 100;
+const START_HP = 140;
 const BOT_SPAWN_MIN_RADIUS = 3;
 const PUSH_DMG = 5;
 const WALL_PUSH_DMG = 20;
 const ROCK_PUSH_DMG = 15;
 const PIT_DMG = 15;
+const FLOOR_LAVA_DMG = 8;
 const ZONE_DMG = 10;
 const BUFF_DURATION = 12;
 const DAMAGE_BUFF_MULT = 2.0;
@@ -72,12 +73,12 @@ const GHAST_MOVE_INTERVAL = 3;        // moves every 3 turns (slower than bots)
 
 // ── Poisonous Spider System ────────────────────────────────────
 const SPIDER_HP = 30;
-const SPIDER_MELEE_DAMAGE = 5;
+const SPIDER_MELEE_DAMAGE = 3;
 const SPIDER_MOVE_INTERVAL = 3;         // moves every 3 turns (slow creep)
 const SPIDER_ATTACK_COOLDOWN = 10;      // turns between attacks
 const SPIDER_POISON_DURATION = 25;      // turns poison lasts
 const SPIDER_POISON_TICK_INTERVAL = 5;  // ticks every N turns
-const SPIDER_POISON_DAMAGE = 2;         // HP per tick
+const SPIDER_POISON_DAMAGE = 1;         // HP per tick
 const SPIDER_KILL_REWARD = 10;          // HP restored to killer
 const SPIDER_KILL_XP = 15;
 const SPIDER_INITIAL_COUNT = 3;
@@ -517,7 +518,7 @@ class BotWrapper {
 
         // Health-based branching:
         if (this.health < START_HP) {
-          // Not at full HP → heal +15 HP (capped at 100)
+          // Not at full HP -> heal +15 HP (capped at START_HP)
           const heal = Math.min(15, START_HP - this.health);
           this.health += heal;
           this.lastLevelUpBonus = `+${heal} HP`;
@@ -1526,10 +1527,11 @@ export class HeadlessGame {
                          bot.x < GRID_W - 1 && bot.y < GRID_H - 1;
       
       if (onPitObstacle || onLavaTile) {
-        bot.applyDamage(PIT_DMG);
+        const lavaDamage = onPitObstacle ? PIT_DMG : FLOOR_LAVA_DMG;
+        bot.applyDamage(lavaDamage);
         bot.tookLavaDamage = true;
         const attacker = onPitObstacle ? 'pit' : 'floor_is_lava';
-        this.events.push({ type: 'damage', attacker, target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+        this.events.push({ type: 'damage', attacker, target: bot.id, amount: lavaDamage, pos: [bot.x, bot.y] });
         if (!bot.alive) this.eliminate(bot, attacker);
       }
     }
@@ -2158,10 +2160,10 @@ export class HeadlessGame {
         if (!bot.alive) return;
         if (bot.stunned) return; // mud stun stops further steps
       } else if (this.lavaEventActive && !bot.tookLavaDamage && (bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
-        bot.applyDamage(PIT_DMG);
+        bot.applyDamage(FLOOR_LAVA_DMG);
         bot.stunned = true;
         bot.tookLavaDamage = true;
-        this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+        this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: FLOOR_LAVA_DMG, pos: [bot.x, bot.y] });
         if (!bot.alive) this.eliminate(bot, 'floor_is_lava');
         if (!bot.alive) return;
         if (bot.stunned) return;
@@ -2307,10 +2309,10 @@ export class HeadlessGame {
         if (obs) {
             this.handleObstacleEffect(target, obs, dir);
         } else if (this.lavaEventActive && !target.tookLavaDamage && (target.x + target.y) % 2 === 0 && target.x > 0 && target.y > 0 && target.x < GRID_W - 1 && target.y < GRID_H - 1) {
-            target.applyDamage(PIT_DMG);
+          target.applyDamage(FLOOR_LAVA_DMG);
             target.stunned = true;
             target.tookLavaDamage = true;
-            this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: target.id, amount: PIT_DMG, pos: [target.x, target.y] });
+          this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: target.id, amount: FLOOR_LAVA_DMG, pos: [target.x, target.y] });
             if (!target.alive) this.eliminate(target, 'floor_is_lava');
         }
         
