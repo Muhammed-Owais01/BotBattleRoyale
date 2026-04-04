@@ -130,8 +130,14 @@ const LEVEL_UP_SOUND_CANDIDATES = [
   '/sounds/level-up.wav',
   '/sounds/level_up.wav',
 ];
+const PLAYGROUND_BG_MUSIC_CANDIDATES = [
+  '/sounds/PlaygroundBG.mpeg',
+  '/PlaygroundBG.mpeg',
+];
+const PLAYGROUND_BG_START_SECONDS = 16;
+const PLAYGROUND_BG_VOLUME = 0.05;
 
-type EventSoundId = 'creeper_death' | 'tnt_explosion' | 'tnt_trigger' | 'lava_death';
+type EventSoundId = 'creeper_death' | 'tnt_explosion' | 'tnt_trigger' | 'lava_death' | 'bot_death' | 'bot_damage';
 
 const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
   creeper_death: [
@@ -154,6 +160,14 @@ const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
     '/sounds/Minecraft%20lava%20damage%20loop.mp3',
     '/sounds/Minecraft lava damage loop.mp3',
   ],
+  bot_death: [
+    '/sounds/FAH.mpeg',
+    '/FAH.mpeg',
+  ],
+  bot_damage: [
+    '/sounds/Damage.mpeg',
+    '/Damage.mpeg',
+  ],
 };
 
 const EVENT_SOUND_VOLUMES: Record<EventSoundId, number> = {
@@ -161,6 +175,8 @@ const EVENT_SOUND_VOLUMES: Record<EventSoundId, number> = {
   tnt_explosion: 0.56,
   tnt_trigger: 0.45,
   lava_death: 0.5,
+  bot_death: 0.2,  // 20% volume for death sound
+  bot_damage: 0.5,
 };
 
 const EVENT_SOUND_COOLDOWNS_MS: Record<EventSoundId, number> = {
@@ -168,12 +184,19 @@ const EVENT_SOUND_COOLDOWNS_MS: Record<EventSoundId, number> = {
   tnt_explosion: 160,
   tnt_trigger: 2000,  // 2 second cooldown to match the sound duration
   lava_death: 250,  // Increased to allow sound to finish before replaying
+  bot_death: 100,
+  bot_damage: 400,  // Longer cooldown to reduce simultaneous damage sounds
 };
 
 // Maximum play duration in seconds (undefined = play full audio)
 const EVENT_SOUND_DURATIONS: Partial<Record<EventSoundId, number>> = {
   tnt_trigger: 2.0,  // Only play first 2 seconds of the TNT trigger sound
   lava_death: 0.22,
+};
+
+// Start time offset in seconds (undefined = start from beginning)
+const EVENT_SOUND_START_OFFSETS: Partial<Record<EventSoundId, number>> = {
+  bot_death: 0.9,  // Start FAH.mpeg from 0.9 seconds
 };
 
 type AbilitySoundId =
@@ -679,6 +702,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const levelUpSoundRef = useRef<HTMLAudioElement | null>(null);
   const levelUpSoundPathRef = useRef<string>('');
   const levelUpSoundDisabledRef = useRef(false);
+  const playgroundBgMusicRef = useRef<HTMLAudioElement | null>(null);
+  const playgroundBgMusicPathRef = useRef<string>('');
   const eventSoundCacheRef = useRef<Map<EventSoundId, HTMLAudioElement>>(new Map());
   const eventSoundPathRef = useRef<Map<EventSoundId, string>>(new Map());
   const eventSoundCooldownRef = useRef<Map<EventSoundId, number>>(new Map());
@@ -732,6 +757,85 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [cameraDragging, setCameraDragging] = useState(false);
   const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const previousRanksRef = useRef<Record<string, number>>({});
+  const hasInitialBgMusicStartedRef = useRef(false);
+  const bgMusicStartRequestIdRef = useRef(0);
+
+  const seekPlaygroundBgToStart = useCallback(() => {
+    const audio = playgroundBgMusicRef.current;
+    if (!audio) return;
+    try {
+      audio.currentTime = PLAYGROUND_BG_START_SECONDS;
+    } catch {
+      // Some browsers can throw before metadata is available.
+    }
+  }, []);
+
+  const pausePlaygroundBgMusic = useCallback(() => {
+    bgMusicStartRequestIdRef.current += 1;
+    const audio = playgroundBgMusicRef.current;
+    if (!audio) return;
+    audio.pause();
+  }, []);
+
+  const alignPlaygroundBgToFrame = useCallback((frame: number, frameProgress = 0) => {
+    const audio = playgroundBgMusicRef.current;
+    if (!audio) return;
+    const clampedProgress = Math.max(0, Math.min(1, frameProgress));
+    const simulationSeconds = (Math.max(0, frame) + clampedProgress) * (SPEED_MS / 1000);
+    const targetTime = PLAYGROUND_BG_START_SECONDS + simulationSeconds;
+    try {
+      audio.currentTime = targetTime;
+    } catch {
+      // Ignore set-time errors when metadata is not yet loaded.
+    }
+  }, []);
+
+  const startPlaygroundBgMusic = useCallback(async (): Promise<boolean> => {
+    const requestId = ++bgMusicStartRequestIdRef.current;
+    if (live || !stateRef.current.playing) return false;
+
+    const existing = playgroundBgMusicRef.current;
+    if (existing && !existing.paused) {
+      if (requestId !== bgMusicStartRequestIdRef.current || !stateRef.current.playing || live) {
+        existing.pause();
+        return false;
+      }
+      return true;
+    }
+
+    for (const path of PLAYGROUND_BG_MUSIC_CANDIDATES) {
+      try {
+        if (requestId !== bgMusicStartRequestIdRef.current || !stateRef.current.playing || live) return false;
+
+        if (!playgroundBgMusicRef.current || playgroundBgMusicPathRef.current !== path) {
+          const audio = new Audio(path);
+          audio.preload = 'auto';
+          audio.loop = true;
+          audio.volume = PLAYGROUND_BG_VOLUME;
+          playgroundBgMusicRef.current = audio;
+          playgroundBgMusicPathRef.current = path;
+        }
+
+        const audio = playgroundBgMusicRef.current;
+        if (!audio) continue;
+        audio.loop = true;
+        audio.volume = PLAYGROUND_BG_VOLUME;
+        audio.playbackRate = 1;
+        alignPlaygroundBgToFrame(stateRef.current.frameIndex, stateRef.current.elapsed / SPEED_MS);
+        await audio.play();
+
+        if (requestId !== bgMusicStartRequestIdRef.current || !stateRef.current.playing || live) {
+          audio.pause();
+          return false;
+        }
+
+        return true;
+      } catch {
+        // Try next candidate path.
+      }
+    }
+    return false;
+  }, [alignPlaygroundBgToFrame, live]);
 
   const registerAbilitySoundTimeout = useCallback((fn: () => void, delayMs: number) => {
     const timeoutId = setTimeout(() => {
@@ -762,6 +866,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
     const candidates = EVENT_SOUND_PATH_CANDIDATES[soundId] ?? [];
     const maxDuration = EVENT_SOUND_DURATIONS[soundId];
+    const startOffset = EVENT_SOUND_START_OFFSETS[soundId] ?? 0;
     
     for (const path of candidates) {
       try {
@@ -776,14 +881,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
         audio.loop = false;
         audio.volume = EVENT_SOUND_VOLUMES[soundId] ?? 0.5;
-        audio.currentTime = 0;
+        audio.currentTime = startOffset;
         
         // If there's a max duration, stop the audio after that time
         if (maxDuration !== undefined) {
           setTimeout(() => {
             if (audio && !audio.paused) {
               audio.pause();
-              audio.currentTime = 0;
+              audio.currentTime = startOffset;
             }
           }, maxDuration * 1000);
         }
@@ -2294,7 +2399,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               if (!levelUpSoundRef.current || levelUpSoundPathRef.current !== path) {
                 const a = new Audio(path);
                 a.preload = 'auto';
-                a.volume = 0.85;
+                a.volume = 0.085;
                 a.playbackRate = 0.8;
                 levelUpSoundRef.current = a;
                 levelUpSoundPathRef.current = path;
@@ -2563,6 +2668,35 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             spawnLevelUpShine(bot.x, bot.y, bot.id);
           }
           state.lastBotLevel.set(bot.id, currentLevel);
+        }
+
+        // Detect bot deaths and bot-vs-bot damage from events
+        if (t > 0.5 && state.lastVfxFrame === state.frameIndex) {
+          // Play damage sound when a bot pushes/hits another bot
+          if (frame.events) {
+            for (const evt of frame.events) {
+              // Play damage sound on push events (bot hitting bot) or damage from bot
+              if (evt.type === 'push' && typeof evt.pusher === 'string' && typeof evt.target === 'string') {
+                void playEventOneShot('bot_damage');
+              } else if (evt.type === 'damage' && typeof evt.target === 'string' && typeof evt.attacker === 'string') {
+                // Check if attacker is a bot (not environment/enemy)
+                const attackerIsBot = frame.bots.some(b => b.id === evt.attacker);
+                if (attackerIsBot) {
+                  void playEventOneShot('bot_damage');
+                }
+              }
+            }
+          }
+
+          // Detect bot deaths by comparing with previous frame
+          if (prevFrame) {
+            for (const bot of frame.bots) {
+              const prevBot = prevFrame.bots.find(b => b.id === bot.id);
+              if (prevBot && prevBot.alive && !bot.alive) {
+                void playEventOneShot('bot_death');
+              }
+            }
+          }
         }
       };
 
@@ -2978,6 +3112,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           } else {
             state.playing = false;
             setPlaying(false);
+            if (playgroundBgMusicRef.current) playgroundBgMusicRef.current.pause();
             state.elapsed = SPEED_MS; // clamp so t=1
             if (onComplete) onComplete();
             break;
@@ -3024,6 +3159,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       eventSoundCacheRef.current.clear();
       eventSoundPathRef.current.clear();
       eventSoundCooldownRef.current.clear();
+      if (playgroundBgMusicRef.current) {
+        playgroundBgMusicRef.current.pause();
+        playgroundBgMusicRef.current.currentTime = 0;
+      }
+      playgroundBgMusicRef.current = null;
+      playgroundBgMusicPathRef.current = '';
       for (const timer of stateRef.current.deathCleanupTimers.values()) clearTimeout(timer);
       for (const timer of stateRef.current.hitFlashTimers.values()) clearTimeout(timer);
       stateRef.current.deathCleanupTimers.clear();
@@ -3064,21 +3205,35 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.botDisplayPos.clear();
       stateRef.current.botFacing.clear();
       stateRef.current.lastStaticFrame = -1;
+      stateRef.current.playing = true;
       setFrameIndex(0);
       setMatchSeconds(0);
       setPlaying(true);
+      seekPlaygroundBgToStart();
+      void startPlaygroundBgMusic();
     } else {
-      setPlaying(!playing);
+      const nextPlaying = !stateRef.current.playing;
+      stateRef.current.playing = nextPlaying;
+      if (!nextPlaying) {
+        pausePlaygroundBgMusic();
+      } else {
+        alignPlaygroundBgToFrame(stateRef.current.frameIndex, stateRef.current.elapsed / SPEED_MS);
+        void startPlaygroundBgMusic();
+      }
+      setPlaying(nextPlaying);
     }
   };
 
   const stepFrame = (delta: number) => {
+    pausePlaygroundBgMusic();
+    stateRef.current.playing = false;
     setPlaying(false);
     const next = Math.max(0, Math.min(frames.length - 1, stateRef.current.frameIndex + delta));
     stateRef.current.frameIndex = next;
     stateRef.current.elapsed = SPEED_MS;
     stateRef.current.lastStaticFrame = -1;
     setFrameIndex(next);
+    alignPlaygroundBgToFrame(next, 1);
   };
 
   const restart = () => {
@@ -3087,9 +3242,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     stateRef.current.botDisplayPos.clear();
     stateRef.current.botFacing.clear();
     stateRef.current.lastStaticFrame = -1;
+    stateRef.current.playing = true;
     setFrameIndex(0);
     setMatchSeconds(0);
     setPlaying(true);
+    seekPlaygroundBgToStart();
+    void startPlaygroundBgMusic();
   };
 
   const cycleSpeed = () => {
@@ -3148,6 +3306,38 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     }, 1000);
     return () => window.clearInterval(tick);
   }, [isFullscreen, playing]);
+
+  useEffect(() => {
+    if (!playing) pausePlaygroundBgMusic();
+  }, [playing, pausePlaygroundBgMusic]);
+
+  useEffect(() => {
+    if (frames.length === 0) {
+      hasInitialBgMusicStartedRef.current = false;
+      return;
+    }
+    if (live || !playing) return;
+    if (hasInitialBgMusicStartedRef.current) return;
+
+    let cancelled = false;
+    const tryStart = async () => {
+      const started = await startPlaygroundBgMusic();
+      if (!cancelled && started) {
+        hasInitialBgMusicStartedRef.current = true;
+      }
+    };
+    void tryStart();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [frameIndex, frames.length, live, playing, startPlaygroundBgMusic]);
+
+  useEffect(() => {
+    if (live || frames.length === 0) {
+      pausePlaygroundBgMusic();
+    }
+  }, [frames.length, live, pausePlaygroundBgMusic]);
 
   /* ── derived data for fullscreen sidebars ── */
   const currentFrame = frames[Math.min(frameIndex, frames.length - 1)];
@@ -3778,6 +3968,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             stateRef.current.botFacing.clear();
             stateRef.current.lastStaticFrame = -1;
             setFrameIndex(idx);
+            alignPlaygroundBgToFrame(idx, 1);
           }}
         >
           <div
