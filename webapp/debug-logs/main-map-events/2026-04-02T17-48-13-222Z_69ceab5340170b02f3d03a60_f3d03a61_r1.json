@@ -1,0 +1,109 @@
+{
+  "createdAt": "2026-04-02T17:48:13.223Z",
+  "tournamentId": "69ceab5340170b02f3d03a60",
+  "matchId": "f3d03a61",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 46,
+    "endTurn": null,
+    "pulseBurstLimit": 2,
+    "pulseBurstsTriggered": 1,
+    "pulseBurstStartTurns": [
+      46,
+      295
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": [
+      52,
+      54,
+      58,
+      126,
+      128,
+      136,
+      138
+    ]
+  },
+  "timeline": [
+    {
+      "turn": 52,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user4_user4_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 54,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 58,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 126,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "admin_my_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 128,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user2_user2_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 136,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 138,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "user3_user3_bot",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

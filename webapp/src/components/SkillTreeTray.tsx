@@ -88,6 +88,7 @@ interface SkillTreeTrayProps {
   gameResult: { frames: GameFrame[] } | null;
   currentFrameIndex: number;
   userBotId?: string;
+  roundNumber?: number;
 }
 
 type SkillState = 'locked' | 'unlockable' | 'unlocked' | 'on_cooldown' | 'ready';
@@ -108,7 +109,7 @@ const SKILL_PREREQUISITES_ANY: Record<string, string[]> = {
   ),
 };
 
-export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId }: SkillTreeTrayProps) {
+export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId, roundNumber = 1 }: SkillTreeTrayProps) {
   const [expanded, setExpanded] = useState(false);
   const [hoveredSkill, setHoveredSkill] = useState<string | null>(null);
   const [flashingSkills, setFlashingSkills] = useState<Set<string>>(new Set());
@@ -282,6 +283,22 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
         }}
       >
         <div className="h-full w-[760px] overflow-y-auto overflow-x-hidden relative">
+          {roundNumber < 3 ? (
+             <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-4">
+                <div className="bg-mc-black mc-block-border-inset p-6 max-w-md">
+                   <Lock className="w-12 h-12 text-mc-redstone mx-auto mb-4" />
+                   <h3 className="font-pixel text-mc-redstone text-lg mb-2 uppercase">Systems Offline</h3>
+                   <p className="font-mono text-sm text-mc-textMuted leading-relaxed">
+                     The Talent Tree system is currently <span className="text-white">REDACTED</span>. 
+                     Experimental abilities are undergoing calibration for Round 3 combat.
+                   </p>
+                   <div className="mt-6 font-pixel text-[10px] text-mc-gold animate-pulse">
+                     UNAVAILABLE IN ROUND {roundNumber}
+                   </div>
+                </div>
+             </div>
+          ) : (
+             <>
           <div className="flex items-center justify-between border-b-4 border-[#1a1a1a] bg-[#222] px-4 py-3 relative z-30">
             <span className="font-pixel text-[0.7rem] text-[#8ccc50] drop-shadow-[0_0_4px_rgba(140,204,80,0.4)]">
               TALENT TREE
@@ -488,6 +505,8 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
               );
             })}
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>

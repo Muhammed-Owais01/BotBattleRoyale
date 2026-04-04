@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
-import { BOT_TEMPLATE } from '@/lib/bot-template';
+import { getBotTemplate } from '@/lib/bot-template';
 
-export async function GET() {
-  return NextResponse.json({ template: BOT_TEMPLATE });
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const round = Number(searchParams.get('round') || '1');
+  return NextResponse.json({ template: getBotTemplate(round) });
 }

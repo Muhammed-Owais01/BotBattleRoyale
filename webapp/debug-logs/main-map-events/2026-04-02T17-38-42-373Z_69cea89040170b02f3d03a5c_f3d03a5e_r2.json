@@ -1,0 +1,342 @@
+{
+  "createdAt": "2026-04-02T17:38:42.373Z",
+  "tournamentId": "69cea89040170b02f3d03a5c",
+  "matchId": "f3d03a5e",
+  "roundNumber": 2,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "bomb",
+    "startTurn": 154,
+    "endTurn": 248,
+    "pulseBurstLimit": 0,
+    "pulseBurstsTriggered": 0,
+    "pulseBurstStartTurns": [],
+    "bombSpawnLimit": 10,
+    "bombSpawnsTriggered": 10,
+    "bombSpawnTurns": [
+      154,
+      164,
+      174,
+      184,
+      194,
+      204,
+      214,
+      224,
+      234,
+      244
+    ],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [
+      154,
+      164,
+      174,
+      184,
+      194,
+      204,
+      214,
+      224,
+      234,
+      244
+    ],
+    "bombExplodeTurns": [
+      158,
+      168,
+      178,
+      188,
+      198,
+      208,
+      218,
+      228,
+      238,
+      248
+    ],
+    "pulseDamageTurns": []
+  },
+  "timeline": [
+    {
+      "turn": 154,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 1,
+          "pos": [
+            45,
+            32
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 158,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 1,
+          "pos": [
+            45,
+            32
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 164,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 2,
+          "pos": [
+            46,
+            8
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 168,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 2,
+          "pos": [
+            46,
+            8
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 174,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 3,
+          "pos": [
+            55,
+            13
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 178,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 3,
+          "pos": [
+            55,
+            13
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 184,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 4,
+          "pos": [
+            43,
+            22
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 188,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 4,
+          "pos": [
+            43,
+            22
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 194,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 5,
+          "pos": [
+            12,
+            4
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 198,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 5,
+          "pos": [
+            12,
+            4
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 204,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 6,
+          "pos": [
+            51,
+            21
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 208,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 6,
+          "pos": [
+            51,
+            21
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 214,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 7,
+          "pos": [
+            52,
+            28
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 218,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 7,
+          "pos": [
+            52,
+            28
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 224,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 8,
+          "pos": [
+            18,
+            16
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 228,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 8,
+          "pos": [
+            18,
+            16
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 234,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 9,
+          "pos": [
+            22,
+            27
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 238,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 9,
+          "pos": [
+            22,
+            27
+          ],
+          "hits": []
+        }
+      ]
+    },
+    {
+      "turn": 244,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 10,
+          "pos": [
+            21,
+            17
+          ],
+          "fuse": 4
+        }
+      ]
+    },
+    {
+      "turn": 248,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 10,
+          "pos": [
+            21,
+            17
+          ],
+          "hits": []
+        }
+      ]
+    }
+  ]
+}

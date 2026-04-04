@@ -4,6 +4,8 @@ import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { getTournament, updateMatchResult, saveCarriedLevels } from '@/lib/tournament';
 import type { MatchResult, CarriedLevel } from '@/lib/tournament';
 import { TournamentGame, compactFrames, getLevelBonuses, playbackSecondsToMaxTurns } from '@/lib/game-engine';
+import { buildRoundGameConfig } from '@/lib/round-rules';
+import { writeMainMapDebugLog } from '@/lib/match-debug';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -32,6 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       frames: replay.main_frames,
       spawn_frames: replay.spawn_frames,
       results: replay.results,
+      live_event_debug: replay.live_event_debug,
     });
   }
 
@@ -91,14 +94,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           )
         : undefined;
 
-    // ── Determine max turns from round config ──
+    // ── Determine max turns from round config (hard-capped to two minutes) ──
     const roundConfig = tournament.round_configs?.find(rc => rc.round_number === round_number);
-    const maxTurns = roundConfig?.target_playback_seconds
+    const twoMinuteMaxTurns = playbackSecondsToMaxTurns(120);
+    const configuredMaxTurns = roundConfig?.target_playback_seconds
       ? playbackSecondsToMaxTurns(roundConfig.target_playback_seconds)
-      : undefined;
+      : twoMinuteMaxTurns;
+    const maxTurns = Math.min(configuredMaxTurns, twoMinuteMaxTurns);
+
+    const spawnPhaseConfig = buildRoundGameConfig(round_number, { includeLiveEvents: false });
+    const mainBattleConfig = buildRoundGameConfig(round_number, { includeLiveEvents: true });
 
     // ── Phase 1: Run spawn phases for all bots (with carried levels) ──
-    const spawnResult = TournamentGame.runSpawnPhase(botEntries, carriedLevels);
+    const spawnResult = TournamentGame.runSpawnPhase(botEntries, carriedLevels, spawnPhaseConfig);
 
     // Build bot→userId map and per-bot spawn results for live match
     const botUserMap: Record<string, string> = {};
@@ -141,7 +149,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
 
     // ── Phase 2: Run main battle (with configurable max turns) ──
-    const mainBattle = TournamentGame.runMainBattle(botEntries, spawnResult.spawnStates, maxTurns);
+    const mainBattle = TournamentGame.runMainBattle(
+      botEntries,
+      spawnResult.spawnStates,
+      maxTurns,
+      mainBattleConfig,
+    );
 
     // Generate arrival frames: match duration to longest spawn replay for sync
     const arrivalFrames = mainBattle.mainFrames.length > 0
@@ -217,7 +230,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       combinedFrames,
       spawnResult.spawnFrames,
       matchResults,
+      mainBattle.liveEventDebug,
     );
+
+    const debugLogPath = await writeMainMapDebugLog({
+      tournamentId,
+      matchId: match_id,
+      roundNumber: round_number,
+      arrivalFrameCount: arrivalLen,
+      mainFrames: mainBattle.mainFrames,
+      liveEventDebug: mainBattle.liveEventDebug,
+    });
 
     // Mark live match as done — users will stop seeing the modal
     await finishLiveMatch(tournamentId, match_id);
@@ -232,6 +255,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       advanced_winners: advancedWinners,
       advanced_losers: advancedLosers,
       eliminated,
+      live_event_debug: mainBattle.liveEventDebug,
+      debug_log_path: debugLogPath,
     });
   } catch (e: any) {
     return NextResponse.json({ error: `Match failed: ${e.message}` }, { status: 500 });
