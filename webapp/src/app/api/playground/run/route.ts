@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
-import { HeadlessGame, loadBotFromCode } from '@/lib/game-engine';
+import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS } from '@/lib/game-engine';
 import { buildRoundGameConfig, normalizeRoundNumber } from '@/lib/round-rules';
 
 export async function POST(req: Request) {
@@ -48,7 +48,10 @@ export async function POST(req: Request) {
       pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
       phase: 'battle' as const,
       tunnel: undefined,
-      myBot: { id: botId, position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0, skillPoints: 1, skills: {} },
+      myBot: {
+        id: botId, position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0, skillPoints: 1, skills: {},
+        hasAetherRelic: false,
+      },
       otherBots: [{ id: 'test_enemy', position: [15, 15], health: 100, buffs: {}, shieldHp: 0 }],
       creepers: [],
       unlockSkill: (id: string) => true,
@@ -58,6 +61,7 @@ export async function POST(req: Request) {
       'MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT',
       'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT',
       'STAY',
+      ...AETHER_BOLT_ACTIONS,
       // Skill actions
       'EMBER_UP', 'EMBER_DOWN', 'EMBER_LEFT', 'EMBER_RIGHT',
       'FIREBALL_UP', 'FIREBALL_DOWN', 'FIREBALL_LEFT', 'FIREBALL_RIGHT',
@@ -92,7 +96,13 @@ export async function POST(req: Request) {
       // Allow playground toggles to override live-event activation when requested
       ...(typeof tnt_event_active === 'boolean' ? { bombEventActive: tnt_event_active } : {}),
       ...(typeof lava_event_active === 'boolean' ? { lavaEventActive: lava_event_active } : {}),
-      // Start immediately in playground so TNT rain behavior is visible right away
+      // Practice round 2: no TNT in the playground (overrides client toggles)
+      ...(roundNumber === 2 ? { bombEventActive: false } : {}),
+      // Practice round 3: several chests (one relic), no floor-is-lava
+      ...(roundNumber === 3
+        ? { practiceChestCount: 6, lavaEventActive: false, lavaEventDurationTurns: 0 }
+        : {}),
+      // Start immediately in playground when a live event is enabled (e.g. round 1 pulse)
       liveEventStartDelayTurns: 0,
       liveEventStartLatestTurn: 0,
     });

@@ -4,7 +4,7 @@ function getCommonStateDocs() {
    *   arenaBounds: { minX, maxX, minY, maxY }, // Safe zone (shrinks!)
    *   walls: [[x,y], ...],             // List of wall coordinates
    *   obstacles: { "x,y": { type, hp } }, // obstacles like rock, pit, mud, ice, ramp
-   *   items: { "x,y": { type, inDangerZone } }, // health, shield, speed, damage, magnet, etc.
+   *   items: { "x,y": { type, inDangerZone } }, // health, shield, speed, damage, magnet, chest / chest_empty (collectables), etc.
    *   visionRadius: number | null,     // FOG OF WAR: Only see enemies within this distance (null = unlimited)
    *   marker: { x, y, radius } | null, // Special coordinate marker (when active)
    *   myBot: {
@@ -30,7 +30,9 @@ const ROUND_DOCS: Record<number, string> = {
    *   skills: { "skill_id": { cooldown, ready } }, // Your unlocked skills
    *   skillTree: [{ id, name, cost, cooldown, description, actions }], // All definitions
    *   unlockSkill: function(skillId),   // Call to spend points! Returns true/false
-   *   burningGround, stormZones, tempWalls, // Persistent skill effects`,
+   *   burningGround, stormZones, tempWalls, // Persistent skill effects
+   *   myBot.hasAetherRelic: boolean,       // true after opening the special chest (practice: several chests, one holds this)
+   *   AETHER_BOLT actions: "AETHER_BOLT_UP|DOWN|LEFT|RIGHT" // Only when hasAetherRelic; ranged pulse with cooldown`,
 };
 
 export function getBotTemplate(round: number = 1) {
@@ -55,7 +57,7 @@ class Bot {
 ${stateDocs}
    *
    * ACTIONS: "MOVE_UP/DOWN/LEFT/RIGHT", "PUSH_UP/DOWN/LEFT/RIGHT", "STAY"
-   * ROUND ${round} SPECIALS: Check Rulebook in UI for skill/event actions!
+   * ROUND ${round} SPECIALS: Check Rulebook in UI for skill/event actions!${round === 3 ? ' Round 3 practice: search chests—one unlocks AETHER_BOLT_* when myBot.hasAetherRelic is true.' : ''}
    */
   takeTurn(gameState) {
     this.turnCount++;
