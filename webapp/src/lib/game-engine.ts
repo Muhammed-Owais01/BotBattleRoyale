@@ -12,16 +12,20 @@ import {
 const GRID_W = 59;
 const GRID_H = 39;
 const MAX_TURNS = 300;
-const START_HP = 100;
+const START_HP = 140;
 const BOT_SPAWN_MIN_RADIUS = 3;
 const PUSH_DMG = 5;
 const WALL_PUSH_DMG = 20;
 const ROCK_PUSH_DMG = 15;
-const PIT_DMG = 15;
+const LAVA_DMG = 8;  // Unified damage for both pit obstacles and floor-is-lava event tiles
 const ZONE_DMG = 10;
 const BUFF_DURATION = 12;
 const DAMAGE_BUFF_MULT = 2.0;
 const SPEED_BUFF_MOVES = 2;
+
+// ── No-Damage Speed Buff (Round 2 Only) ─────────────────────────
+const NO_DAMAGE_SPEED_BUFF_THRESHOLD_TURNS = 60;   // 3 seconds at 20 turns/sec
+const NO_DAMAGE_SPEED_BUFF_MULTIPLIER = 1.5;       // 50% speed boost (tunable)
 const SHRINK_START = 50;
 const SHRINK_INTERVAL = 40;
 const PULSE_INTERVAL = 30;
@@ -42,6 +46,8 @@ const EXP_BOTTLE_SPAWN_INTERVAL = 25;
 const SHADOW_STRIKE_CHANNEL_TURNS = 4;
 const SHADOW_STRIKE_CHANNEL_SECONDS = 2;
 const SHADOW_STRIKE_INVULN_TURNS = 4;
+const ENABLE_ENGINE_LOGS = false;
+const debugLog = (...args: any[]) => { if (ENABLE_ENGINE_LOGS) console.log(...args); };
 
 // ── Creeper System ─────────────────────────────────────────────
 const CREEPER_HP = 5;  // dies in 1 push hit
@@ -60,9 +66,9 @@ const GHAST_HP = 60;
 const GHAST_DETECT_RANGE = 99;        // effectively detect all bots on the map
 const GHAST_ATTACK_RANGE = 6;         // stops at this distance to shoot fireballs
 const GHAST_FIRE_RANGE_BUFFER = 2;    // can still shoot slightly outside stop radius
-const GHAST_FIRE_RATE = 10;           // turns between fireballs
+const GHAST_FIRE_RATE = 6;            // turns between fireballs (reduced for more action)
 const GHAST_FIREBALL_DAMAGE = 12;
-const GHAST_FIREBALL_SPEED = 0.4;     // grid cells per turn
+const GHAST_FIREBALL_SPEED = 1.2;     // grid cells per turn (faster for better targeting)
 const GHAST_KILL_REWARD = 25;         // HP restored to killer
 const GHAST_KILL_XP = 25;
 const GHAST_INITIAL_COUNT = 2;
@@ -72,12 +78,12 @@ const GHAST_MOVE_INTERVAL = 3;        // moves every 3 turns (slower than bots)
 
 // ── Poisonous Spider System ────────────────────────────────────
 const SPIDER_HP = 30;
-const SPIDER_MELEE_DAMAGE = 5;
+const SPIDER_MELEE_DAMAGE = 3;
 const SPIDER_MOVE_INTERVAL = 3;         // moves every 3 turns (slow creep)
 const SPIDER_ATTACK_COOLDOWN = 10;      // turns between attacks
 const SPIDER_POISON_DURATION = 25;      // turns poison lasts
 const SPIDER_POISON_TICK_INTERVAL = 5;  // ticks every N turns
-const SPIDER_POISON_DAMAGE = 2;         // HP per tick
+const SPIDER_POISON_DAMAGE = 1;         // HP per tick
 const SPIDER_KILL_REWARD = 10;          // HP restored to killer
 const SPIDER_KILL_XP = 15;
 const SPIDER_INITIAL_COUNT = 3;
@@ -90,6 +96,14 @@ const BOMB_FUSE_TURNS = 4;
 const BOMB_MAX_ACTIVE = 10;
 const BOMB_EXPLOSION_RADIUS = 2;
 const BOMB_BASE_DAMAGE = 24;
+const BLESSED_BOMB_COUNT = 2;           // Exactly 2 blessed TNTs per round
+const BLESSED_BOMB_MIN_SPACING = 10;    // Minimum Manhattan distance between blessed TNTs
+const TNT_IMMUNITY_DURATION = 100;      // ~20 seconds at 5 turns/sec
+
+// ── Hot Zone System ────────────────────────────────────────────
+const HOT_ZONE_RADIUS = 8;              // Radius to check for entity clustering
+const HOT_ZONE_MIN_ENTITIES = 3;        // Minimum entities (bots + NPCs) to trigger hot zone
+const HOT_ZONE_DISPLAY_RADIUS = 6;      // Visual radius for the hot zone indicator
 
 interface Creeper {
   id: number;
@@ -192,6 +206,7 @@ interface Bomb {
   x: number;
   y: number;
   fuse: number;
+  isBlessed?: boolean;  // Blessed TNTs grant immunity buff on hit
 }
 
 export interface BombFrame {
@@ -199,6 +214,7 @@ export interface BombFrame {
   x: number;
   y: number;
   fuse: number;
+  isBlessed?: boolean;  // Visual indicator for blessed TNT (blue tint)
 }
 
 // ── Poison Status Effect ────────────────────────────────────────
@@ -318,7 +334,10 @@ export type GameEvent =
   | { type: 'skill_dash'; bot: string; startPos: [number, number]; endPos: [number, number] }
   | { type: 'skill_teleport'; bot: string; fromPos: [number, number]; toPos: [number, number]; target: string; skillId?: string }
   | { type: 'skill_cone'; bot: string; skillId: string; cells: [number, number][]; hits: string[] }
-  | { type: 'skill_damage'; attacker: string; target: string; amount: number; skillId: string; pos: [number, number] };
+  | { type: 'skill_damage'; attacker: string; target: string; amount: number; skillId: string; pos: [number, number] }
+  // No-damage speed buff events (Round 2 only)
+  | { type: 'no_damage_speed_buff_gained'; bot: string; pos: [number, number] }
+  | { type: 'no_damage_speed_buff_lost'; bot: string; pos: [number, number] };
 
 // ── Exported frame / result types ───────────────────────────────
 export interface BotFrame {
@@ -333,6 +352,8 @@ export interface BotFrame {
   phaseShift: boolean;
   ironGolem: boolean;
   stoneSkin: boolean;
+  // No-damage speed buff (Round 2 only)
+  hasNoDamageSpeedBuff: boolean;
 }
 
 export interface GameFrame {
@@ -355,6 +376,10 @@ export interface GameFrame {
   burningGround: { pos: string; turnsLeft: number }[];
   stormZones: { cx: number; cy: number; radius: number; turnsLeft: number }[];
   tempWalls: [number, number][];
+  // Live event state for accurate sound/rendering
+  lavaEventActive?: boolean;
+  // Hot zone (area with most enemy concentration)
+  hotZone: { x: number; y: number; radius: number } | null;
 }
 
 export interface BotResult {
@@ -422,6 +447,10 @@ export interface HeadlessGameConfig {
   bombSpawnIntervalTurns?: number;
   bombMaxActive?: number;
   lavaEventDurationTurns?: number;
+  /** Vision radius for fog of war on enemy bots. Infinity = no fog. */
+  visionRadius?: number;
+  /** Round number (1, 2, or 3) for round-specific mechanics like no-damage speed buff */
+  roundNumber?: 1 | 2 | 3;
 }
 
 export interface SpawnPhaseResult {
@@ -487,6 +516,12 @@ class BotWrapper {
   // Poison status effect
   poison: PoisonEffect | null = null;
 
+  // No-damage speed buff (Round 2 only)
+  noDamageTimer = 0;              // turns since last damage taken
+  hasNoDamageSpeedBuff = false;   // whether the buff is currently active
+  tookDamageThisTurn = false;
+  noDamageSpeedBuffRemovedThisTurn = false;
+
   constructor(id: string, brain: any, color: [number, number, number]) {
     this.id = id;
     this.brain = brain;
@@ -517,7 +552,7 @@ class BotWrapper {
 
         // Health-based branching:
         if (this.health < START_HP) {
-          // Not at full HP → heal +15 HP (capped at 100)
+          // Not at full HP -> heal +15 HP (capped at START_HP)
           const heal = Math.min(15, START_HP - this.health);
           this.health += heal;
           this.lastLevelUpBonus = `+${heal} HP`;
@@ -549,6 +584,8 @@ class BotWrapper {
 
   tickBuffs() {
     for (const key of Object.keys(this.buffs)) {
+      // Managed by no-damage mechanic; removed explicitly on damage.
+      if (key === 'no_damage_speed') continue;
       this.buffs[key]--;
       if (this.buffs[key] <= 0) {
         // Clear shield when shield buff expires
@@ -580,10 +617,15 @@ class BotWrapper {
   }
 
   applyDamage(amount: number): number {
+    const originalAmount = amount;
     // Phase Shift = invulnerable
-    if (this.phaseShiftTurns > 0) return 0;
+    if (this.phaseShiftTurns > 0) {
+      return 0;
+    }
     // Shadow Veil (after Shadow Strike teleport) = invulnerable
-    if (this.shadowVeilTurns > 0) return 0;
+    if (this.shadowVeilTurns > 0) {
+      return 0;
+    }
     // Apply armor reduction from level
     if (this.armorReduction > 0) {
       amount = Math.max(1, Math.round(amount * (1 - this.armorReduction)));
@@ -592,13 +634,27 @@ class BotWrapper {
     if (this.stoneSkinTurns > 0) {
       amount = Math.max(1, Math.round(amount * 0.6));
     }
+    const tookDamageFromSource = amount > 0;
     if (this.shieldHp > 0) {
       const absorbed = Math.min(this.shieldHp, amount);
       this.shieldHp -= absorbed;
       amount -= absorbed;
     }
+    const healthBefore = this.health;
     this.health -= amount;
     if (this.health <= 0) { this.health = 0; this.alive = false; }
+    
+    // Reset no-damage speed buff on any actual damage taken
+    if (tookDamageFromSource) {
+      this.tookDamageThisTurn = true;
+      this.noDamageTimer = 0;
+      if (this.hasNoDamageSpeedBuff || this.buffs.no_damage_speed) {
+        this.hasNoDamageSpeedBuff = false;
+        this.noDamageSpeedBuffRemovedThisTurn = true;
+        delete this.buffs.no_damage_speed;
+      }
+    }
+
     return amount;
   }
 
@@ -616,6 +672,7 @@ class BotWrapper {
       phaseShift: this.phaseShiftTurns > 0,
       ironGolem: this.ironGolemTurns > 0,
       stoneSkin: this.stoneSkinTurns > 0,
+      hasNoDamageSpeedBuff: this.hasNoDamageSpeedBuff,
     };
   }
 }
@@ -762,6 +819,8 @@ export class HeadlessGame {
 
   private bombSpawnsTriggered = 0;
   private lastBombExplodeTurn: number | null = null;
+  private blessedBombsSpawned = 0;  // Track how many blessed TNTs have been spawned (max 2)
+  private blessedBombPositions: [number, number][] = [];  // Track positions for spacing
   private lavaEventConsumed = false;
   private lavaEventTurnsLeft = 0;
   private lavaActivatedTurn: number | null = null;
@@ -777,6 +836,9 @@ export class HeadlessGame {
   private burningGround = new Map<string, { turnsLeft: number; owner: string }>();
   private stormZones: StormZoneState[] = [];
   private tempWalls = new Map<string, { turnsLeft: number; owner: string }>();
+
+  // ── Hot Zone state ──
+  private hotZone: { x: number; y: number; radius: number } | null = null;
 
   constructor(config?: Partial<HeadlessGameConfig>) {
     this.cfg = {
@@ -802,6 +864,8 @@ export class HeadlessGame {
       bombSpawnIntervalTurns: BOMB_SPAWN_INTERVAL,
       bombMaxActive: BOMB_MAX_ACTIVE,
       lavaEventDurationTurns: 0,
+      visionRadius: Infinity,
+      roundNumber: undefined,
       ...config,
     };
 
@@ -811,6 +875,8 @@ export class HeadlessGame {
 
     this.lavaEventActive = this.cfg.lavaEventActive;
     this.tntEventActive = this.cfg.bombEventActive;
+    
+    debugLog(`🎮 GAME INIT: bombEventActive=${this.cfg.bombEventActive}, tntEventActive=${this.tntEventActive}`);
 
     if (this.cfg.bombEventActive) this.liveEventType = 'bomb';
     else if (this.cfg.lavaEventActive) this.liveEventType = 'lava';
@@ -834,6 +900,8 @@ export class HeadlessGame {
     }
 
     this.scheduledLiveEventStartTurn = randInt(startMinTurn, startMaxTurn);
+    
+    debugLog(`🎮 LIVE EVENT: type=${this.liveEventType}, startTurn=${this.scheduledLiveEventStartTurn}, maxBombSpawns=${this.cfg.maxBombSpawns}`);
 
     const pulseMin = Math.max(1, this.cfg.pulseBurstMinCount);
     const pulseMax = Math.max(pulseMin, this.cfg.pulseBurstMaxCount);
@@ -1259,6 +1327,7 @@ export class HeadlessGame {
       tunnel: this.cfg.spawnMode && this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
       skillTree: this.cfg.allowSkillUnlock ? SKILL_TREE_CLIENT : [],
       unlockSkill,
+      visionRadius: this.cfg.visionRadius === Infinity ? null : this.cfg.visionRadius,
       myBot: {
         id: bot.id,
         position: [bot.x, bot.y],
@@ -1274,7 +1343,17 @@ export class HeadlessGame {
         skills: skillsObj,
       },
       otherBots: this.bots
-        .filter(b => b.alive && b.id !== bot.id)
+        .filter(b => {
+          if (!b.alive || b.id === bot.id) return false;
+          // Fog of war: only show bots within vision radius
+          if (this.cfg.visionRadius !== Infinity) {
+            const dx = b.x - bot.x;
+            const dy = b.y - bot.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > this.cfg.visionRadius!) return false;
+          }
+          return true;
+        })
         .map(b => ({
           id: b.id,
           position: [b.x, b.y],
@@ -1295,6 +1374,7 @@ export class HeadlessGame {
         id: p.id,
         position: [Math.floor(p.x), Math.floor(p.y)],
       })),
+      hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
     };
   }
 
@@ -1315,6 +1395,8 @@ export class HeadlessGame {
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       bot.tookLavaDamage = false;
+      bot.tookDamageThisTurn = false;
+      bot.noDamageSpeedBuffRemovedThisTurn = false;
       bot.tickBuffs();
       bot.tickSkillCooldowns();
       bot.tickSkillEffects();
@@ -1510,26 +1592,34 @@ export class HeadlessGame {
       }
     }
 
-    // Live Event: Floor is Lava (Passive check at end of turn)
-    if (this.lavaEventActive) {
-      for (const bot of this.bots) {
-        if (!bot.alive || bot.tookLavaDamage) continue;
-        if ((bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
-          // Check for existing pit obstacle. If already a pit, don't double damage (handleObstacleEffect likely hit it)
-          const obs = this.obstacles.get(this.key(bot.x, bot.y));
-          if (obs?.type === 'pit') continue;
-
-          bot.applyDamage(PIT_DMG);
-          bot.stunned = true;
-          bot.tookLavaDamage = true;
-          this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
-          if (!bot.alive) this.eliminate(bot, 'floor_is_lava');
-        }
+    // Continuous lava damage: pits and floor-is-lava tiles both deal damage each turn
+    // Uses unified helper for consistent damage logic
+    for (const bot of this.bots) {
+      if (!bot.alive || bot.tookLavaDamage) continue;
+      
+      const onPit = this.isOnPitObstacle(bot.x, bot.y);
+      const onLavaTile = this.isOnLavaTile(bot.x, bot.y);
+      
+      if (onPit || onLavaTile) {
+        // Apply unified lava damage (same for both pit and floor-is-lava)
+        const damage = LAVA_DMG;
+        const attacker = onPit ? 'pit' : 'floor_is_lava';
+        
+        bot.applyDamage(damage);
+        bot.tookLavaDamage = true;
+        this.events.push({ type: 'damage', attacker, target: bot.id, amount: damage, pos: [bot.x, bot.y] });
+        if (!bot.alive) this.eliminate(bot, attacker);
       }
     }
 
     if (this.tntEventActive && this.turn >= this.scheduledLiveEventStartTurn) {
+      if (this.turn === this.scheduledLiveEventStartTurn) {
+        debugLog(`🎆 TNT EVENT STARTED at turn ${this.turn}`);
+      }
       this.processBombEvent();
+    } else {
+      // Even if TNT event is not active, process any existing bombs (e.g., manually spawned for testing)
+      this.processBombFuseAndExplosions();
     }
 
     // Zone damage (Circular)
@@ -1609,6 +1699,119 @@ export class HeadlessGame {
           this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
         }
       }
+    }
+
+    // Calculate hot zone (area with highest enemy concentration)
+    this.updateHotZone();
+
+    // Process no-damage speed buff (Round 2 only)
+    this.processNoDamageSpeedBuff();
+  }
+
+  // ── No-Damage Speed Buff (Round 2 Only) ─────────────────────────
+  private processNoDamageSpeedBuff() {
+    // Only active in Round 2
+    if (this.cfg.roundNumber !== 2) return;
+    if (this.cfg.spawnMode) return;
+
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+
+      if (!bot.hasNoDamageSpeedBuff && bot.buffs.no_damage_speed) {
+        delete bot.buffs.no_damage_speed;
+      }
+
+      if (bot.noDamageSpeedBuffRemovedThisTurn) {
+        this.events.push({ type: 'no_damage_speed_buff_lost', bot: bot.id, pos: [bot.x, bot.y] });
+      }
+
+      // Increment no-damage timer for bots that didn't take damage
+      // (noDamageTimer is reset to 0 in applyDamage when damage is taken)
+      if (!bot.hasNoDamageSpeedBuff && !bot.tookDamageThisTurn) {
+        bot.noDamageTimer++;
+
+        // Check if threshold reached
+        if (bot.noDamageTimer >= NO_DAMAGE_SPEED_BUFF_THRESHOLD_TURNS) {
+          bot.hasNoDamageSpeedBuff = true;
+          bot.buffs.no_damage_speed = 9999;  // Indefinite until damage taken
+          this.events.push({ type: 'no_damage_speed_buff_gained', bot: bot.id, pos: [bot.x, bot.y] });
+        }
+      }
+    }
+  }
+
+  // ── Hot Zone Calculation ─────────────────────────────────────
+  private updateHotZone() {
+    // Collect all entities (bots + NPCs)
+    const entities: Array<{ x: number; y: number }> = [];
+    
+    // Add alive bots
+    for (const bot of this.bots) {
+      if (bot.alive) entities.push({ x: bot.x, y: bot.y });
+    }
+    
+    // Add alive creepers
+    for (const creeper of this.creepers) {
+      if (creeper.alive) entities.push({ x: creeper.x, y: creeper.y });
+    }
+    
+    // Add alive ghasts
+    for (const ghast of this.ghasts) {
+      if (ghast.alive) entities.push({ x: ghast.x, y: ghast.y });
+    }
+    
+    // Add alive spiders
+    for (const spider of this.spiders) {
+      if (spider.alive) entities.push({ x: spider.x, y: spider.y });
+    }
+
+    // Not enough entities to form a hot zone
+    if (entities.length < HOT_ZONE_MIN_ENTITIES) {
+      this.hotZone = null;
+      return;
+    }
+
+    // Find the point with the highest density of entities within HOT_ZONE_RADIUS
+    let maxDensity = 0;
+    let hotCenter: { x: number; y: number } | null = null;
+
+    // Sample grid points (optimization: check every entity position + grid sample points)
+    const samplePoints = [...entities];
+    
+    // Add additional grid samples in safe zone bounds
+    const step = 5; // Sample every 5 cells
+    for (let x = this.bounds.minX; x <= this.bounds.maxX; x += step) {
+      for (let y = this.bounds.minY; y <= this.bounds.maxY; y += step) {
+        samplePoints.push({ x, y });
+      }
+    }
+
+    for (const point of samplePoints) {
+      let density = 0;
+      for (const entity of entities) {
+        const dx = entity.x - point.x;
+        const dy = entity.y - point.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist <= HOT_ZONE_RADIUS) {
+          density++;
+        }
+      }
+
+      if (density > maxDensity) {
+        maxDensity = density;
+        hotCenter = point;
+      }
+    }
+
+    // Only set hot zone if it meets the minimum threshold
+    if (maxDensity >= HOT_ZONE_MIN_ENTITIES && hotCenter) {
+      this.hotZone = { 
+        x: hotCenter.x, 
+        y: hotCenter.y, 
+        radius: HOT_ZONE_DISPLAY_RADIUS 
+      };
+    } else {
+      this.hotZone = null;
     }
   }
 
@@ -2125,7 +2328,12 @@ export class HeadlessGame {
 
   private moveBot(bot: BotWrapper, dir: Dir) {
     const [dx, dy] = DIR_DELTA[dir];
-    const steps = bot.buffs.speed ? SPEED_BUFF_MOVES : 1;
+    // Speed buff: regular item/skill speed OR round-2 no-damage speed buff
+    const regularSpeedSteps = bot.buffs.speed ? SPEED_BUFF_MOVES : 1;
+    const noDamageSpeedSteps = bot.hasNoDamageSpeedBuff
+      ? Math.max(1, Math.round(NO_DAMAGE_SPEED_BUFF_MULTIPLIER))
+      : 1;
+    const steps = Math.max(regularSpeedSteps, noDamageSpeedSteps);
     for (let s = 0; s < steps; s++) {
       const nx = bot.x + dx, ny = bot.y + dy;
       const nk = this.key(nx, ny);
@@ -2151,11 +2359,12 @@ export class HeadlessGame {
         this.handleObstacleEffect(bot, obs, dir);
         if (!bot.alive) return;
         if (bot.stunned) return; // mud stun stops further steps
-      } else if (this.lavaEventActive && !bot.tookLavaDamage && (bot.x + bot.y) % 2 === 0 && bot.x > 0 && bot.y > 0 && bot.x < GRID_W - 1 && bot.y < GRID_H - 1) {
-        bot.applyDamage(PIT_DMG);
+      } else if (this.isOnLavaTile(bot.x, bot.y) && !bot.tookLavaDamage) {
+        // Floor-is-lava tile damage (uses same damage as pit)
+        bot.applyDamage(LAVA_DMG);
         bot.stunned = true;
         bot.tookLavaDamage = true;
-        this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: PIT_DMG, pos: [bot.x, bot.y] });
+        this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: bot.id, amount: LAVA_DMG, pos: [bot.x, bot.y] });
         if (!bot.alive) this.eliminate(bot, 'floor_is_lava');
         if (!bot.alive) return;
         if (bot.stunned) return;
@@ -2172,8 +2381,11 @@ export class HeadlessGame {
   private handleObstacleEffect(bot: BotWrapper, obs: Obstacle, dir: Dir) {
     switch (obs.type) {
       case 'pit':
-        bot.applyDamage(PIT_DMG);
+        // Use unified lava damage for pit obstacles
+        bot.applyDamage(LAVA_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: LAVA_DMG, pos: [bot.x, bot.y] });
         bot.stunned = true;
+        bot.tookLavaDamage = true;  // Prevent double damage this turn
         if (!bot.alive) this.eliminate(bot, 'pit');
         break;
       case 'mud':
@@ -2186,6 +2398,50 @@ export class HeadlessGame {
         if (obs.direction) this.launchFromRamp(bot, obs.direction);
         break;
     }
+  }
+
+  /** Check if a position is on a floor-is-lava tile (event-based lava) */
+  private isOnLavaTile(x: number, y: number): boolean {
+    return this.lavaEventActive && 
+           (x + y) % 2 === 0 && 
+           x > 0 && y > 0 && 
+           x < GRID_W - 1 && y < GRID_H - 1;
+  }
+
+  /** Check if a position is on a pit obstacle (permanent lava) */
+  private isOnPitObstacle(x: number, y: number): boolean {
+    const obs = this.obstacles.get(this.key(x, y));
+    return obs?.type === 'pit';
+  }
+
+  /** Apply lava damage to a bot (from either pit or floor-is-lava). Returns true if damage was applied. */
+  private applyLavaDamage(bot: BotWrapper, isPushed: boolean = false, pusher?: BotWrapper): boolean {
+    if (!bot.alive || bot.tookLavaDamage) return false;
+    
+    const onPit = this.isOnPitObstacle(bot.x, bot.y);
+    const onLavaTile = this.isOnLavaTile(bot.x, bot.y);
+    
+    if (!onPit && !onLavaTile) return false;
+    
+    // Use unified lava damage (same for both pit and floor-is-lava for consistency)
+    const damage = LAVA_DMG;
+    const attacker = onPit ? 'pit' : 'floor_is_lava';
+    
+    bot.applyDamage(damage);
+    bot.stunned = true;
+    bot.tookLavaDamage = true;
+    
+    // If pushed, credit the pusher
+    if (isPushed && pusher) {
+      bot.lastDamagedBy = pusher.id;
+      pusher.damage_dealt += damage;
+    }
+    
+    this.events.push({ type: 'damage', attacker, target: bot.id, amount: damage, pos: [bot.x, bot.y] });
+    
+    if (!bot.alive) this.eliminate(bot, attacker);
+    
+    return true;
   }
 
   private slideOnIce(bot: BotWrapper, dir: Dir) {
@@ -2210,8 +2466,11 @@ export class HeadlessGame {
       const obs = this.obstacles.get(nk);
       if (obs?.type === 'pit') {
         bot.x = nx; bot.y = ny;
-        bot.applyDamage(PIT_DMG);
+        // Use unified lava damage for pit
+        bot.applyDamage(LAVA_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: bot.id, amount: LAVA_DMG, pos: [bot.x, bot.y] });
         bot.stunned = true;
+        bot.tookLavaDamage = true;  // Prevent double damage this turn
         if (!bot.alive) this.eliminate(bot, 'pit');
         return;
       }
@@ -2274,10 +2533,13 @@ export class HeadlessGame {
         }
       } else if (obs?.type === 'pit') {
         target.x = pushX; target.y = pushY;
-        target.applyDamage(PIT_DMG);
+        // Use unified lava damage for pit
+        target.applyDamage(LAVA_DMG);
+        this.events.push({ type: 'damage', attacker: 'pit', target: target.id, amount: LAVA_DMG, pos: [target.x, target.y] });
         target.stunned = true;
+        target.tookLavaDamage = true;  // Prevent double damage this turn
         target.lastDamagedBy = bot.id;
-        bot.damage_dealt += PIT_DMG;
+        bot.damage_dealt += LAVA_DMG;
         // XP for push hit
         const prevLevel = bot.level;
         const pushXP = bot.addXP(XP_PUSH_HIT);
@@ -2294,12 +2556,13 @@ export class HeadlessGame {
         // Trigger obstacle effects at new position
         if (obs) {
             this.handleObstacleEffect(target, obs, dir);
-        } else if (this.lavaEventActive && !target.tookLavaDamage && (target.x + target.y) % 2 === 0 && target.x > 0 && target.y > 0 && target.x < GRID_W - 1 && target.y < GRID_H - 1) {
-            target.applyDamage(PIT_DMG);
-            target.stunned = true;
-            target.tookLavaDamage = true;
-            this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: target.id, amount: PIT_DMG, pos: [target.x, target.y] });
-            if (!target.alive) this.eliminate(target, 'floor_is_lava');
+        } else if (this.isOnLavaTile(target.x, target.y) && !target.tookLavaDamage) {
+          // Floor-is-lava tile damage (uses same damage as pit)
+          target.applyDamage(LAVA_DMG);
+          target.stunned = true;
+          target.tookLavaDamage = true;
+          this.events.push({ type: 'damage', attacker: 'floor_is_lava', target: target.id, amount: LAVA_DMG, pos: [target.x, target.y] });
+          if (!target.alive) this.eliminate(target, 'floor_is_lava');
         }
         
         // Chain push — check if pushed into another bot
@@ -2395,6 +2658,7 @@ export class HeadlessGame {
   }
 
   private processBombEvent() {
+    // Spawn new bombs if conditions are met
     let spawnedBombId: number | null = null;
     if (
       this.bombSpawnsTriggered < this.cfg.maxBombSpawns &&
@@ -2402,18 +2666,28 @@ export class HeadlessGame {
       this.turn >= this.nextBombSpawnTurn &&
       this.bombs.length < this.cfg.bombMaxActive
     ) {
-      const spawnedBomb = this.spawnBomb();
+      const spawnedBomb = this.spawnBomb(true);
       spawnedBombId = spawnedBomb?.id ?? null;
       this.nextBombSpawnTurn = spawnedBomb
         ? this.turn + this.cfg.bombSpawnIntervalTurns
         : this.turn + 1;
     }
 
+    // Process existing bombs (fuse countdown and explosions)
+    this.processBombFuseAndExplosions(spawnedBombId);
+  }
+
+  /** Process existing bombs' fuses and explosions. Can be called independently of bomb event. */
+  private processBombFuseAndExplosions(skipBombId: number | null = null) {
+    if (this.bombs.length > 0) {
+      debugLog(`⏰ Processing ${this.bombs.length} bomb(s) - Turn ${this.turn}`);
+    }
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const bomb = this.bombs[i];
       // Preserve full fuse duration: a bomb should not lose a tick on its spawn turn.
-      if (spawnedBombId != null && bomb.id === spawnedBombId) continue;
+      if (skipBombId != null && bomb.id === skipBombId) continue;
       bomb.fuse--;
+      debugLog(`  ⏱️  Bomb ${bomb.id}: fuse ${bomb.fuse + 1} -> ${bomb.fuse}`);
       if (bomb.fuse <= 0) {
         this.explodeBomb(bomb);
         this.bombs.splice(i, 1);
@@ -2421,41 +2695,142 @@ export class HeadlessGame {
     }
   }
 
-  private spawnBomb(): Bomb | null {
+  private spawnBomb(preferNearBots = false): Bomb | null {
+    const canSpawnAt = (x: number, y: number) => {
+      if (x < 2 || x >= GRID_W - 2 || y < 2 || y >= GRID_H - 2) return false;
+      const k = this.key(x, y);
+      if (this.walls.has(k) || this.tempWalls.has(k) || this.obstacles.has(k)) return false;
+      if (this.bombs.some(b => b.x === x && b.y === y)) return false;
+      if (this.bots.some(b => b.alive && b.x === x && b.y === y)) return false;
+      if (this.creepers.some(c => c.alive && c.x === x && c.y === y)) return false;
+      if (this.ghasts.some(g => g.alive && g.x === x && g.y === y)) return false;
+      if (this.spiders.some(sp => sp.alive && sp.x === x && sp.y === y)) return false;
+      return true;
+    };
+
+    const buildBomb = (x: number, y: number): Bomb => {
+      // Determine if this bomb should be blessed (max 2 per round, with spacing)
+      let isBlessed = false;
+      if (this.blessedBombsSpawned < BLESSED_BOMB_COUNT) {
+        const tooClose = this.blessedBombPositions.some(([bx, by]) =>
+          Math.abs(x - bx) + Math.abs(y - by) < BLESSED_BOMB_MIN_SPACING
+        );
+        if (!tooClose) {
+          isBlessed = true;
+          this.blessedBombsSpawned++;
+          this.blessedBombPositions.push([x, y]);
+        }
+      }
+
+      const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS, isBlessed };
+      this.bombs.push(bomb);
+      this.bombSpawnsTriggered++;
+      this.bombSpawnTurns.push(this.turn);
+      this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse, isBlessed });
+      debugLog(`🔴 BOMB SPAWNED: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}`);
+      return bomb;
+    };
+
+    if (preferNearBots) {
+      const aliveBots = shuffled(this.bots.filter(b => b.alive));
+      const offsets: [number, number][] = shuffled([
+        [1, 0], [-1, 0], [0, 1], [0, -1],
+        [1, 1], [-1, -1], [1, -1], [-1, 1],
+        [2, 0], [-2, 0], [0, 2], [0, -2],
+        [2, 1], [2, -1], [-2, 1], [-2, -1],
+        [1, 2], [-1, 2], [1, -2], [-1, -2],
+      ]);
+
+      for (const bot of aliveBots) {
+        for (const [dx, dy] of offsets) {
+          const x = bot.x + dx;
+          const y = bot.y + dy;
+          if (!canSpawnAt(x, y)) continue;
+          return buildBomb(x, y);
+        }
+      }
+    }
+
     for (let attempts = 0; attempts < 300; attempts++) {
       const x = randInt(2, GRID_W - 3);
       const y = randInt(2, GRID_H - 3);
+      if (!canSpawnAt(x, y)) continue;
+      return buildBomb(x, y);
+    }
+    return null;
+  }
+
+  /** Spawn a bomb near a specific bot for testing - used by test-skills page */
+  public spawnBombNearBot(botId: string, isBlessed: boolean = false): Bomb | null {
+    const bot = this.bots.find(b => b.id === botId && b.alive);
+    if (!bot) return null;
+    
+    // Try to spawn bomb 1 cell away from the bot (within explosion radius)
+    const offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+    for (const [dx, dy] of offsets) {
+      const x = bot.x + dx;
+      const y = bot.y + dy;
+      if (x < 2 || x >= GRID_W - 2 || y < 2 || y >= GRID_H - 2) continue;
       const k = this.key(x, y);
       if (this.walls.has(k) || this.tempWalls.has(k) || this.obstacles.has(k)) continue;
       if (this.bombs.some(b => b.x === x && b.y === y)) continue;
       if (this.bots.some(b => b.alive && b.x === x && b.y === y)) continue;
-      if (this.creepers.some(c => c.alive && c.x === x && c.y === y)) continue;
-      if (this.ghasts.some(g => g.alive && g.x === x && g.y === y)) continue;
-      if (this.spiders.some(sp => sp.alive && sp.x === x && sp.y === y)) continue;
-
-      const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS };
+      
+      const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS, isBlessed };
       this.bombs.push(bomb);
       this.bombSpawnsTriggered++;
       this.bombSpawnTurns.push(this.turn);
-      this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse });
+      this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse, isBlessed });
+      debugLog(`🔴 BOMB SPAWNED NEAR ${botId}: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}, bot_pos=[${bot.x},${bot.y}], distance=${Math.abs(x - bot.x) + Math.abs(y - bot.y)}`);
       return bomb;
     }
     return null;
   }
 
   private explodeBomb(bomb: Bomb) {
+    debugLog(`💥 BOMB EXPLODED: id=${bomb.id}, pos=[${bomb.x},${bomb.y}], blessed=${bomb.isBlessed}, radius=${BOMB_EXPLOSION_RADIUS}`);
+    debugLog(`  📊 Active bots: ${this.bots.filter(b => b.alive).length}`);
     this.lastBombExplodeTurn = this.turn;
     const hits: string[] = [];
 
+    let botsInRange = 0;
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       const d = Math.abs(bot.x - bomb.x) + Math.abs(bot.y - bomb.y);
+      debugLog(`  📍 ${bot.id}: pos=[${bot.x},${bot.y}], distance=${d}, inRange=${d <= BOMB_EXPLOSION_RADIUS}`);
       if (d > BOMB_EXPLOSION_RADIUS) continue;
+      
+      botsInRange++;
+      
+      // Check for TNT immunity buff - if active, skip damage but still register as "hit"
+      if (bot.buffs.tnt_immunity && bot.buffs.tnt_immunity > 0) {
+        hits.push(bot.id);
+        debugLog(`  🛡️  IMMUNITY BLOCKED: ${bot.id} is immune (${bot.buffs.tnt_immunity} turns left)`);
+        this.events.push({ type: 'tnt_immunity_blocked', target: bot.id, pos: [bot.x, bot.y] });
+        continue;
+      }
+      
+      // Always apply damage first (even from blessed TNTs)
       const dmg = Math.max(6, BOMB_BASE_DAMAGE - d * 8);
+      debugLog(`  🎯 Applying ${dmg} damage to ${bot.id}...`);
       bot.applyDamage(dmg);
+      debugLog(`  ⚡ BOT HIT: ${bot.id} took ${dmg} damage from ${bomb.isBlessed ? 'BLESSED' : 'regular'} TNT | hp=${bot.health}`);
       this.events.push({ type: 'damage', attacker: 'bomb_event', target: bot.id, amount: dmg, pos: [bot.x, bot.y] });
       hits.push(bot.id);
+      
+      // AFTER taking damage, grant TNT immunity buff if this was a blessed TNT
+      // This immunity will protect against future TNT explosions
+      if (bomb.isBlessed) {
+        bot.buffs.tnt_immunity = TNT_IMMUNITY_DURATION;
+        debugLog(`  🛡️  IMMUNITY GRANTED: ${bot.id} now immune to TNT for ${TNT_IMMUNITY_DURATION} turns`);
+        this.events.push({ type: 'tnt_immunity_granted', target: bot.id, duration: TNT_IMMUNITY_DURATION, pos: [bot.x, bot.y] });
+      }
+      
       if (!bot.alive) this.eliminate(bot, 'bomb_event');
+    }
+    
+    if (botsInRange === 0) {
+      debugLog(`  ⚠️  No bots in range (radius=${BOMB_EXPLOSION_RADIUS})`);
     }
 
     for (const creeper of this.creepers) {
@@ -2491,7 +2866,7 @@ export class HeadlessGame {
       }
     }
 
-    this.events.push({ type: 'bomb_explode', id: bomb.id, pos: [bomb.x, bomb.y], hits });
+    this.events.push({ type: 'bomb_explode', id: bomb.id, pos: [bomb.x, bomb.y], hits, isBlessed: bomb.isBlessed });
   }
 
   /** Process all living creepers: idle until a bot comes near, then aggro and chase */
@@ -3002,6 +3377,17 @@ export class HeadlessGame {
     const toRemove: number[] = [];
     
     for (const projectile of this.projectiles) {
+      // Skip movement on the turn the projectile was created (age=0)
+      // This ensures the fireball visually originates from the ghast position
+      if (projectile.age === 0) {
+        projectile.age++;
+        continue;
+      }
+      
+      // Store previous position for line-of-sight collision
+      const prevX = projectile.x;
+      const prevY = projectile.y;
+      
       // Move projectile
       projectile.x += projectile.vx;
       projectile.y += projectile.vy;
@@ -3022,10 +3408,12 @@ export class HeadlessGame {
         continue;
       }
       
-      // Check bot collision
+      // Check bot collision along the entire path (line-of-sight)
       let hit = false;
       for (const bot of this.bots) {
         if (!bot.alive) continue;
+        
+        // Check if bot is at current position
         if (bot.x === gx && bot.y === gy) {
           const dmg = bot.applyDamage(projectile.damage);
           bot.lastDamagedBy = projectile.ownerId;
@@ -3049,7 +3437,57 @@ export class HeadlessGame {
           hit = true;
           break;
         }
+        
+        // Also check cells along the path for fast projectiles
+        // Use simple line intersection check
+        const speed = Math.sqrt(projectile.vx * projectile.vx + projectile.vy * projectile.vy);
+        if (speed > 0.5) {
+          // Check if bot was along the path from prevX,prevY to current x,y
+          const botCenterX = bot.x + 0.5;
+          const botCenterY = bot.y + 0.5;
+          const dx = projectile.x - prevX;
+          const dy = projectile.y - prevY;
+          const fx = prevX - botCenterX;
+          const fy = prevY - botCenterY;
+          
+          // Distance from line to bot center
+          const a = dx * dx + dy * dy;
+          const b = 2 * (fx * dx + fy * dy);
+          const c = fx * fx + fy * fy - 0.7 * 0.7; // 0.7 = hit radius
+          
+          const discriminant = b * b - 4 * a * c;
+          if (discriminant >= 0 && a > 0) {
+            const t1 = (-b - Math.sqrt(discriminant)) / (2 * a);
+            const t2 = (-b + Math.sqrt(discriminant)) / (2 * a);
+            // Check if intersection is within the path segment
+            if ((t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1)) {
+              const dmg = bot.applyDamage(projectile.damage);
+              bot.lastDamagedBy = projectile.ownerId;
+              this.events.push({
+                type: 'fireball_hit',
+                projectileId: projectile.id,
+                target: bot.id,
+                pos: [bot.x, bot.y],
+                damage: dmg,
+              });
+              this.events.push({
+                type: 'damage',
+                attacker: projectile.ownerId,
+                target: bot.id,
+                amount: dmg,
+                pos: [bot.x, bot.y],
+              });
+              
+              if (!bot.alive) this.eliminate(bot, projectile.ownerId);
+              toRemove.push(projectile.id);
+              hit = true;
+              break;
+            }
+          }
+        }
       }
+      
+      if (hit) continue;
       
       // Remove old projectiles
       if (projectile.age > 30) {
@@ -3202,7 +3640,7 @@ export class HeadlessGame {
       spiders: this.spiders.filter(sp => sp.alive).map(sp => ({
         id: sp.id, x: sp.x, y: sp.y, hp: sp.hp, maxHp: sp.maxHp, alive: sp.alive,
       })),
-      bombs: this.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, fuse: b.fuse })),
+      bombs: this.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, fuse: b.fuse, isBlessed: b.isBlessed })),
       projectiles: this.projectiles.map(p => ({
         id: p.id,
         x: p.x,
@@ -3214,6 +3652,8 @@ export class HeadlessGame {
       burningGround: [...this.burningGround.entries()].map(([pos, v]) => ({ pos, turnsLeft: v.turnsLeft })),
       stormZones: this.stormZones.map(z => ({ cx: z.cx, cy: z.cy, radius: z.radius, turnsLeft: z.turnsLeft })),
       tempWalls: [...this.tempWalls.keys()].map(k => k.split(',').map(Number) as [number, number]),
+      lavaEventActive: this.lavaEventActive,
+      hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
     };
   }
 
@@ -3235,9 +3675,12 @@ export class HeadlessGame {
       this.processTurn();
       const hasCriticalReplayEvent = this.events.some((evt) => {
         if (evt.type === 'bomb_spawn' || evt.type === 'bomb_explode') return true;
+        if (evt.type === 'fireball_shot') return true;  // Capture frame when ghast fires
+        if (evt.type === 'fireball_hit') return true;
         return evt.type === 'damage' && evt.attacker === 'floor_is_lava';
       });
-      if (this.turn % captureEvery === 0 || hasCriticalReplayEvent || this.botsAlive <= 1 || this.botExitedTunnel) {
+      const hasActiveProjectiles = this.projectiles.length > 0;
+      if (this.turn % captureEvery === 0 || hasCriticalReplayEvent || hasActiveProjectiles || this.botsAlive <= 1 || this.botExitedTunnel) {
         this.frames.push(this.captureFrame());
       }
     }

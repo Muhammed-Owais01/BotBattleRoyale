@@ -43,7 +43,6 @@ export async function preloadBotTextures(): Promise<void> {
     })
   );
 
-  console.log(`[BotTextures] Preloaded ${textureCache.size} bot textures`);
 }
 
 export function getBotTexture(botName: string): PIXI.Texture {

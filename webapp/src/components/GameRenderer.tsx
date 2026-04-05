@@ -32,6 +32,7 @@ interface BotFrame {
   phaseShift?: boolean;
   ironGolem?: boolean;
   stoneSkin?: boolean;
+  hasNoDamageSpeedBuff?: boolean;
 }
 
 interface GameFrame {
@@ -46,7 +47,7 @@ interface GameFrame {
   creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
   ghasts?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean; facing?: 1 | -1 }[];
   spiders?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean }[];
-  bombs?: { id: number; x: number; y: number; fuse: number }[];
+  bombs?: { id: number; x: number; y: number; fuse: number; isBlessed?: boolean }[];
   projectiles?: { id: number; x: number; y: number; angle: number }[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
@@ -130,6 +131,74 @@ const LEVEL_UP_SOUND_CANDIDATES = [
   '/sounds/level-up.wav',
   '/sounds/level_up.wav',
 ];
+const PLAYGROUND_BG_MUSIC_CANDIDATES = [
+  '/sounds/PlaygroundBG.mpeg',
+  '/PlaygroundBG.mpeg',
+];
+const PLAYGROUND_BG_START_SECONDS = 16;
+const PLAYGROUND_BG_VOLUME = 0.05;
+
+type EventSoundId = 'creeper_death' | 'tnt_explosion' | 'tnt_trigger' | 'lava_death' | 'bot_death' | 'bot_damage';
+
+const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
+  creeper_death: [
+    '/sounds/death.ogg',
+    '/sounds/death.wav',
+    '/death.ogg',
+  ],
+  tnt_explosion: [
+    '/sounds/explosion.ogg',
+    '/sounds/Explosion1.ogg',
+    '/explosion.ogg',
+    '/Explosion1.ogg',
+  ],
+  tnt_trigger: [
+    '/sounds/tnt_trigger.mp3',
+    '/sounds/Minecraft%20TNT%20Explosion%20Sound%20Effect!.mp3',
+  ],
+  lava_death: [
+    '/sounds/lava_death.mp3',
+    '/sounds/Minecraft%20lava%20damage%20loop.mp3',
+    '/sounds/Minecraft lava damage loop.mp3',
+  ],
+  bot_death: [
+    '/sounds/FAH.mpeg',
+    '/FAH.mpeg',
+  ],
+  bot_damage: [
+    '/sounds/Damage.mpeg',
+    '/Damage.mpeg',
+  ],
+};
+
+const EVENT_SOUND_VOLUMES: Record<EventSoundId, number> = {
+  creeper_death: 0.48,
+  tnt_explosion: 0.56,
+  tnt_trigger: 0.45,
+  lava_death: 0.5,
+  bot_death: 0.2,  // 20% volume for death sound
+  bot_damage: 0.5,
+};
+
+const EVENT_SOUND_COOLDOWNS_MS: Record<EventSoundId, number> = {
+  creeper_death: 120,
+  tnt_explosion: 160,
+  tnt_trigger: 2000,  // 2 second cooldown to match the sound duration
+  lava_death: 250,  // Increased to allow sound to finish before replaying
+  bot_death: 100,
+  bot_damage: 400,  // Longer cooldown to reduce simultaneous damage sounds
+};
+
+// Maximum play duration in seconds (undefined = play full audio)
+const EVENT_SOUND_DURATIONS: Partial<Record<EventSoundId, number>> = {
+  tnt_trigger: 2.0,  // Only play first 2 seconds of the TNT trigger sound
+  lava_death: 0.22,
+};
+
+// Start time offset in seconds (undefined = start from beginning)
+const EVENT_SOUND_START_OFFSETS: Partial<Record<EventSoundId, number>> = {
+  bot_death: 0.9,  // Start FAH.mpeg from 0.9 seconds
+};
 
 type AbilitySoundId =
   | 'barrier_wall'
@@ -341,6 +410,7 @@ const BUFF_INFO: Record<string, { label: string; cls: string }> = {
   shield: { label: 'SHD', cls: 'bg-purple-500/20 border-purple-500/50 text-purple-300' },
   magnet: { label: 'MAG', cls: 'bg-amber-500/20 border-amber-500/50 text-amber-300' },
   xp_boost: { label: 'XP×2', cls: 'bg-cyan-400/20 border-cyan-400/50 text-cyan-200' },
+  tnt_immunity: { label: 'TNT⛨', cls: 'bg-blue-400/20 border-blue-400/50 text-blue-200' },
 };
 
 /* ───────── color helpers ───────── */
@@ -521,6 +591,36 @@ function createParticles(
   return particles;
 }
 
+function createUpwardAuraParticles(
+  container: Container, x: number, y: number, color: number,
+  count: number, speed = 2.4, lifetime = 28,
+): Particle[] {
+  const particles: Particle[] = [];
+  for (let i = 0; i < count; i++) {
+    // Spawn from top/left/right hemispheres only (never downward)
+    const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI;
+    const spd = speed * (0.7 + Math.random() * 0.5);
+    const gfx = new Graphics();
+    gfx.circle(0, 0, 2);
+    gfx.fill(color);
+    gfx.x = x;
+    gfx.y = y;
+    container.addChild(gfx);
+    const vy = Math.sin(angle) * spd;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: vy > 0 ? -Math.abs(vy) * 0.35 : vy, // clamp to non-downward drift
+      life: lifetime,
+      maxLife: lifetime,
+      color,
+      size: 1.8 + Math.random() * 2.0,
+      gfx,
+    });
+  }
+  return particles;
+}
+
 /* ───────── easing ───────── */
 function easeInOutCubic(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -607,6 +707,10 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `🔥 ${evt.bot} unleashed ${SKILL_NAMES[evt.skillId] ?? 'cone'}! Hit ${evt.hits?.length ?? 0}!`, cls: 'text-red-500 font-bold' };
     case 'skill_damage':
       return { text: `✦ ${evt.attacker} → ${evt.target} (${evt.amount} skill dmg)`, cls: 'text-orange-300' };
+    case 'no_damage_speed_buff_gained':
+      return { text: `🧊 ${evt.bot} gained no-damage speed buff!`, cls: 'text-cyan-300 font-bold' };
+    case 'no_damage_speed_buff_lost':
+      return { text: `💥 ${evt.bot} lost no-damage speed buff`, cls: 'text-sky-300' };
     default:
       return { text: `${evt.type}`, cls: 'text-slate-500' };
   }
@@ -634,6 +738,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const levelUpSoundRef = useRef<HTMLAudioElement | null>(null);
   const levelUpSoundPathRef = useRef<string>('');
   const levelUpSoundDisabledRef = useRef(false);
+  const playgroundBgMusicRef = useRef<HTMLAudioElement | null>(null);
+  const playgroundBgMusicPathRef = useRef<string>('');
+  const eventSoundCacheRef = useRef<Map<EventSoundId, HTMLAudioElement>>(new Map());
+  const eventSoundPathRef = useRef<Map<EventSoundId, string>>(new Map());
+  const eventSoundCooldownRef = useRef<Map<EventSoundId, number>>(new Map());
   const abilitySoundCacheRef = useRef<Map<AbilitySoundId, HTMLAudioElement>>(new Map());
   const abilitySoundCooldownRef = useRef<Map<AbilitySoundId, number>>(new Map());
   const activeAbilityLoopsRef = useRef<Map<AbilitySoundId, HTMLAudioElement>>(new Map());
@@ -652,7 +761,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       followBotId?: string; followOffsetX?: number; followOffsetY?: number;
     }[],
     botGfx: new Map<string, {
-      container: Container; sprite: Sprite; hpBar: Graphics;
+      container: Container; sprite: Sprite; hpBar: Graphics; auraBack: Graphics;
       hpBg: Graphics; nameplate: Text; levelLabel: Text; shadow: Graphics;
       trail: Graphics; baseScaleX: number; baseScaleY: number;
     }>(),
@@ -677,6 +786,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [hoveredLegendItem, setHoveredLegendItem] = useState<LegendDetail | null>(null);
   const [rankAnimations, setRankAnimations] = useState<Record<string, 'rank-up' | 'rank-down'>>({});
   const [scoreFlashBotId, setScoreFlashBotId] = useState<string | null>(null);
+  const [permanentBlessedBots, setPermanentBlessedBots] = useState<Set<string>>(new Set());
   const [matchSeconds, setMatchSeconds] = useState(0);
   const [leaderboardStatsByBot, setLeaderboardStatsByBot] = useState<Record<string, LeaderboardStats>>({});
   const [cameraZoom, setCameraZoom] = useState(1);
@@ -684,6 +794,85 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [cameraDragging, setCameraDragging] = useState(false);
   const dragRef = useRef({ active: false, lastX: 0, lastY: 0 });
   const previousRanksRef = useRef<Record<string, number>>({});
+  const hasInitialBgMusicStartedRef = useRef(false);
+  const bgMusicStartRequestIdRef = useRef(0);
+
+  const seekPlaygroundBgToStart = useCallback(() => {
+    const audio = playgroundBgMusicRef.current;
+    if (!audio) return;
+    try {
+      audio.currentTime = PLAYGROUND_BG_START_SECONDS;
+    } catch {
+      // Some browsers can throw before metadata is available.
+    }
+  }, []);
+
+  const pausePlaygroundBgMusic = useCallback(() => {
+    bgMusicStartRequestIdRef.current += 1;
+    const audio = playgroundBgMusicRef.current;
+    if (!audio) return;
+    audio.pause();
+  }, []);
+
+  const alignPlaygroundBgToFrame = useCallback((frame: number, frameProgress = 0) => {
+    const audio = playgroundBgMusicRef.current;
+    if (!audio) return;
+    const clampedProgress = Math.max(0, Math.min(1, frameProgress));
+    const simulationSeconds = (Math.max(0, frame) + clampedProgress) * (SPEED_MS / 1000);
+    const targetTime = PLAYGROUND_BG_START_SECONDS + simulationSeconds;
+    try {
+      audio.currentTime = targetTime;
+    } catch {
+      // Ignore set-time errors when metadata is not yet loaded.
+    }
+  }, []);
+
+  const startPlaygroundBgMusic = useCallback(async (): Promise<boolean> => {
+    const requestId = ++bgMusicStartRequestIdRef.current;
+    if (live || !stateRef.current.playing) return false;
+
+    const existing = playgroundBgMusicRef.current;
+    if (existing && !existing.paused) {
+      if (requestId !== bgMusicStartRequestIdRef.current || !stateRef.current.playing || live) {
+        existing.pause();
+        return false;
+      }
+      return true;
+    }
+
+    for (const path of PLAYGROUND_BG_MUSIC_CANDIDATES) {
+      try {
+        if (requestId !== bgMusicStartRequestIdRef.current || !stateRef.current.playing || live) return false;
+
+        if (!playgroundBgMusicRef.current || playgroundBgMusicPathRef.current !== path) {
+          const audio = new Audio(path);
+          audio.preload = 'auto';
+          audio.loop = true;
+          audio.volume = PLAYGROUND_BG_VOLUME;
+          playgroundBgMusicRef.current = audio;
+          playgroundBgMusicPathRef.current = path;
+        }
+
+        const audio = playgroundBgMusicRef.current;
+        if (!audio) continue;
+        audio.loop = true;
+        audio.volume = PLAYGROUND_BG_VOLUME;
+        audio.playbackRate = 1;
+        alignPlaygroundBgToFrame(stateRef.current.frameIndex, stateRef.current.elapsed / SPEED_MS);
+        await audio.play();
+
+        if (requestId !== bgMusicStartRequestIdRef.current || !stateRef.current.playing || live) {
+          audio.pause();
+          return false;
+        }
+
+        return true;
+      } catch {
+        // Try next candidate path.
+      }
+    }
+    return false;
+  }, [alignPlaygroundBgToFrame, live]);
 
   const registerAbilitySoundTimeout = useCallback((fn: () => void, delayMs: number) => {
     const timeoutId = setTimeout(() => {
@@ -703,6 +892,58 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const clearAbilitySoundInterval = useCallback((intervalId: ReturnType<typeof setInterval>) => {
     clearInterval(intervalId);
     abilitySoundIntervalsRef.current.delete(intervalId);
+  }, []);
+
+  const playEventOneShot = useCallback(async (soundId: EventSoundId) => {
+    const now = Date.now();
+    const cooldown = EVENT_SOUND_COOLDOWNS_MS[soundId] ?? 0;
+    const lastPlayed = eventSoundCooldownRef.current.get(soundId) ?? 0;
+    if (now - lastPlayed < cooldown) return;
+    eventSoundCooldownRef.current.set(soundId, now);
+
+    const candidates = EVENT_SOUND_PATH_CANDIDATES[soundId] ?? [];
+    const maxDuration = EVENT_SOUND_DURATIONS[soundId];
+    const startOffset = EVENT_SOUND_START_OFFSETS[soundId] ?? 0;
+    
+    for (const path of candidates) {
+      try {
+        const existingPath = eventSoundPathRef.current.get(soundId);
+        let audio = eventSoundCacheRef.current.get(soundId);
+        if (!audio || existingPath !== path) {
+          audio = new Audio(path);
+          audio.preload = 'auto';
+          eventSoundCacheRef.current.set(soundId, audio);
+          eventSoundPathRef.current.set(soundId, path);
+        }
+
+        audio.loop = false;
+        audio.volume = EVENT_SOUND_VOLUMES[soundId] ?? 0.5;
+        audio.currentTime = startOffset;
+        
+        // If there's a max duration, stop the audio after that time
+        if (maxDuration !== undefined) {
+          setTimeout(() => {
+            if (audio && !audio.paused) {
+              audio.pause();
+              audio.currentTime = startOffset;
+            }
+          }, maxDuration * 1000);
+        }
+        
+        await audio.play();
+        return;
+      } catch {
+        // Try next candidate sound path.
+      }
+    }
+  }, []);
+
+  const stopLavaSoundNow = useCallback(() => {
+    const audio = eventSoundCacheRef.current.get('lava_death');
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
   }, []);
 
   const playAbilityOneShot = useCallback((soundId: AbilitySoundId) => {
@@ -1042,7 +1283,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       if (!botTexturesReadyRef.current) {
         await preloadBotTextures();
         botTexturesReadyRef.current = true;
-        console.log('[Arena] Bot textures ready');
       }
 
       await app.init({
@@ -1123,14 +1363,21 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       let lavaEventRendered = false;
       let tntEventRendered = false;
       interface TntBlock {
-        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean;
+        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean; triggerSoundPlayed: boolean; isBlessed: boolean;
       }
       const tntBlocks: TntBlock[] = [];
       const TNT_EXPLOSION_RADIUS = 2;
       const TNT_EXPLOSION_DMG = 20;
-      const TNT_FUSE_TICKS = 60;
-      const TNT_PROXIMITY = 2;
+      const TNT_FUSE_TICKS = 30;  // Faster fuse - explodes after ~0.5 seconds near a bot
+      const TNT_PROXIMITY = 3;    // Trigger proximity increased for easier activation
       const TNT_PLAYER_SAFE_RADIUS = 4;
+      const BLESSED_TNT_COUNT = 2;
+      const BLESSED_TNT_MIN_SPACING = 10;
+      const TNT_IMMUNITY_DURATION = 500;  // ~20 seconds at 25fps
+
+      // Per-bot TNT damage and immunity tracking (persists across renders)
+      const botTntDamage = new Map<string, number>();  // bot.id -> accumulated TNT damage
+      const botTntImmunity = new Map<string, number>(); // bot.id -> immunity timer remaining
 
       // Load TNT texture
       Assets.load('/sprites/tnt_side.png').then((tex: Texture) => {
@@ -1753,8 +2000,19 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           /* ── arrows (projectiles) ── */
           if (frame.projectiles) {
             for (const p of frame.projectiles) {
-              const px = p.x * CELL + CELL / 2;
-              const py = p.y * CELL + CELL / 2;
+              // Interpolate projectile position between frames for smooth movement
+              let interpX = p.x;
+              let interpY = p.y;
+              if (prevFrame?.projectiles) {
+                const prevProj = prevFrame.projectiles.find((pp: any) => pp.id === p.id);
+                if (prevProj) {
+                  interpX = lerp(prevProj.x, p.x, t);
+                  interpY = lerp(prevProj.y, p.y, t);
+                }
+              }
+              
+              const px = interpX * CELL + CELL / 2;
+              const py = interpY * CELL + CELL / 2;
               const ang = (p.angle * Math.PI) / 180;
               const dx = Math.cos(ang);
               const dy = Math.sin(ang);
@@ -1782,9 +2040,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               const flash = Math.max(0, Math.sin(globalTime * flashSpeed));
               const pulseScale = 0.96 + flash * (0.08 + fuseProgress * 0.22);
 
+              // Different colors for blessed vs regular TNT
+              const isBlessed = bomb.isBlessed ?? false;
+              const ringColor = isBlessed ? 0x3388ff : 0xff5500;  // Blue ring for blessed TNT
+              const tntTint = isBlessed ? 0x66aaff : 0xffffff;    // Blue tint for blessed TNT
+
               const warningRing = new Graphics();
               warningRing.circle(bx, by, CELL * (0.52 + flash * 0.18));
-              warningRing.stroke({ color: 0xff5500, width: 2 + fuseProgress * 2, alpha: 0.35 + flash * 0.35 });
+              warningRing.stroke({ color: ringColor, width: 2 + fuseProgress * 2, alpha: 0.35 + flash * 0.35 });
               projectileLayer.addChild(warningRing);
 
               if (tntTexture) {
@@ -1795,11 +2058,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 sp.x = bx;
                 sp.y = by;
                 sp.alpha = 0.88 + flash * 0.12;
+                sp.tint = tntTint;  // Apply blue tint for blessed TNT
                 projectileLayer.addChild(sp);
               } else {
                 const g = new Graphics();
                 g.roundRect(bx - CELL * 0.42, by - CELL * 0.42, CELL * 0.84, CELL * 0.84, 4);
-                g.fill(0xcc2222);
+                g.fill(isBlessed ? 0x2266cc : 0xcc2222);  // Blue for blessed, red for regular
                 g.roundRect(bx - CELL * 0.42, by - CELL * 0.05, CELL * 0.84, CELL * 0.18, 2);
                 g.fill(0xffffff);
                 g.scale.set(pulseScale, pulseScale);
@@ -1812,7 +2076,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 text: `${Math.max(0, bomb.fuse)}`,
                 style: new TextStyle({
                   fontSize: 11,
-                  fill: 0xffe066,
+                  fill: isBlessed ? 0x66ccff : 0xffe066,  // Light blue text for blessed TNT
                   fontWeight: 'bold',
                   fontFamily: 'monospace',
                 }),
@@ -1928,6 +2192,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             hpBg.fill({ color: 0x000000, alpha: 0.6 });
             c.addChild(hpBg);
 
+            const auraBack = new Graphics();
+            c.addChildAt(auraBack, 0); // always behind shadow + sprite
+
             const hpBar = new Graphics();
             c.addChild(hpBar);
 
@@ -1964,7 +2231,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const baseScaleY = sprite.scale.y;
 
             botLayer.addChild(c);
-            entry = { container: c, sprite, hpBar, hpBg, nameplate, levelLabel, shadow, trail, baseScaleX, baseScaleY };
+            entry = { container: c, sprite, hpBar, auraBack, hpBg, nameplate, levelLabel, shadow, trail, baseScaleX, baseScaleY };
             state.botGfx.set(bot.id, entry);
           }
 
@@ -2071,11 +2338,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.sprite.rotation *= 0.85;
           }
 
-          // HP bar
+          // HP bar - Show actual health from game engine frames
           const totalHp = bot.health + (bot.shieldHp || 0);
           const hpRatio = Math.max(0, Math.min(1, totalHp / 100));
           const hpColor = hpRatio > 0.6 ? 0x10b981 : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
           botEntry.hpBar.clear();
+          botEntry.auraBack.clear();
           botEntry.hpBar.roundRect(0, -6, CELL * hpRatio, 3, 1);
           botEntry.hpBar.fill(hpColor);
 
@@ -2086,15 +2354,93 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.hpBar.fill({ color: 0x8b5cf6, alpha: 0.6 });
           }
 
+          // Check TNT immunity from game engine buffs OR persistent visual map
+          const hasTntImmunity = (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) || 
+                                 (botTntImmunity.has(bot.id) && botTntImmunity.get(bot.id)! > 0);
+
           // Buff aura
-          if (bot.buffs) {
+          if (bot.buffs || hasTntImmunity) {
             let auraColor = -1;
-            if (bot.buffs.damage && bot.buffs.damage > 0) auraColor = 0xb91c1c;
-            else if (bot.buffs.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
-            else if (bot.buffs.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
+            if (hasTntImmunity) auraColor = 0x3b82f6;  // Blue aura for TNT immunity (highest priority)
+            else if (bot.buffs?.damage && bot.buffs.damage > 0) auraColor = 0xb91c1c;
+            else if ((bot.buffs?.speed && bot.buffs.speed > 0) || bot.hasNoDamageSpeedBuff) auraColor = 0x06b6d4;
+            else if (bot.buffs?.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
             if (auraColor >= 0) {
               botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
               botEntry.hpBar.stroke({ color: auraColor, width: 2, alpha: 0.4 });
+            }
+          }
+
+          // Speed buff visual: fiery aura (draw for both no-damage speed buff and regular speed buff)
+          if (bot.hasNoDamageSpeedBuff || (bot.buffs?.speed && bot.buffs.speed > 0)) {
+            const cx = CELL / 2;
+            const cy = BOT_FOOT_Y - BOT_SPRITE_SIZE * 0.48; // anchor to bot body center
+            const pulse = 0.94 + Math.sin(globalTime * 10 + botHash) * 0.08;
+            const baseR = BOT_SPRITE_SIZE * 0.44 * pulse;       // near full bot body size
+            const topY = cy - BOT_SPRITE_SIZE * 0.48 * pulse;   // flame top near head
+            const sideStretch = BOT_SPRITE_SIZE * 0.9 * pulse; // wider so flame reaches bot sides
+
+            // Organic flame body (curved lobes; avoids triangle look)
+            const lobeCount = 14;
+            const baseY = cy + baseR * 0.92;
+            let firstX = cx;
+            let firstY = topY;
+            for (let i = 0; i <= lobeCount; i++) {
+              const tLobe = i / lobeCount;
+              const side = tLobe * 2 - 1; // -1..1
+              const widthShape = Math.sqrt(Math.max(0, 1 - side * side));
+              const flicker = Math.sin(globalTime * 8.2 + botHash + i * 0.7) * 2.2 * widthShape;
+              const x = cx + side * sideStretch * widthShape + flicker;
+              const verticalEase = 1 - Math.pow(Math.abs(side), 1.6);
+              const y = baseY - verticalEase * (baseY - topY) * (0.82 + 0.18 * pulse);
+              if (i === 0) {
+                botEntry.auraBack.moveTo(x, y);
+                firstX = x;
+                firstY = y;
+              } else {
+                botEntry.auraBack.quadraticCurveTo((x + cx) / 2, y - 3, x, y);
+              }
+            }
+            botEntry.auraBack.quadraticCurveTo(cx, baseY + 4, firstX, firstY);
+            botEntry.auraBack.fill({ color: 0x8f231c, alpha: 0.52 });
+            botEntry.auraBack.stroke({ color: 0xf0c768, width: 2, alpha: 0.5 });
+
+            // Inner organic core
+            const innerTopY = cy - BOT_SPRITE_SIZE * 0.3 * pulse;
+            const innerBaseY = cy + baseR * 0.58;
+            const innerSide = BOT_SPRITE_SIZE * 0.7 * pulse;
+            const innerLobes = 12;
+            let innerFirstX = cx;
+            let innerFirstY = innerTopY;
+            for (let i = 0; i <= innerLobes; i++) {
+              const tLobe = i / innerLobes;
+              const side = tLobe * 2 - 1;
+              const widthShape = Math.sqrt(Math.max(0, 1 - side * side));
+              const flicker = Math.sin(globalTime * 10.5 + botHash + i * 0.9) * 1.2 * widthShape;
+              const x = cx + side * innerSide * widthShape + flicker;
+              const verticalEase = 1 - Math.pow(Math.abs(side), 1.7);
+              const y = innerBaseY - verticalEase * (innerBaseY - innerTopY);
+              if (i === 0) {
+                botEntry.auraBack.moveTo(x, y);
+                innerFirstX = x;
+                innerFirstY = y;
+              } else {
+                botEntry.auraBack.quadraticCurveTo((x + cx) / 2, y - 2, x, y);
+              }
+            }
+            botEntry.auraBack.quadraticCurveTo(cx, innerBaseY + 2, innerFirstX, innerFirstY);
+            botEntry.auraBack.fill({ color: 0xf5d97b, alpha: 0.6 });
+
+            // Heat sparks rising from the aura
+            const sparks = 10;
+            for (let si = 0; si < sparks; si++) {
+              // Distribute only on top/left/right arcs (not below the bot body)
+              const a = -Math.PI / 2 + (si / Math.max(1, sparks - 1)) * Math.PI + Math.sin(globalTime * 1.2 + si) * 0.08;
+              const r = BOT_SPRITE_SIZE * (0.2 + (si % 3) * 0.03) * pulse;
+              const sx = cx + Math.cos(a) * r;
+              const sy = cy + Math.sin(a) * (r * 0.3) - BOT_SPRITE_SIZE * 0.12;
+              botEntry.auraBack.circle(sx, sy, 1.2 + (si % 2) * 0.6);
+              botEntry.auraBack.fill({ color: 0xffe9a6, alpha: 0.5 });
             }
           }
 
@@ -2108,6 +2454,37 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               botEntry.hpBar.circle(sx, sy, 1.5);
               botEntry.hpBar.fill(0xffd700);
             }
+          }
+
+          // TNT Immunity Shield Marker - Blue shield above head (uses persistent map)
+          if (hasTntImmunity) {
+            const shieldY = -CELL * 0.95;  // Above the bot's head
+            const shieldPulse = 0.85 + Math.sin(globalTime * 8) * 0.15;
+            
+            // Shield shape (hexagon)
+            const shieldSize = 8;
+            botEntry.hpBar.moveTo(CELL / 2, shieldY - shieldSize);
+            for (let i = 0; i <= 6; i++) {
+              const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+              const px = CELL / 2 + Math.cos(angle) * shieldSize * shieldPulse;
+              const py = shieldY + Math.sin(angle) * shieldSize * shieldPulse;
+              botEntry.hpBar.lineTo(px, py);
+            }
+            botEntry.hpBar.fill({ color: 0x3399ff, alpha: 0.8 });
+            
+            // Shield border
+            botEntry.hpBar.moveTo(CELL / 2, shieldY - shieldSize);
+            for (let i = 0; i <= 6; i++) {
+              const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+              const px = CELL / 2 + Math.cos(angle) * shieldSize * shieldPulse;
+              const py = shieldY + Math.sin(angle) * shieldSize * shieldPulse;
+              botEntry.hpBar.lineTo(px, py);
+            }
+            botEntry.hpBar.stroke({ color: 0x66ccff, width: 2, alpha: 1.0 });
+            
+            // Inner glow
+            botEntry.hpBar.circle(CELL / 2, shieldY, shieldSize * 0.5);
+            botEntry.hpBar.fill({ color: 0xaaddff, alpha: 0.5 });
           }
 
           // ── Skill visual modifiers ──
@@ -2195,7 +2572,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               if (!levelUpSoundRef.current || levelUpSoundPathRef.current !== path) {
                 const a = new Audio(path);
                 a.preload = 'auto';
-                a.volume = 0.85;
+                a.volume = 0.085;
+                a.playbackRate = 0.8;
                 levelUpSoundRef.current = a;
                 levelUpSoundPathRef.current = path;
               }
@@ -2327,6 +2705,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             });
 
             // Handle UI/impact events directly in GameRenderer
+            let lavaSoundPlayedThisFrame = false; // Track if we've played lava sound for this frame
             for (const evt of frame.events) {
               if (state.particles.length >= MAX_PARTICLES) break;
 
@@ -2345,6 +2724,24 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 );
                 state.shakeX = (Math.random() - 0.5) * 3;
                 state.shakeY = (Math.random() - 0.5) * 3;
+
+                const damageAttacker = typeof evt.attacker === 'string' ? evt.attacker.toLowerCase() : '';
+                const px = evt.pos[0];
+                const py = evt.pos[1];
+                // Use frame's lavaEventActive state for accurate sound triggers (fallback to prop)
+                const frameLavaActive = (frame as any).lavaEventActive ?? lavaEventActive;
+                const onLavaCheckerTile = frameLavaActive && (px + py) % 2 === 0 && px > 0 && py > 0 && px < GRID_W - 1 && py < GRID_H - 1;
+                const cellKey = `${px},${py}`;
+                const obstacleAtPos = frame.obstacles ? (frame.obstacles as Record<string, any>)[cellKey] : undefined;
+                const onPitTile = obstacleAtPos?.type === 'pit';
+
+                const isFloorLavaDamage = damageAttacker.includes('floor_is_lava') && onLavaCheckerTile;
+                const isPitDamage = damageAttacker === 'pit' && onPitTile;
+                // Only play lava sound once per frame, regardless of how many bots are taking lava damage
+                if ((isFloorLavaDamage || isPitDamage) && !lavaSoundPlayedThisFrame) {
+                  void playEventOneShot('lava_death');
+                  lavaSoundPlayedThisFrame = true;
+                }
               }
               if (evt.type === 'kill' && evt.pos) {
                 state.particles.push(
@@ -2355,6 +2752,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 );
                 state.shakeX = (Math.random() - 0.5) * 6;
                 state.shakeY = (Math.random() - 0.5) * 6;
+
+                const killCause = typeof evt.killer === 'string' ? evt.killer.toLowerCase() : '';
+                if (
+                  killCause.includes('floor_is_lava') ||
+                  killCause.includes('pit') ||
+                  killCause.includes('pushed into pit')
+                ) {
+                  stopLavaSoundNow();
+                }
               }
               if (evt.type === 'item_collect' && evt.pos) {
                 const c = ITEM_COLORS[evt.itemType] ?? 0xffffff;
@@ -2378,6 +2784,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 if (typeof evt.bot === 'string') levelUpShineTriggered.add(evt.bot);
               }
               if (evt.type === 'creeper_explode' && evt.pos) {
+                void playEventOneShot('creeper_death');
                 const bx = evt.pos[0] * CELL + CELL / 2;
                 const by = evt.pos[1] * CELL + CELL / 2;
                 state.particles.push(...createParticles(particleLayer, bx, by, 0xff4444, 20, 5, 50));
@@ -2422,6 +2829,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 state.shakeY = (Math.random() - 0.5) * 2;
               }
 
+              if (evt.type === 'no_damage_speed_buff_gained' && evt.pos) {
+                const centerX = evt.pos[0] * CELL + CELL / 2;
+                const centerY = evt.pos[1] * CELL + BOT_FOOT_Y - BOT_SPRITE_SIZE * 0.42;
+                state.particles.push(
+                  ...createUpwardAuraParticles(particleLayer, centerX, centerY, 0xff3b30, 20, 3.0, 26)
+                );
+                state.particles.push(
+                  ...createUpwardAuraParticles(particleLayer, centerX, centerY - 4, 0xffe9a6, 12, 1.9, 22)
+                );
+              }
+
               routeAbilitySoundEvent(evt);
             }
           }
@@ -2436,6 +2854,35 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             spawnLevelUpShine(bot.x, bot.y, bot.id);
           }
           state.lastBotLevel.set(bot.id, currentLevel);
+        }
+
+        // Detect bot deaths and bot-vs-bot damage from events
+        if (t > 0.5 && state.lastVfxFrame === state.frameIndex) {
+          // Play damage sound when a bot pushes/hits another bot
+          if (frame.events) {
+            for (const evt of frame.events) {
+              // Play damage sound on push events (bot hitting bot) or damage from bot
+              if (evt.type === 'push' && typeof evt.pusher === 'string' && typeof evt.target === 'string') {
+                void playEventOneShot('bot_damage');
+              } else if (evt.type === 'damage' && typeof evt.target === 'string' && typeof evt.attacker === 'string') {
+                // Check if attacker is a bot (not environment/enemy)
+                const attackerIsBot = frame.bots.some(b => b.id === evt.attacker);
+                if (attackerIsBot) {
+                  void playEventOneShot('bot_damage');
+                }
+              }
+            }
+          }
+
+          // Detect bot deaths by comparing with previous frame
+          if (prevFrame) {
+            for (const bot of frame.bots) {
+              const prevBot = prevFrame.bots.find(b => b.id === bot.id);
+              if (prevBot && prevBot.alive && !bot.alive) {
+                void playEventOneShot('bot_death');
+              }
+            }
+          }
         }
       };
 
@@ -2510,7 +2957,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         const liveEventWindowOpen =
           currentTurn >= liveEventStartTurn &&
           (liveEventEndTurn == null || currentTurn <= liveEventEndTurn);
-        const lavaEnabledNow = lavaEventActive && liveEventWindowOpen;
+        // Use frame's lavaEventActive state if available (accurate to game state), fallback to prop
+        const frameLavaActive = (liveEventFrame as any)?.lavaEventActive ?? lavaEventActive;
+        const lavaEnabledNow = (frameLavaActive || (lavaEventActive && liveEventWindowOpen));
         const tntEnabledNow = tntEventActive && liveEventWindowOpen;
 
         /* ── Live Event: Floor is Lava ── */
@@ -2540,12 +2989,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 sp.y = gy * CELL;
                 sp.width = CELL;
                 sp.height = CELL;
-                sp.alpha = 0.85;
+                // Same appearance as pit obstacles - no transparency
                 lavaEventLayer.addChild(sp);
               } else {
                 const g = new Graphics();
                 g.rect(gx * CELL, gy * CELL, CELL, CELL);
-                g.fill({ color: 0xcc4400, alpha: 0.7 });
+                g.fill(0xcc4400);
                 lavaEventLayer.addChild(g);
               }
             }
@@ -2597,6 +3046,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           const tntCount = 35;
           const aliveBotsAtSpawn = currentFrame?.bots?.filter((b) => b.alive) ?? [];
+          
+          // Track blessed TNT positions for spawn
+          const spawnedPositions: { x: number; y: number }[] = [];
+          
+          // First pass: spawn all TNTs and collect positions
           for (let i = 0; i < tntCount; i++) {
             let tx: number, ty: number, attempts = 0;
             do {
@@ -2607,10 +3061,36 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               (
                 wallSetLocal.has(`${tx},${ty}`) ||
                 aliveBotsAtSpawn.some((b) => b.x === tx && b.y === ty) ||
-                aliveBotsAtSpawn.some((b) => Math.abs(b.x - tx) + Math.abs(b.y - ty) <= TNT_PLAYER_SAFE_RADIUS)
+                aliveBotsAtSpawn.some((b) => Math.abs(b.x - tx) + Math.abs(b.y - ty) <= TNT_PLAYER_SAFE_RADIUS) ||
+                spawnedPositions.some(p => p.x === tx && p.y === ty)
               ) &&
               attempts < 80
             );
+            
+            spawnedPositions.push({ x: tx, y: ty });
+          }
+          
+          // Select 2 blessed TNT indices with minimum spacing
+          const blessedIndices: number[] = [];
+          const shuffled = [...spawnedPositions.keys()].sort(() => Math.random() - 0.5);
+          
+          for (const idx of shuffled) {
+            if (blessedIndices.length >= BLESSED_TNT_COUNT) break;
+            const pos = spawnedPositions[idx];
+            // Check spacing from already selected blessed TNTs
+            const tooClose = blessedIndices.some(bi => {
+              const blessedPos = spawnedPositions[bi];
+              return Math.abs(pos.x - blessedPos.x) + Math.abs(pos.y - blessedPos.y) < BLESSED_TNT_MIN_SPACING;
+            });
+            if (!tooClose) {
+              blessedIndices.push(idx);
+            }
+          }
+          
+          // Create TNT blocks with blessed flag
+          for (let i = 0; i < spawnedPositions.length; i++) {
+            const { x: tx, y: ty } = spawnedPositions[i];
+            const isBlessed = blessedIndices.includes(i);
 
             const tntContainer = new Container();
             // Center pivot for clean scaling
@@ -2623,19 +3103,23 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               sp.width = CELL;
               sp.height = CELL;
               sp.texture.source.scaleMode = 'nearest';
+              // Apply blue tint for blessed TNTs
+              if (isBlessed) {
+                sp.tint = 0x66aaff;  // Blue tint for blessed TNT
+              }
               tntContainer.addChild(sp);
             } else {
-              // Fallback: draw a red block with TNT label
+              // Fallback: draw a block with TNT label
               const g = new Graphics();
               g.rect(0, 0, CELL, CELL);
-              g.fill(0xcc2222);
+              g.fill(isBlessed ? 0x2266cc : 0xcc2222);  // Blue for blessed, red for regular
               g.rect(4, CELL * 0.3, CELL - 8, CELL * 0.4);
               g.fill(0xffffff);
               tntContainer.addChild(g);
               const label = new Text({
                 text: 'TNT',
                 style: new TextStyle({
-                  fontSize: 10, fill: 0xcc2222, fontWeight: 'bold', fontFamily: 'monospace',
+                  fontSize: 10, fill: isBlessed ? 0x2266cc : 0xcc2222, fontWeight: 'bold', fontFamily: 'monospace',
                 })
               });
               label.anchor.set(0.5, 0.5);
@@ -2652,7 +3136,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             tntContainer.addChild(flashOverlay);
 
             tntEventLayer.addChild(tntContainer);
-            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true });
+            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false, isBlessed });
           }
         } else if (!tntEnabledNow && tntEventRendered) {
           tntEventRendered = false;
@@ -2664,6 +3148,16 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         if (tntEnabledNow) {
           const currentFrame = framesRef.current[state.frameIndex];
           const aliveBots = currentFrame?.bots?.filter(b => b.alive) ?? [];
+
+          // Decrement TNT immunity timers for each bot (per-bot countdown using persistent map)
+          for (const [botId, timer] of botTntImmunity) {
+            const newTimer = timer - 1;
+            if (newTimer <= 0) {
+              botTntImmunity.delete(botId);  // Immunity expired
+            } else {
+              botTntImmunity.set(botId, newTimer);
+            }
+          }
 
           for (let i = tntBlocks.length - 1; i >= 0; i--) {
             const tnt = tntBlocks[i];
@@ -2680,6 +3174,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             }
 
             if (botNear) {
+              // Play trigger sound when TNT first starts flickering
+              if (!tnt.triggerSoundPlayed) {
+                tnt.triggerSoundPlayed = true;
+                void playEventOneShot('tnt_trigger');
+              }
+              
               tnt.fuse--;
               
               // Escalating flash and scale as fuse runs out
@@ -2699,6 +3199,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               if (tnt.fuse <= 0) {
                 // EXPLODE!
                 tnt.alive = false;
+                void playEventOneShot('tnt_explosion');
                 const bx = tnt.x * CELL + CELL / 2;
                 const by = tnt.y * CELL + CELL / 2;
 
@@ -2728,27 +3229,39 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 particleLayer.addChild(blastGfx);
                 state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 80, maxLife: 80 });
 
-                // Flash nearby bots
+                // Visual feedback for nearby bots (no damage - game engine handles that)
                 for (const bot of aliveBots) {
                   const d = Math.abs(bot.x - tnt.x) + Math.abs(bot.y - tnt.y);
                   if (d <= TNT_EXPLOSION_RADIUS) {
+                    // Check if bot has immunity from persistent map
+                    const hasImmunity = botTntImmunity.has(bot.id) && botTntImmunity.get(bot.id)! > 0;
+                    
+                    // Show visual feedback only
                     const botEntry = state.botGfx.get(bot.id);
                     if (botEntry) {
-                      botEntry.sprite.tint = 0xff4444;
+                      botEntry.sprite.tint = hasImmunity ? 0x66aaff : 0xff4444;
                       setTimeout(() => {
                         const latest = state.botGfx.get(bot.id);
                         if (latest) latest.sprite.tint = 0xffffff;
                       }, 200);
                     }
+                    
+                    // Track blessed TNT hits for immunity (visual only - game engine handles actual buff)
+                    if (tnt.isBlessed && !hasImmunity) {
+                      botTntImmunity.set(bot.id, TNT_IMMUNITY_DURATION);
+                    }
                   }
                 }
+
+                // Track if this was a blessed TNT before removing
+                const wasBlessed = tnt.isBlessed;
 
                 // Remove TNT visual
                 tntEventLayer.removeChild(tnt.gfx);
                 tnt.gfx.destroy();
                 tntBlocks.splice(i, 1);
 
-                // Respawn a new TNT after explosion
+                // Respawn a new TNT after explosion (preserve blessed status)
                 setTimeout(() => {
                   if (!tntEnabledNow) return;
                   const wallSetLocal = new Set<string>();
@@ -2782,11 +3295,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                     sp.width = CELL;
                     sp.height = CELL;
                     sp.texture.source.scaleMode = 'nearest';
+                    // Apply blue tint for blessed TNTs
+                    if (wasBlessed) {
+                      sp.tint = 0x66aaff;
+                    }
                     tntC.addChild(sp);
                   } else {
                     const g = new Graphics();
                     g.rect(0, 0, CELL, CELL);
-                    g.fill(0xcc2222);
+                    g.fill(wasBlessed ? 0x2266cc : 0xcc2222);
                     tntC.addChild(g);
                   }
 
@@ -2797,12 +3314,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   tntC.addChild(flashOverlay);
 
                   tntEventLayer.addChild(tntC);
-                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true });
+                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false, isBlessed: wasBlessed });
                 }, 2000 + Math.random() * 3000);
               }
             } else {
               // Reset fuse & appearance when no bot nearby
               tnt.fuse = TNT_FUSE_TICKS;
+              tnt.triggerSoundPlayed = false;  // Reset so sound plays again next time
               tnt.gfx.alpha = 1;
               tnt.gfx.scale.set(1, 1);
               if (tnt.overlay) tnt.overlay.alpha = 0;
@@ -2843,6 +3361,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           } else {
             state.playing = false;
             setPlaying(false);
+            if (playgroundBgMusicRef.current) playgroundBgMusicRef.current.pause();
             state.elapsed = SPEED_MS; // clamp so t=1
             if (onComplete) onComplete();
             break;
@@ -2882,6 +3401,19 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       }
       abilitySoundCacheRef.current.clear();
       abilitySoundCooldownRef.current.clear();
+      for (const audio of eventSoundCacheRef.current.values()) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      eventSoundCacheRef.current.clear();
+      eventSoundPathRef.current.clear();
+      eventSoundCooldownRef.current.clear();
+      if (playgroundBgMusicRef.current) {
+        playgroundBgMusicRef.current.pause();
+        playgroundBgMusicRef.current.currentTime = 0;
+      }
+      playgroundBgMusicRef.current = null;
+      playgroundBgMusicPathRef.current = '';
       for (const timer of stateRef.current.deathCleanupTimers.values()) clearTimeout(timer);
       for (const timer of stateRef.current.hitFlashTimers.values()) clearTimeout(timer);
       stateRef.current.deathCleanupTimers.clear();
@@ -2896,7 +3428,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.lastVfxFrame = -1;
       if (vfxEngine) vfxEngine.destroy();
     };
-  }, [theme, lavaEventActive, tntEventActive, liveEventStartTurn, liveEventEndTurn, routeAbilitySoundEvent, stopAbilityLoopSounds, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
+  }, [theme, lavaEventActive, tntEventActive, playEventOneShot, routeAbilitySoundEvent, stopAbilityLoopSounds, stopLavaSoundNow, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
 
   useEffect(() => {
     applyCameraTransform();
@@ -2922,21 +3454,35 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.botDisplayPos.clear();
       stateRef.current.botFacing.clear();
       stateRef.current.lastStaticFrame = -1;
+      stateRef.current.playing = true;
       setFrameIndex(0);
       setMatchSeconds(0);
       setPlaying(true);
+      seekPlaygroundBgToStart();
+      void startPlaygroundBgMusic();
     } else {
-      setPlaying(!playing);
+      const nextPlaying = !stateRef.current.playing;
+      stateRef.current.playing = nextPlaying;
+      if (!nextPlaying) {
+        pausePlaygroundBgMusic();
+      } else {
+        alignPlaygroundBgToFrame(stateRef.current.frameIndex, stateRef.current.elapsed / SPEED_MS);
+        void startPlaygroundBgMusic();
+      }
+      setPlaying(nextPlaying);
     }
   };
 
   const stepFrame = (delta: number) => {
+    pausePlaygroundBgMusic();
+    stateRef.current.playing = false;
     setPlaying(false);
     const next = Math.max(0, Math.min(frames.length - 1, stateRef.current.frameIndex + delta));
     stateRef.current.frameIndex = next;
     stateRef.current.elapsed = SPEED_MS;
     stateRef.current.lastStaticFrame = -1;
     setFrameIndex(next);
+    alignPlaygroundBgToFrame(next, 1);
   };
 
   const restart = () => {
@@ -2945,9 +3491,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     stateRef.current.botDisplayPos.clear();
     stateRef.current.botFacing.clear();
     stateRef.current.lastStaticFrame = -1;
+    stateRef.current.playing = true;
     setFrameIndex(0);
     setMatchSeconds(0);
     setPlaying(true);
+    seekPlaygroundBgToStart();
+    void startPlaygroundBgMusic();
   };
 
   const cycleSpeed = () => {
@@ -3006,6 +3555,38 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     }, 1000);
     return () => window.clearInterval(tick);
   }, [isFullscreen, playing]);
+
+  useEffect(() => {
+    if (!playing) pausePlaygroundBgMusic();
+  }, [playing, pausePlaygroundBgMusic]);
+
+  useEffect(() => {
+    if (frames.length === 0) {
+      hasInitialBgMusicStartedRef.current = false;
+      return;
+    }
+    if (live || !playing) return;
+    if (hasInitialBgMusicStartedRef.current) return;
+
+    let cancelled = false;
+    const tryStart = async () => {
+      const started = await startPlaygroundBgMusic();
+      if (!cancelled && started) {
+        hasInitialBgMusicStartedRef.current = true;
+      }
+    };
+    void tryStart();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [frameIndex, frames.length, live, playing, startPlaygroundBgMusic]);
+
+  useEffect(() => {
+    if (live || frames.length === 0) {
+      pausePlaygroundBgMusic();
+    }
+  }, [frames.length, live, pausePlaygroundBgMusic]);
 
   /* ── derived data for fullscreen sidebars ── */
   const currentFrame = frames[Math.min(frameIndex, frames.length - 1)];
@@ -3100,6 +3681,29 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     setScoreFlashBotId(actorId);
     const timer = window.setTimeout(() => setScoreFlashBotId(null), 500);
     return () => window.clearTimeout(timer);
+  }, [frameIndex, currentFrame]);
+
+  // Permanent blue TNT blessed marker: once granted, keep marker until bot dies.
+  useEffect(() => {
+    if (!currentFrame?.bots) return;
+    setPermanentBlessedBots(prev => {
+      const next = new Set(prev);
+      const currentBotsById = new Map(currentFrame.bots.map(b => [b.id, b]));
+
+      for (const bot of currentFrame.bots) {
+        if (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) {
+          next.add(bot.id);
+        }
+      }
+
+      // Remove marker when bot is dead
+      for (const id of [...next]) {
+        const bot = currentBotsById.get(id);
+        if (!bot || !bot.alive) next.delete(id);
+      }
+
+      return next;
+    });
   }, [frameIndex, currentFrame]);
 
   if (frames.length === 0) return null;
@@ -3344,9 +3948,28 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             textDecoration: isEliminated ? 'line-through' : 'none',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
                           }}
                         >
-                          {bot.id}
+                          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {bot.id}
+                          </span>
+                          {permanentBlessedBots.has(bot.id) && (
+                            <span
+                              title="Blue TNT Blessed (Permanent until death)"
+                              style={{
+                                fontSize: '0.78rem',
+                                color: '#67e8f9',
+                                textShadow: '0 0 6px rgba(34,211,238,0.9), 0 0 10px rgba(59,130,246,0.7)',
+                                animation: 'pulse 1.2s ease-in-out infinite',
+                                flexShrink: 0,
+                              }}
+                            >
+                              🔥
+                            </span>
+                          )}
                         </div>
                         <div style={{ marginTop: 3, height: 4, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
                           <div
@@ -3636,6 +4259,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             stateRef.current.botFacing.clear();
             stateRef.current.lastStaticFrame = -1;
             setFrameIndex(idx);
+            alignPlaygroundBgToFrame(idx, 1);
           }}
         >
           <div

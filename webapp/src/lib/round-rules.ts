@@ -20,6 +20,8 @@ export interface RoundGameplayRules {
   bombSpawnIntervalTurns?: number;
   bombMaxActive?: number;
   lavaEventDurationTurns?: number;
+  /** Vision radius for fog of war on enemy bots. Infinity = no fog. */
+  visionRadius?: number;
 }
 
 const ROUND_RULES: Record<1 | 2 | 3, RoundGameplayRules> = {
@@ -31,6 +33,7 @@ const ROUND_RULES: Record<1 | 2 | 3, RoundGameplayRules> = {
     liveEventStartDelayTurns: 20,
     pulseBurstMinCount: 2,
     pulseBurstMaxCount: 3,
+    visionRadius: 15, // Limited vision in round 1
   },
   2: {
     roundNumber: 2,
@@ -42,6 +45,7 @@ const ROUND_RULES: Record<1 | 2 | 3, RoundGameplayRules> = {
     maxBombSpawns: 10,
     bombSpawnIntervalTurns: 10,
     bombMaxActive: 10,
+    visionRadius: 12, // Tighter vision in round 2 (bombs make it chaotic)
   },
   3: {
     roundNumber: 3,
@@ -51,6 +55,7 @@ const ROUND_RULES: Record<1 | 2 | 3, RoundGameplayRules> = {
     liveEventStartDelayTurns: LIVE_EVENT_START_BASE_TURN,
     liveEventStartLatestTurn: LIVE_EVENT_START_LATEST_TURN,
     lavaEventDurationTurns: 45,
+    visionRadius: 10, // Tightest vision in final round
   },
 };
 
@@ -89,5 +94,7 @@ export function buildRoundGameConfig(
     bombSpawnIntervalTurns: rules.bombSpawnIntervalTurns,
     bombMaxActive: rules.bombMaxActive,
     lavaEventDurationTurns: rules.lavaEventDurationTurns,
+    visionRadius: rules.visionRadius,
+    roundNumber: rules.roundNumber,
   };
 }

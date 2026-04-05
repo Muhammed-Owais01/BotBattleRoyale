@@ -13,7 +13,6 @@ export async function loadTextures(): Promise<void> {
 
   sheet = new Spritesheet(baseTexture, atlasData);
   await sheet.parse();
-  console.log('[TextureManager] Loaded:', Object.keys(sheet.textures));
 }
 
 export function getTexture(name: string): Texture | null {
