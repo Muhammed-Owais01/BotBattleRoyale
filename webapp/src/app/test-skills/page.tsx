@@ -82,6 +82,7 @@ export default function SkillTestPage() {
                     lavaEventActive,
                     bombEventActive: tntEventActive,  // Pass TNT event config
                     liveEventStartDelayTurns: 0,      // Start immediately for testing
+                    roundNumber: 2,                   // Match Round 2 TNT rain behavior
                 });
                 game.addBotFromCode(botCode, 'tester');
                 game.addDefaultBots(4);
@@ -113,6 +114,7 @@ export default function SkillTestPage() {
             lavaEventActive,
             bombEventActive: tntEventActive,  // Pass TNT event config
             liveEventStartDelayTurns: 0,      // Start immediately for testing
+            roundNumber: 2,                   // Match Round 2 TNT rain behavior
         });
         
         // Manual character "Brain" that reads from our Refs
@@ -275,6 +277,7 @@ export default function SkillTestPage() {
                         setTntEventActive(next);
                         if (manualGame) {
                             manualGame.tntEventActive = next;
+                            (manualGame as any).scheduledLiveEventStartTurn = (manualGame as any).turn;
                             // Reset bomb spawning to start immediately
                             if (next) {
                                 (manualGame as any).nextBombSpawnTurn = (manualGame as any).turn;

@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const { code, round_number } = await req.json();
+  const { code, round_number, tnt_event_active, lava_event_active } = await req.json();
   if (!code) return NextResponse.json({ error: 'Missing code' }, { status: 400 });
 
   const roundNumber = normalizeRoundNumber(round_number);
@@ -87,7 +87,15 @@ export async function POST(req: Request) {
 
   // Step 3: Run the full simulation
   try {
-    const game = new HeadlessGame(buildRoundGameConfig(roundNumber, { includeLiveEvents: false }));
+    const game = new HeadlessGame({
+      ...buildRoundGameConfig(roundNumber, { includeLiveEvents: true }),
+      // Allow playground toggles to override live-event activation when requested
+      ...(typeof tnt_event_active === 'boolean' ? { bombEventActive: tnt_event_active } : {}),
+      ...(typeof lava_event_active === 'boolean' ? { lavaEventActive: lava_event_active } : {}),
+      // Start immediately in playground so TNT rain behavior is visible right away
+      liveEventStartDelayTurns: 0,
+      liveEventStartLatestTurn: 0,
+    });
     game.addBotFromCode(code, botId);
     game.addDefaultBots(4);
     const result = game.runFull(2);

@@ -786,6 +786,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const [hoveredLegendItem, setHoveredLegendItem] = useState<LegendDetail | null>(null);
   const [rankAnimations, setRankAnimations] = useState<Record<string, 'rank-up' | 'rank-down'>>({});
   const [scoreFlashBotId, setScoreFlashBotId] = useState<string | null>(null);
+  const [permanentBlessedBots, setPermanentBlessedBots] = useState<Set<string>>(new Set());
   const [matchSeconds, setMatchSeconds] = useState(0);
   const [leaderboardStatsByBot, setLeaderboardStatsByBot] = useState<Record<string, LeaderboardStats>>({});
   const [cameraZoom, setCameraZoom] = useState(1);
@@ -3682,6 +3683,29 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     return () => window.clearTimeout(timer);
   }, [frameIndex, currentFrame]);
 
+  // Permanent blue TNT blessed marker: once granted, keep marker until bot dies.
+  useEffect(() => {
+    if (!currentFrame?.bots) return;
+    setPermanentBlessedBots(prev => {
+      const next = new Set(prev);
+      const currentBotsById = new Map(currentFrame.bots.map(b => [b.id, b]));
+
+      for (const bot of currentFrame.bots) {
+        if (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) {
+          next.add(bot.id);
+        }
+      }
+
+      // Remove marker when bot is dead
+      for (const id of [...next]) {
+        const bot = currentBotsById.get(id);
+        if (!bot || !bot.alive) next.delete(id);
+      }
+
+      return next;
+    });
+  }, [frameIndex, currentFrame]);
+
   if (frames.length === 0) return null;
 
   return (
@@ -3932,13 +3956,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {bot.id}
                           </span>
-                          {bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0 && (
-                            <span 
-                              title="TNT Immunity Active"
-                              style={{ 
-                                fontSize: '0.7rem',
-                                filter: 'hue-rotate(180deg) brightness(1.2)',
-                                animation: 'pulse 1s ease-in-out infinite',
+                          {permanentBlessedBots.has(bot.id) && (
+                            <span
+                              title="Blue TNT Blessed (Permanent until death)"
+                              style={{
+                                fontSize: '0.78rem',
+                                color: '#67e8f9',
+                                textShadow: '0 0 6px rgba(34,211,238,0.9), 0 0 10px rgba(59,130,246,0.7)',
+                                animation: 'pulse 1.2s ease-in-out infinite',
                                 flexShrink: 0,
                               }}
                             >

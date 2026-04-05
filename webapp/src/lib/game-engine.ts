@@ -2666,7 +2666,7 @@ export class HeadlessGame {
       this.turn >= this.nextBombSpawnTurn &&
       this.bombs.length < this.cfg.bombMaxActive
     ) {
-      const spawnedBomb = this.spawnBomb();
+      const spawnedBomb = this.spawnBomb(true);
       spawnedBombId = spawnedBomb?.id ?? null;
       this.nextBombSpawnTurn = spawnedBomb
         ? this.turn + this.cfg.bombSpawnIntervalTurns
@@ -2695,23 +2695,24 @@ export class HeadlessGame {
     }
   }
 
-  private spawnBomb(): Bomb | null {
-    for (let attempts = 0; attempts < 300; attempts++) {
-      const x = randInt(2, GRID_W - 3);
-      const y = randInt(2, GRID_H - 3);
+  private spawnBomb(preferNearBots = false): Bomb | null {
+    const canSpawnAt = (x: number, y: number) => {
+      if (x < 2 || x >= GRID_W - 2 || y < 2 || y >= GRID_H - 2) return false;
       const k = this.key(x, y);
-      if (this.walls.has(k) || this.tempWalls.has(k) || this.obstacles.has(k)) continue;
-      if (this.bombs.some(b => b.x === x && b.y === y)) continue;
-      if (this.bots.some(b => b.alive && b.x === x && b.y === y)) continue;
-      if (this.creepers.some(c => c.alive && c.x === x && c.y === y)) continue;
-      if (this.ghasts.some(g => g.alive && g.x === x && g.y === y)) continue;
-      if (this.spiders.some(sp => sp.alive && sp.x === x && sp.y === y)) continue;
+      if (this.walls.has(k) || this.tempWalls.has(k) || this.obstacles.has(k)) return false;
+      if (this.bombs.some(b => b.x === x && b.y === y)) return false;
+      if (this.bots.some(b => b.alive && b.x === x && b.y === y)) return false;
+      if (this.creepers.some(c => c.alive && c.x === x && c.y === y)) return false;
+      if (this.ghasts.some(g => g.alive && g.x === x && g.y === y)) return false;
+      if (this.spiders.some(sp => sp.alive && sp.x === x && sp.y === y)) return false;
+      return true;
+    };
 
+    const buildBomb = (x: number, y: number): Bomb => {
       // Determine if this bomb should be blessed (max 2 per round, with spacing)
       let isBlessed = false;
       if (this.blessedBombsSpawned < BLESSED_BOMB_COUNT) {
-        // Check spacing from other blessed bombs
-        const tooClose = this.blessedBombPositions.some(([bx, by]) => 
+        const tooClose = this.blessedBombPositions.some(([bx, by]) =>
           Math.abs(x - bx) + Math.abs(y - by) < BLESSED_BOMB_MIN_SPACING
         );
         if (!tooClose) {
@@ -2728,6 +2729,33 @@ export class HeadlessGame {
       this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse, isBlessed });
       debugLog(`🔴 BOMB SPAWNED: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}`);
       return bomb;
+    };
+
+    if (preferNearBots) {
+      const aliveBots = shuffled(this.bots.filter(b => b.alive));
+      const offsets: [number, number][] = shuffled([
+        [1, 0], [-1, 0], [0, 1], [0, -1],
+        [1, 1], [-1, -1], [1, -1], [-1, 1],
+        [2, 0], [-2, 0], [0, 2], [0, -2],
+        [2, 1], [2, -1], [-2, 1], [-2, -1],
+        [1, 2], [-1, 2], [1, -2], [-1, -2],
+      ]);
+
+      for (const bot of aliveBots) {
+        for (const [dx, dy] of offsets) {
+          const x = bot.x + dx;
+          const y = bot.y + dy;
+          if (!canSpawnAt(x, y)) continue;
+          return buildBomb(x, y);
+        }
+      }
+    }
+
+    for (let attempts = 0; attempts < 300; attempts++) {
+      const x = randInt(2, GRID_W - 3);
+      const y = randInt(2, GRID_H - 3);
+      if (!canSpawnAt(x, y)) continue;
+      return buildBomb(x, y);
     }
     return null;
   }
