@@ -90,6 +90,9 @@ const BOMB_FUSE_TURNS = 4;
 const BOMB_MAX_ACTIVE = 10;
 const BOMB_EXPLOSION_RADIUS = 2;
 const BOMB_BASE_DAMAGE = 24;
+const BLESSED_BOMB_COUNT = 2;           // Exactly 2 blessed TNTs per round
+const BLESSED_BOMB_MIN_SPACING = 10;    // Minimum Manhattan distance between blessed TNTs
+const TNT_IMMUNITY_DURATION = 100;      // ~20 seconds at 5 turns/sec
 
 // ── Hot Zone System ────────────────────────────────────────────
 const HOT_ZONE_RADIUS = 8;              // Radius to check for entity clustering
@@ -197,6 +200,7 @@ interface Bomb {
   x: number;
   y: number;
   fuse: number;
+  isBlessed?: boolean;  // Blessed TNTs grant immunity buff on hit
 }
 
 export interface BombFrame {
@@ -204,6 +208,7 @@ export interface BombFrame {
   x: number;
   y: number;
   fuse: number;
+  isBlessed?: boolean;  // Visual indicator for blessed TNT (blue tint)
 }
 
 // ── Poison Status Effect ────────────────────────────────────────
@@ -591,10 +596,17 @@ class BotWrapper {
   }
 
   applyDamage(amount: number): number {
+    const originalAmount = amount;
     // Phase Shift = invulnerable
-    if (this.phaseShiftTurns > 0) return 0;
+    if (this.phaseShiftTurns > 0) {
+      console.log(`    🚫 ${this.id} PHASE SHIFT ACTIVE - no damage`);
+      return 0;
+    }
     // Shadow Veil (after Shadow Strike teleport) = invulnerable
-    if (this.shadowVeilTurns > 0) return 0;
+    if (this.shadowVeilTurns > 0) {
+      console.log(`    🚫 ${this.id} SHADOW VEIL ACTIVE - no damage`);
+      return 0;
+    }
     // Apply armor reduction from level
     if (this.armorReduction > 0) {
       amount = Math.max(1, Math.round(amount * (1 - this.armorReduction)));
@@ -607,9 +619,12 @@ class BotWrapper {
       const absorbed = Math.min(this.shieldHp, amount);
       this.shieldHp -= absorbed;
       amount -= absorbed;
+      console.log(`    🛡️  ${this.id} shield absorbed ${absorbed}, remaining dmg=${amount}`);
     }
+    const healthBefore = this.health;
     this.health -= amount;
     if (this.health <= 0) { this.health = 0; this.alive = false; }
+    console.log(`    💔 ${this.id} applyDamage: ${originalAmount} -> ${amount} final | HP: ${healthBefore} -> ${this.health}`);
     return amount;
   }
 
@@ -773,6 +788,8 @@ export class HeadlessGame {
 
   private bombSpawnsTriggered = 0;
   private lastBombExplodeTurn: number | null = null;
+  private blessedBombsSpawned = 0;  // Track how many blessed TNTs have been spawned (max 2)
+  private blessedBombPositions: [number, number][] = [];  // Track positions for spacing
   private lavaEventConsumed = false;
   private lavaEventTurnsLeft = 0;
   private lavaActivatedTurn: number | null = null;
@@ -826,6 +843,8 @@ export class HeadlessGame {
 
     this.lavaEventActive = this.cfg.lavaEventActive;
     this.tntEventActive = this.cfg.bombEventActive;
+    
+    console.log(`🎮 GAME INIT: bombEventActive=${this.cfg.bombEventActive}, tntEventActive=${this.tntEventActive}`);
 
     if (this.cfg.bombEventActive) this.liveEventType = 'bomb';
     else if (this.cfg.lavaEventActive) this.liveEventType = 'lava';
@@ -849,6 +868,8 @@ export class HeadlessGame {
     }
 
     this.scheduledLiveEventStartTurn = randInt(startMinTurn, startMaxTurn);
+    
+    console.log(`🎮 LIVE EVENT: type=${this.liveEventType}, startTurn=${this.scheduledLiveEventStartTurn}, maxBombSpawns=${this.cfg.maxBombSpawns}`);
 
     const pulseMin = Math.max(1, this.cfg.pulseBurstMinCount);
     const pulseMax = Math.max(pulseMin, this.cfg.pulseBurstMaxCount);
@@ -1558,7 +1579,13 @@ export class HeadlessGame {
     }
 
     if (this.tntEventActive && this.turn >= this.scheduledLiveEventStartTurn) {
+      if (this.turn === this.scheduledLiveEventStartTurn) {
+        console.log(`🎆 TNT EVENT STARTED at turn ${this.turn}`);
+      }
       this.processBombEvent();
+    } else {
+      // Even if TNT event is not active, process any existing bombs (e.g., manually spawned for testing)
+      this.processBombFuseAndExplosions();
     }
 
     // Zone damage (Circular)
@@ -2557,6 +2584,7 @@ export class HeadlessGame {
   }
 
   private processBombEvent() {
+    // Spawn new bombs if conditions are met
     let spawnedBombId: number | null = null;
     if (
       this.bombSpawnsTriggered < this.cfg.maxBombSpawns &&
@@ -2571,11 +2599,21 @@ export class HeadlessGame {
         : this.turn + 1;
     }
 
+    // Process existing bombs (fuse countdown and explosions)
+    this.processBombFuseAndExplosions(spawnedBombId);
+  }
+
+  /** Process existing bombs' fuses and explosions. Can be called independently of bomb event. */
+  private processBombFuseAndExplosions(skipBombId: number | null = null) {
+    if (this.bombs.length > 0) {
+      console.log(`⏰ Processing ${this.bombs.length} bomb(s) - Turn ${this.turn}`);
+    }
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const bomb = this.bombs[i];
       // Preserve full fuse duration: a bomb should not lose a tick on its spawn turn.
-      if (spawnedBombId != null && bomb.id === spawnedBombId) continue;
+      if (skipBombId != null && bomb.id === skipBombId) continue;
       bomb.fuse--;
+      console.log(`  ⏱️  Bomb ${bomb.id}: fuse ${bomb.fuse + 1} -> ${bomb.fuse}`);
       if (bomb.fuse <= 0) {
         this.explodeBomb(bomb);
         this.bombs.splice(i, 1);
@@ -2595,29 +2633,102 @@ export class HeadlessGame {
       if (this.ghasts.some(g => g.alive && g.x === x && g.y === y)) continue;
       if (this.spiders.some(sp => sp.alive && sp.x === x && sp.y === y)) continue;
 
-      const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS };
+      // Determine if this bomb should be blessed (max 2 per round, with spacing)
+      let isBlessed = false;
+      if (this.blessedBombsSpawned < BLESSED_BOMB_COUNT) {
+        // Check spacing from other blessed bombs
+        const tooClose = this.blessedBombPositions.some(([bx, by]) => 
+          Math.abs(x - bx) + Math.abs(y - by) < BLESSED_BOMB_MIN_SPACING
+        );
+        if (!tooClose) {
+          isBlessed = true;
+          this.blessedBombsSpawned++;
+          this.blessedBombPositions.push([x, y]);
+        }
+      }
+
+      const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS, isBlessed };
       this.bombs.push(bomb);
       this.bombSpawnsTriggered++;
       this.bombSpawnTurns.push(this.turn);
-      this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse });
+      this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse, isBlessed });
+      console.log(`🔴 BOMB SPAWNED: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}`);
+      return bomb;
+    }
+    return null;
+  }
+
+  /** Spawn a bomb near a specific bot for testing - used by test-skills page */
+  public spawnBombNearBot(botId: string, isBlessed: boolean = false): Bomb | null {
+    const bot = this.bots.find(b => b.id === botId && b.alive);
+    if (!bot) return null;
+    
+    // Try to spawn bomb 1 cell away from the bot (within explosion radius)
+    const offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+    for (const [dx, dy] of offsets) {
+      const x = bot.x + dx;
+      const y = bot.y + dy;
+      if (x < 2 || x >= GRID_W - 2 || y < 2 || y >= GRID_H - 2) continue;
+      const k = this.key(x, y);
+      if (this.walls.has(k) || this.tempWalls.has(k) || this.obstacles.has(k)) continue;
+      if (this.bombs.some(b => b.x === x && b.y === y)) continue;
+      if (this.bots.some(b => b.alive && b.x === x && b.y === y)) continue;
+      
+      const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS, isBlessed };
+      this.bombs.push(bomb);
+      this.bombSpawnsTriggered++;
+      this.bombSpawnTurns.push(this.turn);
+      this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse, isBlessed });
+      console.log(`🔴 BOMB SPAWNED NEAR ${botId}: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}, bot_pos=[${bot.x},${bot.y}], distance=${Math.abs(x - bot.x) + Math.abs(y - bot.y)}`);
       return bomb;
     }
     return null;
   }
 
   private explodeBomb(bomb: Bomb) {
+    console.log(`💥 BOMB EXPLODED: id=${bomb.id}, pos=[${bomb.x},${bomb.y}], blessed=${bomb.isBlessed}, radius=${BOMB_EXPLOSION_RADIUS}`);
+    console.log(`  📊 Active bots: ${this.bots.filter(b => b.alive).length}`);
     this.lastBombExplodeTurn = this.turn;
     const hits: string[] = [];
 
+    let botsInRange = 0;
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       const d = Math.abs(bot.x - bomb.x) + Math.abs(bot.y - bomb.y);
+      console.log(`  📍 ${bot.id}: pos=[${bot.x},${bot.y}], distance=${d}, inRange=${d <= BOMB_EXPLOSION_RADIUS}`);
       if (d > BOMB_EXPLOSION_RADIUS) continue;
+      
+      botsInRange++;
+      
+      // Check for TNT immunity buff - if active, skip damage but still register as "hit"
+      if (bot.buffs.tnt_immunity && bot.buffs.tnt_immunity > 0) {
+        hits.push(bot.id);
+        console.log(`  🛡️  IMMUNITY BLOCKED: ${bot.id} is immune (${bot.buffs.tnt_immunity} turns left)`);
+        this.events.push({ type: 'tnt_immunity_blocked', target: bot.id, pos: [bot.x, bot.y] });
+        continue;
+      }
+      
+      // Always apply damage first (even from blessed TNTs)
       const dmg = Math.max(6, BOMB_BASE_DAMAGE - d * 8);
+      console.log(`  🎯 Applying ${dmg} damage to ${bot.id}...`);
       bot.applyDamage(dmg);
+      console.log(`  ⚡ BOT HIT: ${bot.id} took ${dmg} damage from ${bomb.isBlessed ? 'BLESSED' : 'regular'} TNT | hp=${bot.health}`);
       this.events.push({ type: 'damage', attacker: 'bomb_event', target: bot.id, amount: dmg, pos: [bot.x, bot.y] });
       hits.push(bot.id);
+      
+      // AFTER taking damage, grant TNT immunity buff if this was a blessed TNT
+      // This immunity will protect against future TNT explosions
+      if (bomb.isBlessed) {
+        bot.buffs.tnt_immunity = TNT_IMMUNITY_DURATION;
+        console.log(`  🛡️  IMMUNITY GRANTED: ${bot.id} now immune to TNT for ${TNT_IMMUNITY_DURATION} turns`);
+        this.events.push({ type: 'tnt_immunity_granted', target: bot.id, duration: TNT_IMMUNITY_DURATION, pos: [bot.x, bot.y] });
+      }
+      
       if (!bot.alive) this.eliminate(bot, 'bomb_event');
+    }
+    
+    if (botsInRange === 0) {
+      console.log(`  ⚠️  No bots in range (radius=${BOMB_EXPLOSION_RADIUS})`);
     }
 
     for (const creeper of this.creepers) {
@@ -2653,7 +2764,7 @@ export class HeadlessGame {
       }
     }
 
-    this.events.push({ type: 'bomb_explode', id: bomb.id, pos: [bomb.x, bomb.y], hits });
+    this.events.push({ type: 'bomb_explode', id: bomb.id, pos: [bomb.x, bomb.y], hits, isBlessed: bomb.isBlessed });
   }
 
   /** Process all living creepers: idle until a bot comes near, then aggro and chase */
@@ -3427,7 +3538,7 @@ export class HeadlessGame {
       spiders: this.spiders.filter(sp => sp.alive).map(sp => ({
         id: sp.id, x: sp.x, y: sp.y, hp: sp.hp, maxHp: sp.maxHp, alive: sp.alive,
       })),
-      bombs: this.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, fuse: b.fuse })),
+      bombs: this.bombs.map(b => ({ id: b.id, x: b.x, y: b.y, fuse: b.fuse, isBlessed: b.isBlessed })),
       projectiles: this.projectiles.map(p => ({
         id: p.id,
         x: p.x,

@@ -78,9 +78,11 @@ export default function SkillTestPage() {
         setSimResult(null);
         setTimeout(() => {
             try {
-                const game = new HeadlessGame();
-                game.lavaEventActive = lavaEventActive;
-                game.tntEventActive = tntEventActive;
+                const game = new HeadlessGame({
+                    lavaEventActive,
+                    bombEventActive: tntEventActive,  // Pass TNT event config
+                    liveEventStartDelayTurns: 0,      // Start immediately for testing
+                });
                 game.addBotFromCode(botCode, 'tester');
                 game.addDefaultBots(4);
 
@@ -106,7 +108,12 @@ export default function SkillTestPage() {
     // ── Manual Logic ──
     const initManualControl = useCallback((opts?: { includeAggressive?: boolean }) => {
         const includeAggressive = opts?.includeAggressive ?? includeAggressiveBot;
-        const game = new HeadlessGame({ maxTurns: 5000 });
+        const game = new HeadlessGame({ 
+            maxTurns: 5000,
+            lavaEventActive,
+            bombEventActive: tntEventActive,  // Pass TNT event config
+            liveEventStartDelayTurns: 0,      // Start immediately for testing
+        });
         
         // Manual character "Brain" that reads from our Refs
         const manualBrain = {
@@ -132,13 +139,11 @@ export default function SkillTestPage() {
         }
 
         game.addDefaultBots(3, { includeAggressive }); // Some dummies to test on
-        
-        game.lavaEventActive = lavaEventActive; // Inherit state on init
 
         setManualGame(game);
         setManualFrames([game.captureFrame()]);
         setManualTick(0);
-    }, [includeAggressiveBot]);
+    }, [includeAggressiveBot, lavaEventActive, tntEventActive]);
 
     // Manual Loop
     useEffect(() => {
@@ -268,13 +273,44 @@ export default function SkillTestPage() {
                     onClick={() => {
                         const next = !tntEventActive;
                         setTntEventActive(next);
-                        if (manualGame) manualGame.tntEventActive = next;
+                        if (manualGame) {
+                            manualGame.tntEventActive = next;
+                            // Reset bomb spawning to start immediately
+                            if (next) {
+                                (manualGame as any).nextBombSpawnTurn = (manualGame as any).turn;
+                            }
+                        }
                     }}
                     className={`group flex flex-col items-center justify-center mc-block-border p-2 transition-all ${tntEventActive ? 'bg-mc-gold/20 border-mc-gold' : 'bg-mc-black/90 border-[#444]'}`}
                     title="TNT Rain"
                 >
                     <span className={`font-pixel text-[6px] mt-1 text-center leading-tight ${tntEventActive ? 'text-mc-gold' : 'text-white'}`}>TNT Rain</span>
                     <span className="font-pixel text-[6px] text-white mt-1">{tntEventActive ? 'ON' : 'OFF'}</span>
+                </button>
+                {/* Test TNT buttons for debugging */}
+                <button
+                    onClick={() => {
+                        if (manualGame) {
+                            (manualGame as any).spawnBombNearBot('PLAYER', false);
+                        }
+                    }}
+                    className="group flex flex-col items-center justify-center mc-block-border p-2 transition-all bg-red-900/50 border-red-500 hover:bg-red-800/50"
+                    title="Spawn Regular TNT near Player"
+                >
+                    <span className="font-pixel text-[6px] mt-1 text-center leading-tight text-red-300">Red TNT</span>
+                    <span className="font-pixel text-[6px] text-white mt-1">TEST</span>
+                </button>
+                <button
+                    onClick={() => {
+                        if (manualGame) {
+                            (manualGame as any).spawnBombNearBot('PLAYER', true);
+                        }
+                    }}
+                    className="group flex flex-col items-center justify-center mc-block-border p-2 transition-all bg-blue-900/50 border-blue-500 hover:bg-blue-800/50"
+                    title="Spawn Blessed TNT near Player"
+                >
+                    <span className="font-pixel text-[6px] mt-1 text-center leading-tight text-blue-300">Blue TNT</span>
+                    <span className="font-pixel text-[6px] text-white mt-1">TEST</span>
                 </button>
             </div>
         </div>

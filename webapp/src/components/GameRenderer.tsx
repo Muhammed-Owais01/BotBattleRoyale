@@ -46,7 +46,7 @@ interface GameFrame {
   creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
   ghasts?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean; facing?: 1 | -1 }[];
   spiders?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean }[];
-  bombs?: { id: number; x: number; y: number; fuse: number }[];
+  bombs?: { id: number; x: number; y: number; fuse: number; isBlessed?: boolean }[];
   projectiles?: { id: number; x: number; y: number; angle: number }[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
@@ -409,6 +409,7 @@ const BUFF_INFO: Record<string, { label: string; cls: string }> = {
   shield: { label: 'SHD', cls: 'bg-purple-500/20 border-purple-500/50 text-purple-300' },
   magnet: { label: 'MAG', cls: 'bg-amber-500/20 border-amber-500/50 text-amber-300' },
   xp_boost: { label: 'XP×2', cls: 'bg-cyan-400/20 border-cyan-400/50 text-cyan-200' },
+  tnt_immunity: { label: 'TNT⛨', cls: 'bg-blue-400/20 border-blue-400/50 text-blue-200' },
 };
 
 /* ───────── color helpers ───────── */
@@ -1327,14 +1328,21 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       let lavaEventRendered = false;
       let tntEventRendered = false;
       interface TntBlock {
-        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean; triggerSoundPlayed: boolean;
+        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean; triggerSoundPlayed: boolean; isBlessed: boolean;
       }
       const tntBlocks: TntBlock[] = [];
       const TNT_EXPLOSION_RADIUS = 2;
       const TNT_EXPLOSION_DMG = 20;
-      const TNT_FUSE_TICKS = 60;
-      const TNT_PROXIMITY = 2;
+      const TNT_FUSE_TICKS = 30;  // Faster fuse - explodes after ~0.5 seconds near a bot
+      const TNT_PROXIMITY = 3;    // Trigger proximity increased for easier activation
       const TNT_PLAYER_SAFE_RADIUS = 4;
+      const BLESSED_TNT_COUNT = 2;
+      const BLESSED_TNT_MIN_SPACING = 10;
+      const TNT_IMMUNITY_DURATION = 500;  // ~20 seconds at 25fps
+
+      // Per-bot TNT damage and immunity tracking (persists across renders)
+      const botTntDamage = new Map<string, number>();  // bot.id -> accumulated TNT damage
+      const botTntImmunity = new Map<string, number>(); // bot.id -> immunity timer remaining
 
       // Load TNT texture
       Assets.load('/sprites/tnt_side.png').then((tex: Texture) => {
@@ -1997,9 +2005,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               const flash = Math.max(0, Math.sin(globalTime * flashSpeed));
               const pulseScale = 0.96 + flash * (0.08 + fuseProgress * 0.22);
 
+              // Different colors for blessed vs regular TNT
+              const isBlessed = bomb.isBlessed ?? false;
+              const ringColor = isBlessed ? 0x3388ff : 0xff5500;  // Blue ring for blessed TNT
+              const tntTint = isBlessed ? 0x66aaff : 0xffffff;    // Blue tint for blessed TNT
+
               const warningRing = new Graphics();
               warningRing.circle(bx, by, CELL * (0.52 + flash * 0.18));
-              warningRing.stroke({ color: 0xff5500, width: 2 + fuseProgress * 2, alpha: 0.35 + flash * 0.35 });
+              warningRing.stroke({ color: ringColor, width: 2 + fuseProgress * 2, alpha: 0.35 + flash * 0.35 });
               projectileLayer.addChild(warningRing);
 
               if (tntTexture) {
@@ -2010,11 +2023,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 sp.x = bx;
                 sp.y = by;
                 sp.alpha = 0.88 + flash * 0.12;
+                sp.tint = tntTint;  // Apply blue tint for blessed TNT
                 projectileLayer.addChild(sp);
               } else {
                 const g = new Graphics();
                 g.roundRect(bx - CELL * 0.42, by - CELL * 0.42, CELL * 0.84, CELL * 0.84, 4);
-                g.fill(0xcc2222);
+                g.fill(isBlessed ? 0x2266cc : 0xcc2222);  // Blue for blessed, red for regular
                 g.roundRect(bx - CELL * 0.42, by - CELL * 0.05, CELL * 0.84, CELL * 0.18, 2);
                 g.fill(0xffffff);
                 g.scale.set(pulseScale, pulseScale);
@@ -2027,7 +2041,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 text: `${Math.max(0, bomb.fuse)}`,
                 style: new TextStyle({
                   fontSize: 11,
-                  fill: 0xffe066,
+                  fill: isBlessed ? 0x66ccff : 0xffe066,  // Light blue text for blessed TNT
                   fontWeight: 'bold',
                   fontFamily: 'monospace',
                 }),
@@ -2286,7 +2300,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.sprite.rotation *= 0.85;
           }
 
-          // HP bar
+          // HP bar - Show actual health from game engine frames
           const totalHp = bot.health + (bot.shieldHp || 0);
           const hpRatio = Math.max(0, Math.min(1, totalHp / 100));
           const hpColor = hpRatio > 0.6 ? 0x10b981 : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
@@ -2301,12 +2315,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.hpBar.fill({ color: 0x8b5cf6, alpha: 0.6 });
           }
 
+          // Check TNT immunity from game engine buffs OR persistent visual map
+          const hasTntImmunity = (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) || 
+                                 (botTntImmunity.has(bot.id) && botTntImmunity.get(bot.id)! > 0);
+
           // Buff aura
-          if (bot.buffs) {
+          if (bot.buffs || hasTntImmunity) {
             let auraColor = -1;
-            if (bot.buffs.damage && bot.buffs.damage > 0) auraColor = 0xb91c1c;
-            else if (bot.buffs.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
-            else if (bot.buffs.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
+            if (hasTntImmunity) auraColor = 0x3b82f6;  // Blue aura for TNT immunity (highest priority)
+            else if (bot.buffs?.damage && bot.buffs.damage > 0) auraColor = 0xb91c1c;
+            else if (bot.buffs?.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
+            else if (bot.buffs?.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
             if (auraColor >= 0) {
               botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
               botEntry.hpBar.stroke({ color: auraColor, width: 2, alpha: 0.4 });
@@ -2323,6 +2342,37 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               botEntry.hpBar.circle(sx, sy, 1.5);
               botEntry.hpBar.fill(0xffd700);
             }
+          }
+
+          // TNT Immunity Shield Marker - Blue shield above head (uses persistent map)
+          if (hasTntImmunity) {
+            const shieldY = -CELL * 0.95;  // Above the bot's head
+            const shieldPulse = 0.85 + Math.sin(globalTime * 8) * 0.15;
+            
+            // Shield shape (hexagon)
+            const shieldSize = 8;
+            botEntry.hpBar.moveTo(CELL / 2, shieldY - shieldSize);
+            for (let i = 0; i <= 6; i++) {
+              const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+              const px = CELL / 2 + Math.cos(angle) * shieldSize * shieldPulse;
+              const py = shieldY + Math.sin(angle) * shieldSize * shieldPulse;
+              botEntry.hpBar.lineTo(px, py);
+            }
+            botEntry.hpBar.fill({ color: 0x3399ff, alpha: 0.8 });
+            
+            // Shield border
+            botEntry.hpBar.moveTo(CELL / 2, shieldY - shieldSize);
+            for (let i = 0; i <= 6; i++) {
+              const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+              const px = CELL / 2 + Math.cos(angle) * shieldSize * shieldPulse;
+              const py = shieldY + Math.sin(angle) * shieldSize * shieldPulse;
+              botEntry.hpBar.lineTo(px, py);
+            }
+            botEntry.hpBar.stroke({ color: 0x66ccff, width: 2, alpha: 1.0 });
+            
+            // Inner glow
+            botEntry.hpBar.circle(CELL / 2, shieldY, shieldSize * 0.5);
+            botEntry.hpBar.fill({ color: 0xaaddff, alpha: 0.5 });
           }
 
           // ── Skill visual modifiers ──
@@ -2873,6 +2923,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           const tntCount = 35;
           const aliveBotsAtSpawn = currentFrame?.bots?.filter((b) => b.alive) ?? [];
+          
+          // Track blessed TNT positions for spawn
+          const spawnedPositions: { x: number; y: number }[] = [];
+          
+          // First pass: spawn all TNTs and collect positions
           for (let i = 0; i < tntCount; i++) {
             let tx: number, ty: number, attempts = 0;
             do {
@@ -2883,10 +2938,36 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               (
                 wallSetLocal.has(`${tx},${ty}`) ||
                 aliveBotsAtSpawn.some((b) => b.x === tx && b.y === ty) ||
-                aliveBotsAtSpawn.some((b) => Math.abs(b.x - tx) + Math.abs(b.y - ty) <= TNT_PLAYER_SAFE_RADIUS)
+                aliveBotsAtSpawn.some((b) => Math.abs(b.x - tx) + Math.abs(b.y - ty) <= TNT_PLAYER_SAFE_RADIUS) ||
+                spawnedPositions.some(p => p.x === tx && p.y === ty)
               ) &&
               attempts < 80
             );
+            
+            spawnedPositions.push({ x: tx, y: ty });
+          }
+          
+          // Select 2 blessed TNT indices with minimum spacing
+          const blessedIndices: number[] = [];
+          const shuffled = [...spawnedPositions.keys()].sort(() => Math.random() - 0.5);
+          
+          for (const idx of shuffled) {
+            if (blessedIndices.length >= BLESSED_TNT_COUNT) break;
+            const pos = spawnedPositions[idx];
+            // Check spacing from already selected blessed TNTs
+            const tooClose = blessedIndices.some(bi => {
+              const blessedPos = spawnedPositions[bi];
+              return Math.abs(pos.x - blessedPos.x) + Math.abs(pos.y - blessedPos.y) < BLESSED_TNT_MIN_SPACING;
+            });
+            if (!tooClose) {
+              blessedIndices.push(idx);
+            }
+          }
+          
+          // Create TNT blocks with blessed flag
+          for (let i = 0; i < spawnedPositions.length; i++) {
+            const { x: tx, y: ty } = spawnedPositions[i];
+            const isBlessed = blessedIndices.includes(i);
 
             const tntContainer = new Container();
             // Center pivot for clean scaling
@@ -2899,19 +2980,23 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               sp.width = CELL;
               sp.height = CELL;
               sp.texture.source.scaleMode = 'nearest';
+              // Apply blue tint for blessed TNTs
+              if (isBlessed) {
+                sp.tint = 0x66aaff;  // Blue tint for blessed TNT
+              }
               tntContainer.addChild(sp);
             } else {
-              // Fallback: draw a red block with TNT label
+              // Fallback: draw a block with TNT label
               const g = new Graphics();
               g.rect(0, 0, CELL, CELL);
-              g.fill(0xcc2222);
+              g.fill(isBlessed ? 0x2266cc : 0xcc2222);  // Blue for blessed, red for regular
               g.rect(4, CELL * 0.3, CELL - 8, CELL * 0.4);
               g.fill(0xffffff);
               tntContainer.addChild(g);
               const label = new Text({
                 text: 'TNT',
                 style: new TextStyle({
-                  fontSize: 10, fill: 0xcc2222, fontWeight: 'bold', fontFamily: 'monospace',
+                  fontSize: 10, fill: isBlessed ? 0x2266cc : 0xcc2222, fontWeight: 'bold', fontFamily: 'monospace',
                 })
               });
               label.anchor.set(0.5, 0.5);
@@ -2928,7 +3013,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             tntContainer.addChild(flashOverlay);
 
             tntEventLayer.addChild(tntContainer);
-            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false });
+            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false, isBlessed });
           }
         } else if (!tntEnabledNow && tntEventRendered) {
           tntEventRendered = false;
@@ -2940,6 +3025,16 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         if (tntEnabledNow) {
           const currentFrame = framesRef.current[state.frameIndex];
           const aliveBots = currentFrame?.bots?.filter(b => b.alive) ?? [];
+
+          // Decrement TNT immunity timers for each bot (per-bot countdown using persistent map)
+          for (const [botId, timer] of botTntImmunity) {
+            const newTimer = timer - 1;
+            if (newTimer <= 0) {
+              botTntImmunity.delete(botId);  // Immunity expired
+            } else {
+              botTntImmunity.set(botId, newTimer);
+            }
+          }
 
           for (let i = tntBlocks.length - 1; i >= 0; i--) {
             const tnt = tntBlocks[i];
@@ -3011,27 +3106,39 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 particleLayer.addChild(blastGfx);
                 state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 80, maxLife: 80 });
 
-                // Flash nearby bots
+                // Visual feedback for nearby bots (no damage - game engine handles that)
                 for (const bot of aliveBots) {
                   const d = Math.abs(bot.x - tnt.x) + Math.abs(bot.y - tnt.y);
                   if (d <= TNT_EXPLOSION_RADIUS) {
+                    // Check if bot has immunity from persistent map
+                    const hasImmunity = botTntImmunity.has(bot.id) && botTntImmunity.get(bot.id)! > 0;
+                    
+                    // Show visual feedback only
                     const botEntry = state.botGfx.get(bot.id);
                     if (botEntry) {
-                      botEntry.sprite.tint = 0xff4444;
+                      botEntry.sprite.tint = hasImmunity ? 0x66aaff : 0xff4444;
                       setTimeout(() => {
                         const latest = state.botGfx.get(bot.id);
                         if (latest) latest.sprite.tint = 0xffffff;
                       }, 200);
                     }
+                    
+                    // Track blessed TNT hits for immunity (visual only - game engine handles actual buff)
+                    if (tnt.isBlessed && !hasImmunity) {
+                      botTntImmunity.set(bot.id, TNT_IMMUNITY_DURATION);
+                    }
                   }
                 }
+
+                // Track if this was a blessed TNT before removing
+                const wasBlessed = tnt.isBlessed;
 
                 // Remove TNT visual
                 tntEventLayer.removeChild(tnt.gfx);
                 tnt.gfx.destroy();
                 tntBlocks.splice(i, 1);
 
-                // Respawn a new TNT after explosion
+                // Respawn a new TNT after explosion (preserve blessed status)
                 setTimeout(() => {
                   if (!tntEnabledNow) return;
                   const wallSetLocal = new Set<string>();
@@ -3065,11 +3172,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                     sp.width = CELL;
                     sp.height = CELL;
                     sp.texture.source.scaleMode = 'nearest';
+                    // Apply blue tint for blessed TNTs
+                    if (wasBlessed) {
+                      sp.tint = 0x66aaff;
+                    }
                     tntC.addChild(sp);
                   } else {
                     const g = new Graphics();
                     g.rect(0, 0, CELL, CELL);
-                    g.fill(0xcc2222);
+                    g.fill(wasBlessed ? 0x2266cc : 0xcc2222);
                     tntC.addChild(g);
                   }
 
@@ -3080,7 +3191,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   tntC.addChild(flashOverlay);
 
                   tntEventLayer.addChild(tntC);
-                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false });
+                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false, isBlessed: wasBlessed });
                 }, 2000 + Math.random() * 3000);
               }
             } else {
@@ -3691,9 +3802,27 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             textDecoration: isEliminated ? 'line-through' : 'none',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
                           }}
                         >
-                          {bot.id}
+                          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {bot.id}
+                          </span>
+                          {bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0 && (
+                            <span 
+                              title="TNT Immunity Active"
+                              style={{ 
+                                fontSize: '0.7rem',
+                                filter: 'hue-rotate(180deg) brightness(1.2)',
+                                animation: 'pulse 1s ease-in-out infinite',
+                                flexShrink: 0,
+                              }}
+                            >
+                              🔥
+                            </span>
+                          )}
                         </div>
                         <div style={{ marginTop: 3, height: 4, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
                           <div
