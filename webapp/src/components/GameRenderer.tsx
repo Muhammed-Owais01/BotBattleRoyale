@@ -33,6 +33,7 @@ interface BotFrame {
   ironGolem?: boolean;
   stoneSkin?: boolean;
   hasNoDamageSpeedBuff?: boolean;
+  hasAetherRelic?: boolean;
 }
 
 interface GameFrame {
@@ -48,7 +49,7 @@ interface GameFrame {
   ghasts?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean; facing?: 1 | -1 }[];
   spiders?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean }[];
   bombs?: { id: number; x: number; y: number; fuse: number; isBlessed?: boolean }[];
-  projectiles?: { id: number; x: number; y: number; angle: number }[];
+  projectiles?: { id: number; x: number; y: number; angle: number; kind?: 'fireball' | 'aether_relic' }[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
   // Skill zone overlays
@@ -288,7 +289,7 @@ const OBSTACLE_COLORS: Record<string, number> = {
 
 const ITEM_COLORS: Record<string, number> = {
   speed: 0x06b6d4, damage: 0xb91c1c, health: 0x10b981, shield: 0x8b5cf6, magnet: 0xf59e0b,
-  treasure: 0xfbbf24, exp_bottle: 0x22d3ee,
+  treasure: 0xfbbf24, exp_bottle: 0x22d3ee, chest: 0xc4a574, chest_empty: 0xa89070,
 };
 
 interface LegendDetail {
@@ -297,6 +298,8 @@ interface LegendDetail {
   line2: string;
   tex?: string;
   color?: string;
+  /** Static image under public/ (e.g. /textures/chest.png) */
+  image?: string;
 }
 
 interface LeaderboardStats {
@@ -380,6 +383,12 @@ const ITEM_LEGEND_DETAILS: LegendDetail[] = [
     label: 'XP Bottle',
     line1: 'Applies XP boost for 10 turns.',
     line2: 'Doubles all XP gained while active.',
+  },
+  {
+    image: '/textures/chest.png',
+    label: 'Chests (collectable)',
+    line1: 'Several chests can appear in practice round 3. Walk onto a tile to open it.',
+    line2: 'Only one chest holds something useful; the rest are empty. Your bot template describes what changes when you find it.',
   },
 ] as const;
 
@@ -764,6 +773,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       container: Container; sprite: Sprite; hpBar: Graphics; auraBack: Graphics;
       hpBg: Graphics; nameplate: Text; levelLabel: Text; shadow: Graphics;
       trail: Graphics; baseScaleX: number; baseScaleY: number;
+      relicSword?: Sprite;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
     botFacing: new Map<string, 1 | -1>(),
@@ -1299,6 +1309,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       await loadTextures();
       await loadEnemyTextures();
 
+      let chestItemTexture: Texture | null = null;
+      try {
+        const loadedChest = await Assets.load('/textures/chest.png');
+        loadedChest.source.scaleMode = 'nearest';
+        chestItemTexture = loadedChest;
+      } catch {
+        chestItemTexture = null;
+      }
+
       appRef.current = app;
       el.innerHTML = '';
       el.appendChild(app.canvas as HTMLCanvasElement);
@@ -1757,11 +1776,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               };
 
               const texKey = ITEM_TEXTURE_MAP[item.type];
-              const itemTex = texKey ? getTexture(texKey) : null;
+              const itemTex = (item.type === 'chest' || item.type === 'chest_empty') && chestItemTexture
+                ? chestItemTexture
+                : (texKey ? getTexture(texKey) : null);
 
               if (itemTex) {
                 // Slightly oversized so items pop; sword gets extra scale
-                const scale = item.type === 'damage' ? 1.5 : 1.25;
+                const scale = item.type === 'damage' ? 1.5 : (item.type === 'chest' || item.type === 'chest_empty') ? 1.35 : 1.25;
                 const sz = CELL * scale;
                 const sp = new Sprite(itemTex);
                 sp.width = sz; sp.height = sz;
@@ -1999,6 +2020,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           /* ── arrows (projectiles) ── */
           if (frame.projectiles) {
+            const expBottleTex = getTexture('experience_bottle');
             for (const p of frame.projectiles) {
               // Interpolate projectile position between frames for smooth movement
               let interpX = p.x;
@@ -2010,23 +2032,69 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   interpY = lerp(prevProj.y, p.y, t);
                 }
               }
-              
+
               const px = interpX * CELL + CELL / 2;
               const py = interpY * CELL + CELL / 2;
               const ang = (p.angle * Math.PI) / 180;
               const dx = Math.cos(ang);
               const dy = Math.sin(ang);
+              const pulse = Math.sin(globalTime * 10 + (p.id % 7)) * 0.5 + 0.5;
 
-              const g = new Graphics();
-              const r = CELL * 0.35;
-              g.circle(px, py, r);
-              g.fill({ color: 0xffaa33, alpha: 0.9 });
-              g.circle(px - dx * r * 0.4, py - dy * r * 0.4, r * 0.7);
-              g.fill({ color: 0xff5500, alpha: 0.8 });
-              g.circle(px - dx * r * 0.7, py - dy * r * 0.7, r * 0.35);
-              g.fill({ color: 0xffffff, alpha: 0.9 });
-              g.rotation = ang;
-              projectileLayer.addChild(g);
+              if (p.kind === 'aether_relic') {
+                const c = new Container();
+                c.x = px;
+                c.y = py;
+                c.rotation = ang;
+
+                const aura = new Graphics();
+                aura.circle(0, 0, CELL * (0.42 + pulse * 0.08));
+                aura.fill({ color: 0x6d28d9, alpha: 0.22 + pulse * 0.12 });
+                aura.circle(0, 0, CELL * (0.28 + pulse * 0.05));
+                aura.stroke({ color: 0x22d3ee, width: 2, alpha: 0.55 + pulse * 0.25 });
+                c.addChild(aura);
+
+                const core = new Graphics();
+                const cr = CELL * 0.14;
+                core.rect(-cr * 0.35, -cr, cr * 0.7, cr * 2);
+                core.fill({ color: 0xc4b5fd, alpha: 0.95 });
+                core.rect(-cr, -cr * 0.35, cr * 2, cr * 0.7);
+                core.fill({ color: 0x67e8f9, alpha: 0.85 });
+                core.circle(0, 0, cr * 0.45);
+                core.fill({ color: 0xffffff, alpha: 0.95 });
+                c.addChild(core);
+
+                if (expBottleTex) {
+                  const sp = new Sprite(expBottleTex);
+                  sp.anchor.set(0.5, 0.5);
+                  const sz = CELL * 0.38;
+                  sp.width = sz;
+                  sp.height = sz;
+                  sp.tint = 0xa78bfa;
+                  sp.alpha = 0.75;
+                  c.addChild(sp);
+                }
+
+                const trail = new Graphics();
+                for (let i = 1; i <= 3; i++) {
+                  const tr = CELL * (0.06 - i * 0.012);
+                  trail.circle(-dx * CELL * 0.22 * i, -dy * CELL * 0.22 * i, tr);
+                  trail.fill({ color: i === 1 ? 0xe879f9 : 0x22d3ee, alpha: 0.35 / i });
+                }
+                c.addChildAt(trail, 1);
+
+                projectileLayer.addChild(c);
+              } else {
+                const g = new Graphics();
+                const r = CELL * 0.35;
+                g.circle(px, py, r);
+                g.fill({ color: 0xffaa33, alpha: 0.9 });
+                g.circle(px - dx * r * 0.4, py - dy * r * 0.4, r * 0.7);
+                g.fill({ color: 0xff5500, alpha: 0.8 });
+                g.circle(px - dx * r * 0.7, py - dy * r * 0.7, r * 0.35);
+                g.fill({ color: 0xffffff, alpha: 0.9 });
+                g.rotation = ang;
+                projectileLayer.addChild(g);
+              }
             }
           }
 
@@ -2326,6 +2394,27 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           }
           botEntry.levelLabel.text = `Lv${bot.level ?? 1}`;
 
+          if (bot.hasAetherRelic) {
+            if (!botEntry.relicSword) {
+              const st = getTexture('iron_sword');
+              if (st) {
+                const sw = new Sprite(st);
+                sw.width = 17;
+                sw.height = 17;
+                sw.anchor.set(1, 0);
+                botEntry.container.addChild(sw);
+                botEntry.relicSword = sw;
+              }
+            }
+            if (botEntry.relicSword) {
+              botEntry.relicSword.visible = true;
+              botEntry.relicSword.x = CELL / 2 - botEntry.nameplate.width / 2 - 18;
+              botEntry.relicSword.y = BOT_NAMEPLATE_Y - 2;
+            }
+          } else if (botEntry.relicSword) {
+            botEntry.relicSword.visible = false;
+          }
+
           if (prevFrame) {
             const prev = prevFrame.bots.find(b => b.id === bot.id && b.alive);
             const moving = !!prev && (prev.x !== bot.x || prev.y !== bot.y);
@@ -2534,6 +2623,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               latest.trail.clear();
               latest.trail.destroy();
               destroyBotSprite(latest.sprite);
+              if (latest.relicSword) latest.relicSword.destroy();
               latest.nameplate.destroy();
               latest.levelLabel.destroy();
               latest.hpBar.destroy();
@@ -4065,7 +4155,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                       onFocus={() => setHoveredLegendItem(item)}
                       onBlur={() => setHoveredLegendItem((current) => (current?.label === item.label ? null : current))}
                     >
-                      <span style={spriteIconStyle(item.tex ?? 'sugar', 18)} />
+                      {item.image ? (
+                        <span
+                          className="flex-shrink-0 w-[18px] h-[18px] rounded-sm border border-mc-border/40 bg-cover bg-center"
+                          style={{ backgroundImage: `url('${item.image}')` }}
+                        />
+                      ) : (
+                        <span style={spriteIconStyle(item.tex ?? 'sugar', 18)} />
+                      )}
                       <span className={`${hoveredLegendItem?.label === item.label ? 'text-mc-textPrimary' : 'text-mc-textMuted'} text-lg`}>
                         {item.label}
                       </span>
@@ -4128,7 +4225,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   {hoveredLegendItem ? (
                     <>
                       <div className="flex items-center gap-1.5">
-                        {hoveredLegendItem.tex ? (
+                        {hoveredLegendItem.image ? (
+                          <span
+                            className="flex-shrink-0 w-[20px] h-[20px] rounded-sm border border-mc-border/40 bg-cover bg-center"
+                            style={{ backgroundImage: `url('${hoveredLegendItem.image}')` }}
+                          />
+                        ) : hoveredLegendItem.tex ? (
                           <span style={spriteIconStyle(hoveredLegendItem.tex, 20)} />
                         ) : (
                           <span className="flex-shrink-0 w-[20px] h-[20px]" style={{ backgroundColor: hoveredLegendItem.color, borderRadius: 2 }} />

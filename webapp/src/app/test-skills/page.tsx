@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Play, Zap, Swords, Wand2, RefreshCw, ArrowLeft, Joystick, Cpu, Sparkles } from 'lucide-react';
+import { Play, Zap, Swords, Wand2, RefreshCw, ArrowLeft, Joystick, Cpu, Sparkles, Package } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { HeadlessGame } from '@/lib/game-engine';
@@ -258,7 +258,7 @@ export default function SkillTestPage() {
             </div>
             
             <div className="font-pixel text-[8px] uppercase text-mc-gold text-center mt-4">Live Events</div>
-            <div className="grid grid-cols-2 gap-1 mt-1">
+            <div className="grid grid-cols-3 gap-1 mt-1">
                 <button
                     onClick={() => {
                         const next = !lavaEventActive;
@@ -290,8 +290,25 @@ export default function SkillTestPage() {
                     <span className={`font-pixel text-[6px] mt-1 text-center leading-tight ${tntEventActive ? 'text-mc-gold' : 'text-white'}`}>TNT Rain</span>
                     <span className="font-pixel text-[6px] text-white mt-1">{tntEventActive ? 'ON' : 'OFF'}</span>
                 </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (manualGame) {
+                            (manualGame as any).spawnTestChestsNearBot('PLAYER', 6);
+                        }
+                    }}
+                    className="group flex flex-col items-center justify-center mc-block-border p-2 transition-all bg-amber-950/80 border-amber-700/70 hover:bg-amber-900/90 hover:border-amber-500"
+                    title="Spawn 6 chests near you — only one holds the relic"
+                >
+                    <Package className="w-4 h-4 text-amber-200 mx-auto" />
+                    <span className="font-pixel text-[6px] mt-1 text-center leading-tight text-amber-100">Chests</span>
+                    <span className="font-pixel text-[6px] text-amber-200/90 mt-1">SPAWN</span>
+                </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1 mt-1">
                 {/* Test TNT buttons for debugging */}
                 <button
+                    type="button"
                     onClick={() => {
                         if (manualGame) {
                             (manualGame as any).spawnBombNearBot('PLAYER', false);
@@ -304,6 +321,7 @@ export default function SkillTestPage() {
                     <span className="font-pixel text-[6px] text-white mt-1">TEST</span>
                 </button>
                 <button
+                    type="button"
                     onClick={() => {
                         if (manualGame) {
                             (manualGame as any).spawnBombNearBot('PLAYER', true);
