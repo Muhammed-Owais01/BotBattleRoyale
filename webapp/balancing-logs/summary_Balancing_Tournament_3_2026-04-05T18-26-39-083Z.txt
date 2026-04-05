@@ -1,0 +1,81 @@
+═══════════════════════════════════════════════════════════════
+  BALANCING REPORT: Balancing Tournament 3
+═══════════════════════════════════════════════════════════════
+  Generated: 2026-04-05T18:26:39.083Z
+  Total Matches: 15
+  Total Bots: 50
+  Rounds Played: 3
+
+───────────────────────────────────────────────────────────────
+  BALANCE METRICS
+───────────────────────────────────────────────────────────────
+  Avg Match Duration: 567.0 turns (28.4s)
+
+  Enemy Lifetimes (avg turns):
+    Creeper: 0.0
+    Ghast:   0.0
+    Spider:  26.0
+
+  Damage Distribution:
+    From Bots:        20.2%
+    From Enemies:     37.6%
+    From Environment: 42.2%
+
+  Avg Kills per Bot: 0.60
+  Avg Damage Dealt per Bot: 53.3
+
+───────────────────────────────────────────────────────────────
+  BOT PERFORMANCE RANKINGS
+───────────────────────────────────────────────────────────────
+   1. gpt_defensive                  | Win:  67% | Top3: 100% | AvgPlace:  1.3 | Kills:    0 | Dmg:      0
+   2. claude_opus4_6spider_slayer_bot_v2 | Win:  33% | Top3:  67% | AvgPlace:  2.3 | Kills:    0 | Dmg:     95
+   3. claude_opus4_6wall_hugger_bot  | Win:  33% | Top3:  67% | AvgPlace:  2.3 | Kills:    0 | Dmg:      0
+   4. claude_opus4_6item_collector_bot_v2 | Win:  33% | Top3:  67% | AvgPlace:  2.7 | Kills:    0 | Dmg:      0
+   5. claude_opus4_6obstacle_exploiter_bot_v2 | Win:  33% | Top3:  67% | AvgPlace:  2.7 | Kills:    0 | Dmg:     12
+   6. claude_opus4_6territorial_guardian_bot | Win:  33% | Top3:  33% | AvgPlace:  3.0 | Kills:    2 | Dmg:     30
+   7. claude_opus4_6health_prioritizer_bot_v2 | Win:  33% | Top3:  67% | AvgPlace:  3.3 | Kills:    0 | Dmg:      0
+   8. gpt_aggressive                 | Win:  33% | Top3:  67% | AvgPlace:  4.0 | Kills:    7 | Dmg:    737
+   9. claude_opus4_6opportunist_hybrid_bot_v2 | Win:  33% | Top3:  33% | AvgPlace:  5.0 | Kills:    2 | Dmg:     99
+  10. claude_opus4_6opportunist_hybrid_bot | Win:  33% | Top3:  33% | AvgPlace:  5.3 | Kills:    0 | Dmg:     50
+  11. claude_opus4_6bully_pusher_bot_v2 | Win:  33% | Top3:  33% | AvgPlace:  5.7 | Kills:    1 | Dmg:    141
+  12. claude_opus4_6pulse_surfer_bot | Win:  33% | Top3:  33% | AvgPlace:  6.0 | Kills:    0 | Dmg:      0
+  13. claude_opus4_6wall_hugger_bot_v2 | Win:  33% | Top3:  33% | AvgPlace:  6.0 | Kills:    0 | Dmg:      0
+  14. claude_opus4_6item_collector_bot | Win:  33% | Top3:  33% | AvgPlace:  6.0 | Kills:    0 | Dmg:      0
+  15. gpt_survivor                   | Win:   0% | Top3: 100% | AvgPlace:  2.7 | Kills:    0 | Dmg:      0
+  16. claude_opus4_6speed_demon_bot  | Win:   0% | Top3:  67% | AvgPlace:  3.0 | Kills:    1 | Dmg:     35
+  17. claude_opus4_6health_prioritizer_bot | Win:   0% | Top3:  67% | AvgPlace:  3.0 | Kills:    0 | Dmg:      0
+  18. claude_opus4_6last_man_standing_bot | Win:   0% | Top3:  33% | AvgPlace:  4.0 | Kills:    0 | Dmg:      0
+  19. claude_opus4_6zigzag_dancer_bot_v2 | Win:   0% | Top3:  67% | AvgPlace:  4.0 | Kills:    4 | Dmg:    304
+  20. claude_opus4_6obstacle_exploiter_bot | Win:   0% | Top3:  67% | AvgPlace:  4.3 | Kills:    0 | Dmg:      0
+  21. claude_opus4_6zigzag_dancer_bot | Win:   0% | Top3:  33% | AvgPlace:  4.3 | Kills:    2 | Dmg:    131
+  22. claude_opus4_6magnet_seeker_bot_v2 | Win:   0% | Top3:  33% | AvgPlace:  4.3 | Kills:    0 | Dmg:      0
+  23. claude_opus4_6zone_camper_bot_v2 | Win:   0% | Top3:  33% | AvgPlace:  5.0 | Kills:    2 | Dmg:    222
+  24. claude_opus4_6pulse_surfer_bot_v2 | Win:   0% | Top3:  33% | AvgPlace:  5.0 | Kills:    0 | Dmg:      0
+  25. claude_opus4_6bully_pusher_bot | Win:   0% | Top3:  33% | AvgPlace:  5.0 | Kills:    3 | Dmg:    252
+  26. claude_opus4_6creeper_dodger_bot | Win:   0% | Top3:  33% | AvgPlace:  5.3 | Kills:    0 | Dmg:      0
+  27. claude_opus4_6patrol_sentinel_bot | Win:   0% | Top3:  33% | AvgPlace:  5.3 | Kills:    0 | Dmg:      0
+  28. claude_opus4_6territorial_guardian_bot_v2 | Win:   0% | Top3:  33% | AvgPlace:  5.3 | Kills:    1 | Dmg:      5
+  29. claude_opus4_6evasive_runner_bot | Win:   0% | Top3:  33% | AvgPlace:  5.7 | Kills:    0 | Dmg:      0
+  30. claude_opus4_6random_chaos_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  5.7 | Kills:    0 | Dmg:     51
+  31. claude_sonnet4_6_survivor      | Win:   0% | Top3:   0% | AvgPlace:  5.7 | Kills:    0 | Dmg:      0
+  32. claude_opus4_6evasive_runner_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  6.0 | Kills:    0 | Dmg:      0
+  33. claude_opus4_6patrol_sentinel_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  6.0 | Kills:    0 | Dmg:      0
+  34. claude_opus4_6magnet_seeker_bot | Win:   0% | Top3:  33% | AvgPlace:  6.0 | Kills:    0 | Dmg:      0
+  35. claude_opus4_6aggressive_hunter_bot_v2 | Win:   0% | Top3:  33% | AvgPlace:  6.0 | Kills:    2 | Dmg:    162
+  36. claude_sonnet4_6_aggressive    | Win:   0% | Top3:   0% | AvgPlace:  6.3 | Kills:    1 | Dmg:     15
+  37. claude_opus4_6crowd_avoider_bot | Win:   0% | Top3:  33% | AvgPlace:  6.3 | Kills:    0 | Dmg:      0
+  38. claude_opus4_6shield_tank_bot  | Win:   0% | Top3:   0% | AvgPlace:  6.7 | Kills:    0 | Dmg:      0
+  39. claude_opus4_6flanker_bot      | Win:   0% | Top3:   0% | AvgPlace:  7.0 | Kills:    2 | Dmg:     51
+  40. gpt_hybrid                     | Win:   0% | Top3:   0% | AvgPlace:  7.0 | Kills:    0 | Dmg:      0
+  41. claude_opus4_6random_chaos_bot | Win:   0% | Top3:   0% | AvgPlace:  7.0 | Kills:    0 | Dmg:      0
+  42. claude_opus4_6zone_camper_bot  | Win:   0% | Top3:   0% | AvgPlace:  7.3 | Kills:    0 | Dmg:     10
+  43. claude_opus4_6speed_demon_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  7.7 | Kills:    0 | Dmg:     65
+  44. claude_opus4_6crowd_avoider_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  7.7 | Kills:    0 | Dmg:      0
+  45. claude_opus4_6creeper_dodger_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  8.0 | Kills:    0 | Dmg:      0
+  46. claude_opus4_6aggressive_hunter_bot | Win:   0% | Top3:   0% | AvgPlace:  8.0 | Kills:    0 | Dmg:      0
+  47. claude_opus4_6last_man_standing_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  8.0 | Kills:    0 | Dmg:      0
+  48. claude_opus4_6shield_tank_bot_v2 | Win:   0% | Top3:   0% | AvgPlace:  8.3 | Kills:    0 | Dmg:      0
+  49. claude_opus4_6flanker_bot_v2   | Win:   0% | Top3:   0% | AvgPlace:  9.0 | Kills:    0 | Dmg:    165
+  50. claude_opus4_6spider_slayer_bot | Win:   0% | Top3:   0% | AvgPlace: 10.0 | Kills:    0 | Dmg:     35
+
+═══════════════════════════════════════════════════════════════

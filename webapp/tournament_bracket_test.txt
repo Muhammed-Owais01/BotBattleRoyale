@@ -1,0 +1,73 @@
+═══════════════════════════════════════════════════════════════
+  BALANCING TOURNAMENT RUNNER (Bracket System)
+═══════════════════════════════════════════════════════════════
+  Tournaments to run: 1
+  Bots per match: 10
+  Max turns: 1200
+  Winners per match (R1/R2): 5
+  Losers per match (R1): 5
+  Final round size: 10
+  Vision limit: DISABLED (Infinity)
+
+Loaded 28 unique test bots from e:\Owais\Full_Stack_Projects\BotBattleRoyale\webapp\test codes
+Expanded to 50 bots (with variants) to meet minimum of 50
+
+───────────────────────────────────────────────────────────────
+  TOURNAMENT 1 of 1
+───────────────────────────────────────────────────────────────
+
+  ▶ ROUND 1 (Initial - 50 bots)
+    5 matches of ~10 bots each
+    Top 5 -> Winners, Next 5 -> Losers, Rest -> Eliminated
+    Match 1/5 (10 bots)... Winner: gpt_aggressive, Turns: 492
+    Match 2/5 (10 bots)... Winner: claude_opus4_6bully_pusher_bot, Turns: 1112
+    Match 3/5 (10 bots)... Winner: claude_opus4_6zigzag_dancer_bot, Turns: 1077
+    Match 4/5 (10 bots)... Winner: claude_opus4_6item_collector_bot_v2, Turns: 495
+    Match 5/5 (10 bots)... Winner: claude_opus4_6spider_slayer_bot_v2, Turns: 1115
+    ▸ After R1: 25 winners, 25 losers, 0 eliminated
+
+  ▶ ROUND 2 (Bracket matches)
+    Target for R3: 5 from winners, 5 from losers
+
+    ◆ Winners Bracket (25 bots)
+      3 matches, ~2 advance per match
+      W-Match 1/3 (9 bots)... Winner: claude_opus4_6zigzag_dancer_bot_v2, Turns: 628
+      W-Match 2/3 (8 bots)... Winner: gpt_survivor, Turns: 487
+      W-Match 3/3 (8 bots)... Winner: claude_opus4_6bully_pusher_bot, Turns: 733
+
+    ◆ Losers Bracket (25 bots)
+      3 matches, ~2 advance per match
+      L-Match 1/3 (9 bots)... Winner: claude_opus4_6health_prioritizer_bot, Turns: 390
+      L-Match 2/3 (8 bots)... Winner: claude_opus4_6zone_camper_bot, Turns: 773
+      L-Match 3/3 (8 bots)... Winner: claude_opus4_6territorial_guardian_bot, Turns: 244
+
+    ▸ After R2: 12 bots for final (6 from winners, 6 from losers)
+
+  ▶ ROUND 3 (Grand Final - 12 bots)
+    Final Match (12 bots)... CHAMPION: claude_opus4_6health_prioritizer_bot_v2, Turns: 414
+
+    Final Standings:
+      1. claude_opus4_6health_prioritizer_bot_v2 (from winners)
+      2. claude_opus4_6bully_pusher_bot (from winners)
+      3. claude_opus4_6health_prioritizer_bot (from losers)
+      4. claude_opus4_6zigzag_dancer_bot_v2 (from winners)
+      5. claude_opus4_6obstacle_exploiter_bot (from losers)
+      6. claude_opus4_6zone_camper_bot_v2 (from winners)
+      7. claude_opus4_6last_man_standing_bot (from losers)
+      8. claude_sonnet4_6_survivor (from losers)
+      9. gpt_survivor (from winners)
+      10. gpt_defensive (from winners)
+
+  Saving tournament stats...
+  Saved to: e:\Owais\Full_Stack_Projects\BotBattleRoyale\webapp\balancing-logs\balancing_Balancing_Tournament_1_2026-04-05T18-32-55-886Z.json
+
+  Tournament Summary:
+    Total matches: 12
+    Round 1 matches: 5
+    Round 2 matches: 6
+    Round 3 matches: 1
+
+═══════════════════════════════════════════════════════════════
+  ALL TOURNAMENTS COMPLETE
+  Logs saved to: e:\Owais\Full_Stack_Projects\BotBattleRoyale\webapp\balancing-logs
+═══════════════════════════════════════════════════════════════

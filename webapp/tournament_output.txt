@@ -1,0 +1,37 @@
+═══════════════════════════════════════════════════════════════
+  BALANCING TOURNAMENT RUNNER
+═══════════════════════════════════════════════════════════════
+  Tournaments to run: 1
+  Bots per match: 10
+  Max turns: 600
+  Rounds: 3
+  Vision limit: DISABLED (Infinity)
+
+Loaded 28 unique test bots from e:\Owais\Full_Stack_Projects\BotBattleRoyale\webapp\test codes
+Expanded to 50 bots (with variants) to meet minimum of 50
+
+───────────────────────────────────────────────────────────────
+  TOURNAMENT 1 of 1
+───────────────────────────────────────────────────────────────
+
+  Round 3:
+    Match 1/5 (10 bots)... Winner: claude_opus4_6health_prioritizer_bot_v2, Turns: 394
+    Match 2/5 (10 bots)... Winner: claude_opus4_6wall_hugger_bot, Turns: 413
+    Match 3/5 (10 bots)... Winner: claude_opus4_6opportunist_hybrid_bot_v2, Turns: 379
+    Match 4/5 (10 bots)... Winner: gpt_defensive, Turns: 311
+    Match 5/5 (10 bots)... Winner: claude_opus4_6item_collector_bot, Turns: 364
+
+  Aggregating tournament stats...
+  Saved to: e:\Owais\Full_Stack_Projects\BotBattleRoyale\webapp\balancing-logs\balancing_Balancing_Tournament_1_2026-04-05T18-19-09-516Z.json
+
+  Top 5 Bots by Win Rate:
+    1. claude_opus4_6health_prioritizer_bot_v2: 100.0% wins, avg placement 1.0
+    2. claude_opus4_6wall_hugger_bot: 100.0% wins, avg placement 1.0
+    3. claude_opus4_6opportunist_hybrid_bot_v2: 100.0% wins, avg placement 1.0
+    4. gpt_defensive: 100.0% wins, avg placement 1.0
+    5. claude_opus4_6item_collector_bot: 100.0% wins, avg placement 1.0
+
+═══════════════════════════════════════════════════════════════
+  ALL TOURNAMENTS COMPLETE
+  Logs saved to: e:\Owais\Full_Stack_Projects\BotBattleRoyale\webapp\balancing-logs
+═══════════════════════════════════════════════════════════════

@@ -17,8 +17,8 @@ const BOT_SPAWN_MIN_RADIUS = 3;
 const PUSH_DMG = 5;
 const WALL_PUSH_DMG = 20;
 const ROCK_PUSH_DMG = 15;
-const LAVA_DMG = 8;  // Unified damage for both pit obstacles and floor-is-lava event tiles
-const ZONE_DMG = 10;
+const LAVA_DMG = 4;  // Unified damage for both pit obstacles and floor-is-lava event tiles (reduced from 8 for balance)
+const ZONE_DMG = 5;  // Zone shrink damage (reduced from 10 for balance)
 const BUFF_DURATION = 12;
 const DAMAGE_BUFF_MULT = 2.0;
 const SPEED_BUFF_MOVES = 2;
@@ -51,9 +51,9 @@ const debugLog = (...args: any[]) => { if (ENABLE_ENGINE_LOGS) console.log(...ar
 
 // ── Creeper System ─────────────────────────────────────────────
 const CREEPER_HP = 5;  // dies in 1 push hit
-const CREEPER_EXPLOSION_DMG = 25;
+const CREEPER_EXPLOSION_DMG = 15;  // BALANCED: reduced from 25 to 15
 const CREEPER_EXPLOSION_RADIUS = 2;
-const CREEPER_FUSE_TURNS = 3;       // ~1.5 sec at 2-turn capture rate
+const CREEPER_FUSE_TURNS = 5;       // BALANCED: increased from 3 to 5 for more escape time
 const CREEPER_MOVE_INTERVAL = 2;    // moves every 2 turns (slow)
 const CREEPER_AGGRO_RANGE = 5;         // idle creepers aggro when a bot is within 5 Manhattan distance
 const CREEPER_PATROL_RADIUS = 4;       // how far from spawn a creeper patrols
@@ -66,8 +66,8 @@ const GHAST_HP = 60;
 const GHAST_DETECT_RANGE = 99;        // effectively detect all bots on the map
 const GHAST_ATTACK_RANGE = 6;         // stops at this distance to shoot fireballs
 const GHAST_FIRE_RANGE_BUFFER = 2;    // can still shoot slightly outside stop radius
-const GHAST_FIRE_RATE = 6;            // turns between fireballs (reduced for more action)
-const GHAST_FIREBALL_DAMAGE = 12;
+const GHAST_FIRE_RATE = 16;           // BALANCED: increased from 6 to 16 turns between fireballs
+const GHAST_FIREBALL_DAMAGE = 5;      // BALANCED: reduced from 12 to 5
 const GHAST_FIREBALL_SPEED = 1.2;     // grid cells per turn (faster for better targeting)
 const GHAST_KILL_REWARD = 25;         // HP restored to killer
 const GHAST_KILL_XP = 25;
@@ -3742,7 +3742,7 @@ const SPAWN_ITEM_COUNT = 10;
 const SPAWN_TREASURE_COUNT = 4;
 const SPAWN_EXP_BOTTLE_COUNT = 3;
 const SPAWN_CREEPER_COUNT = 3;
-const MAIN_MATCH_MAX_TURNS = 600;
+const MAIN_MATCH_MAX_TURNS = 1200;  // BALANCED: increased from 600 to 1200 for 2-min matches at 0.5x speed
 
 /**
  * Convert a target playback duration (seconds) to a max-turns value.
