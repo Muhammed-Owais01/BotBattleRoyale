@@ -129,7 +129,7 @@ export async function POST(request: Request) {
     // Configuration from request body or defaults
     const tournamentsToRun = body.tournaments ?? 5;
     const botsPerMatch = body.botsPerMatch ?? 10;
-    const maxTurnsPerMatch = body.maxTurns ?? 600;
+    const maxTurnsPerMatch = body.maxTurns ?? 2400;
     const rounds = body.rounds ?? [1, 2, 3];
     
     console.log('═══════════════════════════════════════════════════════════════');
@@ -271,13 +271,13 @@ export async function GET() {
     parameters: {
       tournaments: 'Number of tournaments to run (default: 5)',
       botsPerMatch: 'Bots per match (default: 10)',
-      maxTurns: 'Maximum turns per match (default: 600)',
+      maxTurns: 'Maximum turns per match (default: 2400)',
       rounds: 'Array of round numbers to test (default: [1, 2, 3])',
     },
     example_request: {
       tournaments: 5,
       botsPerMatch: 10,
-      maxTurns: 600,
+      maxTurns: 2400,
       rounds: [1, 2, 3],
     },
   });

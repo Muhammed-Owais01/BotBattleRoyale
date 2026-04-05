@@ -10,7 +10,7 @@
  * Options via environment variables:
  *   TOURNAMENTS=5          Number of tournaments to run
  *   BOTS_PER_MATCH=10     Bots per match
- *   MAX_TURNS=600         Maximum turns per match
+ *   MAX_TURNS=2400        Maximum turns per match
  *   ROUNDS=1,2,3          Comma-separated round numbers
  */
 
@@ -48,7 +48,7 @@ import { analyzeMatch, aggregateTournamentStats, saveBalancingLog, type MatchSta
 const CONFIG = {
   tournamentsToRun: parseInt(process.env.TOURNAMENTS || '5', 10),
   botsPerMatch: parseInt(process.env.BOTS_PER_MATCH || '10', 10),
-  maxTurnsPerMatch: parseInt(process.env.MAX_TURNS || '1200', 10),
+  maxTurnsPerMatch: parseInt(process.env.MAX_TURNS || '2400', 10),
   minTotalBots: parseInt(process.env.MIN_TOTAL_BOTS || '50', 10),
   // Winners per match in Round 1 and 2 (top N advance to winners bracket)
   winnersPerMatch: parseInt(process.env.WINNERS_PER_MATCH || '5', 10),

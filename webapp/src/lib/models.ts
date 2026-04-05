@@ -43,6 +43,38 @@ function idStr<T extends { _id?: ObjectId }>(doc: T): T & { id: string } {
   return d as T & { id: string };
 }
 
+const BSON_MAX_DOC_BYTES = 16 * 1024 * 1024;
+const REPLAY_TARGET_DOC_BYTES = 14 * 1024 * 1024;
+const LIVE_MATCH_TARGET_DOC_BYTES = 12 * 1024 * 1024;
+
+function estimateSerializedBytes(value: unknown): number {
+  try {
+    return Buffer.byteLength(JSON.stringify(value), 'utf8');
+  } catch {
+    return Number.MAX_SAFE_INTEGER;
+  }
+}
+
+function downsampleFrames(frames: any[], stride: number): any[] {
+  if (!Array.isArray(frames) || frames.length <= 2 || stride <= 1) return frames;
+  const sampled: any[] = [];
+  for (let i = 0; i < frames.length; i++) {
+    if (i % stride === 0 || i === frames.length - 1) {
+      sampled.push(frames[i]);
+    }
+  }
+  return sampled;
+}
+
+function downsampleSpawnFrames(spawnFrames: Record<string, any[]>, stride: number): Record<string, any[]> {
+  if (!spawnFrames || stride <= 1) return spawnFrames;
+  const sampled: Record<string, any[]> = {};
+  for (const [botId, frames] of Object.entries(spawnFrames)) {
+    sampled[botId] = downsampleFrames(frames, stride);
+  }
+  return sampled;
+}
+
 // ── User operations ─────────────────────────────────────────────
 export async function createUser(username: string, email: string, password: string, isAdmin = false) {
   const db = await getDb();
@@ -219,6 +251,7 @@ export interface MatchReplayDoc {
   spawn_frames: Record<string, any[]>;
   results: any[];
   live_event_debug?: any;
+  frame_stride?: number;
   created_at: Date;
 }
 
@@ -231,6 +264,71 @@ export async function saveMatchReplay(
   liveEventDebug?: any,
 ) {
   const db = await getDb();
+  let storedMainFrames = mainFrames;
+  let storedSpawnFrames = spawnFrames;
+  let storedLiveEventDebug = liveEventDebug;
+  let frameStride = 1;
+
+  let estimatedBytes = estimateSerializedBytes({
+    tournament_id: tournamentId,
+    match_id: matchId,
+    main_frames: storedMainFrames,
+    spawn_frames: storedSpawnFrames,
+    results,
+    live_event_debug: storedLiveEventDebug,
+  });
+
+  while (estimatedBytes > REPLAY_TARGET_DOC_BYTES && frameStride < 128 && storedMainFrames.length > 100) {
+    frameStride *= 2;
+    storedMainFrames = downsampleFrames(mainFrames, frameStride);
+    estimatedBytes = estimateSerializedBytes({
+      tournament_id: tournamentId,
+      match_id: matchId,
+      main_frames: storedMainFrames,
+      spawn_frames: storedSpawnFrames,
+      results,
+      live_event_debug: storedLiveEventDebug,
+    });
+  }
+
+  if (estimatedBytes > REPLAY_TARGET_DOC_BYTES && Object.keys(storedSpawnFrames).length > 0) {
+    storedSpawnFrames = {};
+    estimatedBytes = estimateSerializedBytes({
+      tournament_id: tournamentId,
+      match_id: matchId,
+      main_frames: storedMainFrames,
+      spawn_frames: storedSpawnFrames,
+      results,
+      live_event_debug: storedLiveEventDebug,
+    });
+  }
+
+  if (estimatedBytes > REPLAY_TARGET_DOC_BYTES && storedLiveEventDebug !== undefined) {
+    storedLiveEventDebug = undefined;
+    estimatedBytes = estimateSerializedBytes({
+      tournament_id: tournamentId,
+      match_id: matchId,
+      main_frames: storedMainFrames,
+      spawn_frames: storedSpawnFrames,
+      results,
+      live_event_debug: storedLiveEventDebug,
+    });
+  }
+
+  if (estimatedBytes > BSON_MAX_DOC_BYTES) {
+    throw new Error(
+      `Replay payload is too large to store (${estimatedBytes} bytes). ` +
+      `Try reducing target playback seconds for this round.`
+    );
+  }
+
+  if (frameStride > 1 || Object.keys(storedSpawnFrames).length !== Object.keys(spawnFrames).length) {
+    console.warn(
+      `[match_replays] Reduced replay payload for ${tournamentId}/${matchId}: ` +
+      `frame_stride=${frameStride}, estimated_bytes=${estimatedBytes}`
+    );
+  }
+
   // Upsert: replace if exists for this match
   await db.collection('match_replays').updateOne(
     { tournament_id: tournamentId, match_id: matchId },
@@ -238,10 +336,11 @@ export async function saveMatchReplay(
       $set: {
         tournament_id: tournamentId,
         match_id: matchId,
-        main_frames: mainFrames,
-        spawn_frames: spawnFrames,
+        main_frames: storedMainFrames,
+        spawn_frames: storedSpawnFrames,
         results,
-        live_event_debug: liveEventDebug,
+        live_event_debug: storedLiveEventDebug,
+        frame_stride: frameStride,
         created_at: new Date(),
       },
     },
@@ -251,10 +350,15 @@ export async function saveMatchReplay(
 
 export async function getMatchReplay(tournamentId: string, matchId: string) {
   const db = await getDb();
-  return db.collection<MatchReplayDoc>('match_replays').findOne({
-    tournament_id: tournamentId,
-    match_id: matchId,
-  });
+  return db.collection<MatchReplayDoc>('match_replays').findOne(
+    {
+      tournament_id: tournamentId,
+      match_id: matchId,
+    },
+    {
+      sort: { created_at: -1, _id: -1 },
+    },
+  );
 }
 
 export async function deleteMatchReplays(tournamentId: string) {
@@ -276,6 +380,7 @@ export interface LiveMatchDoc {
   spawn_results: Record<string, any[]>;
   /** Epoch ms when ALL clients should start playback simultaneously */
   playback_start: number;
+  spawn_frame_stride?: number;
   created_at: Date;
   finished_at?: Date;
 }
@@ -289,6 +394,55 @@ export async function createLiveMatch(
   playbackStart: number,
 ) {
   const db = await getDb();
+  let storedSpawnFrames = spawnFrames;
+  let spawnFrameStride = 1;
+
+  let estimatedBytes = estimateSerializedBytes({
+    tournament_id: tournamentId,
+    match_id: matchId,
+    status: 'running',
+    bot_user_map: botUserMap,
+    spawn_frames: storedSpawnFrames,
+    spawn_results: spawnResults,
+    playback_start: playbackStart,
+  });
+
+  while (estimatedBytes > LIVE_MATCH_TARGET_DOC_BYTES && spawnFrameStride < 64) {
+    spawnFrameStride *= 2;
+    storedSpawnFrames = downsampleSpawnFrames(spawnFrames, spawnFrameStride);
+    estimatedBytes = estimateSerializedBytes({
+      tournament_id: tournamentId,
+      match_id: matchId,
+      status: 'running',
+      bot_user_map: botUserMap,
+      spawn_frames: storedSpawnFrames,
+      spawn_results: spawnResults,
+      playback_start: playbackStart,
+    });
+  }
+
+  if (estimatedBytes > BSON_MAX_DOC_BYTES) {
+    // Last resort: keep live match active but omit heavy spawn frames.
+    storedSpawnFrames = {};
+    spawnFrameStride = 0;
+    estimatedBytes = estimateSerializedBytes({
+      tournament_id: tournamentId,
+      match_id: matchId,
+      status: 'running',
+      bot_user_map: botUserMap,
+      spawn_frames: storedSpawnFrames,
+      spawn_results: spawnResults,
+      playback_start: playbackStart,
+    });
+  }
+
+  if (spawnFrameStride !== 1) {
+    console.warn(
+      `[live_matches] Reduced spawn payload for ${tournamentId}/${matchId}: ` +
+      `spawn_frame_stride=${spawnFrameStride}, estimated_bytes=${estimatedBytes}`
+    );
+  }
+
   await db.collection('live_matches').updateOne(
     { tournament_id: tournamentId, match_id: matchId },
     {
@@ -297,9 +451,10 @@ export async function createLiveMatch(
         match_id: matchId,
         status: 'running',
         bot_user_map: botUserMap,
-        spawn_frames: spawnFrames,
+        spawn_frames: storedSpawnFrames,
         spawn_results: spawnResults,
         playback_start: playbackStart,
+        spawn_frame_stride: spawnFrameStride,
         created_at: new Date(),
       },
     },

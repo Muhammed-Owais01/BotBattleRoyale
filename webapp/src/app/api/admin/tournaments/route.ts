@@ -71,7 +71,7 @@ export async function POST(req: Request) {
       const defaultConfigs: RoundConfig[] = [
         { round_number: 1, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 5 },
         { round_number: 2, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 0 },
-        { round_number: 3, coding_time_minutes: 25, target_playback_seconds: 180, winners_per_match: 10, losers_per_match: 0 },
+        { round_number: 3, coding_time_minutes: 25, target_playback_seconds: 180, winners_per_match: 1, losers_per_match: 0 },
       ];
       await updateTournament(tournament.id, {
         round_configs: defaultConfigs,

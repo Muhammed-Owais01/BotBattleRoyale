@@ -1,0 +1,5776 @@
+{
+  "createdAt": "2026-04-05T19:57:47.632Z",
+  "tournamentId": "69d2bd2cf7b73b51f6415e3f",
+  "matchId": "f6415e4b",
+  "roundNumber": 3,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "lava",
+    "startTurn": 399,
+    "endTurn": 444,
+    "pulseBurstLimit": 0,
+    "pulseBurstsTriggered": 0,
+    "pulseBurstStartTurns": [],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": 399,
+    "lavaEndedTurn": 443
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [
+      399,
+      399,
+      399,
+      399,
+      399,
+      399,
+      399,
+      399,
+      399,
+      399,
+      399,
+      399,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      402,
+      402,
+      402,
+      402,
+      402,
+      402,
+      402,
+      402,
+      402,
+      402,
+      402,
+      402,
+      403,
+      403,
+      403,
+      403,
+      403,
+      403,
+      403,
+      403,
+      403,
+      403,
+      403,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      404,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      406,
+      406,
+      406,
+      406,
+      406,
+      406,
+      406,
+      406,
+      406,
+      406,
+      406,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      407,
+      408,
+      408,
+      408,
+      408,
+      408,
+      408,
+      408,
+      408,
+      408,
+      408,
+      408,
+      408,
+      409,
+      409,
+      409,
+      409,
+      409,
+      409,
+      409,
+      409,
+      409,
+      409,
+      409,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      410,
+      411,
+      411,
+      411,
+      411,
+      411,
+      411,
+      411,
+      411,
+      411,
+      411,
+      411,
+      412,
+      412,
+      412,
+      412,
+      412,
+      412,
+      412,
+      412,
+      412,
+      412,
+      412,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      413,
+      414,
+      414,
+      414,
+      414,
+      414,
+      414,
+      414,
+      414,
+      414,
+      414,
+      414,
+      415,
+      415,
+      415,
+      415,
+      415,
+      415,
+      415,
+      415,
+      415,
+      415,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      416,
+      417,
+      417,
+      417,
+      417,
+      417,
+      417,
+      417,
+      417,
+      417,
+      417,
+      417,
+      418,
+      418,
+      418,
+      418,
+      418,
+      418,
+      418,
+      418,
+      418,
+      418,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      419,
+      420,
+      420,
+      420,
+      420,
+      420,
+      420,
+      420,
+      420,
+      420,
+      420,
+      421,
+      421,
+      421,
+      421,
+      421,
+      421,
+      421,
+      421,
+      421,
+      421,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      422,
+      423,
+      423,
+      423,
+      423,
+      423,
+      423,
+      423,
+      423,
+      423,
+      423,
+      423,
+      424,
+      424,
+      424,
+      424,
+      424,
+      424,
+      424,
+      424,
+      424,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      425,
+      426,
+      426,
+      426,
+      426,
+      426,
+      426,
+      426,
+      426,
+      426,
+      426,
+      426,
+      427,
+      427,
+      427,
+      427,
+      427,
+      427,
+      427,
+      427,
+      427,
+      427,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      428,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      430,
+      430,
+      430,
+      430,
+      430,
+      430,
+      430,
+      430,
+      430,
+      430,
+      431,
+      431,
+      431,
+      431,
+      431,
+      431,
+      431,
+      431,
+      431,
+      431,
+      431,
+      431,
+      432,
+      432,
+      432,
+      432,
+      432,
+      432,
+      432,
+      432,
+      432,
+      432,
+      432,
+      433,
+      433,
+      433,
+      433,
+      433,
+      433,
+      433,
+      433,
+      433,
+      433,
+      434,
+      434,
+      434,
+      434,
+      434,
+      434,
+      434,
+      434,
+      434,
+      434,
+      434,
+      434,
+      435,
+      435,
+      435,
+      435,
+      435,
+      435,
+      435,
+      435,
+      435,
+      435,
+      435,
+      436,
+      436,
+      436,
+      436,
+      436,
+      436,
+      436,
+      436,
+      436,
+      436,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      437,
+      438,
+      438,
+      438,
+      438,
+      438,
+      438,
+      438,
+      438,
+      438,
+      438,
+      438,
+      439,
+      439,
+      439,
+      439,
+      439,
+      439,
+      439,
+      439,
+      439,
+      439,
+      440,
+      440,
+      440,
+      440,
+      440,
+      440,
+      440,
+      440,
+      440,
+      440,
+      440,
+      440,
+      441,
+      441,
+      441,
+      441,
+      441,
+      441,
+      441,
+      441,
+      441,
+      441,
+      441,
+      442,
+      442,
+      442,
+      442,
+      442,
+      442,
+      442,
+      442,
+      442,
+      443,
+      443,
+      443
+    ],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": []
+  },
+  "timeline": [
+    {
+      "turn": 399,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            35,
+            27
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            11,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 400,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 401,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            36,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 402,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            36,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 403,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 404,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            36,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 405,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            36,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 406,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 407,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            36,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 408,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            36,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 409,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 410,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            38,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            6
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 411,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            38,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 412,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 413,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            40,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 414,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            40,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            30
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 415,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 416,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            15,
+            29
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 417,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            15,
+            29
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 418,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 419,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            16,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 420,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            16,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 421,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 422,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            16,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 423,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            16,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 424,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 425,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 426,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            14,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 427,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 428,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 429,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 430,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 431,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            10,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 432,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            10,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 433,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 434,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            8,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 435,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            8,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 436,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 437,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            6,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 438,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            6,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 439,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_012_claude_opus4_6opportunist_hybrid_bot",
+          "amount": 3,
+          "pos": [
+            32,
+            8
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 440,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            4,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 441,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            4,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 442,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_039_claude_opus4_6obstacle_exploiter_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_035_claude_opus4_6health_prioritizer_bot_v2",
+          "amount": 3,
+          "pos": [
+            29,
+            19
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 3,
+          "pos": [
+            31,
+            13
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 3,
+          "pos": [
+            43,
+            5
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_018_claude_opus4_6spider_slayer_bot",
+          "amount": 3,
+          "pos": [
+            50,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_008_claude_opus4_6item_collector_bot",
+          "amount": 3,
+          "pos": [
+            12,
+            14
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_028_gpt_survivor",
+          "amount": 3,
+          "pos": [
+            9,
+            23
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 3,
+          "pos": [
+            38,
+            18
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_007_claude_opus4_6health_prioritizer_bot",
+          "amount": 3,
+          "pos": [
+            22,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 443,
+      "events": [
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_027_gpt_hybrid",
+          "amount": 3,
+          "pos": [
+            42,
+            28
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_006_claude_opus4_6flanker_bot",
+          "amount": 3,
+          "pos": [
+            49,
+            9
+          ]
+        },
+        {
+          "type": "damage",
+          "attacker": "floor_is_lava",
+          "target": "manual_seed_user_010_claude_opus4_6magnet_seeker_bot",
+          "amount": 3,
+          "pos": [
+            4,
+            28
+          ]
+        }
+      ]
+    }
+  ]
+}

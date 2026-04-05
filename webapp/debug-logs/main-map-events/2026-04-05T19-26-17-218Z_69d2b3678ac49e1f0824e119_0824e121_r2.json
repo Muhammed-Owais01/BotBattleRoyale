@@ -1,0 +1,374 @@
+{
+  "createdAt": "2026-04-05T19:26:17.220Z",
+  "tournamentId": "69d2b3678ac49e1f0824e119",
+  "matchId": "0824e121",
+  "roundNumber": 2,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "bomb",
+    "startTurn": 401,
+    "endTurn": 495,
+    "pulseBurstLimit": 0,
+    "pulseBurstsTriggered": 0,
+    "pulseBurstStartTurns": [],
+    "bombSpawnLimit": 10,
+    "bombSpawnsTriggered": 10,
+    "bombSpawnTurns": [
+      401,
+      411,
+      421,
+      431,
+      441,
+      451,
+      461,
+      471,
+      481,
+      491
+    ],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [
+      401,
+      411,
+      421,
+      431,
+      441,
+      451,
+      461,
+      471,
+      481,
+      491
+    ],
+    "bombExplodeTurns": [
+      405,
+      415,
+      425,
+      435,
+      445,
+      455,
+      465,
+      475,
+      485,
+      495
+    ],
+    "pulseDamageTurns": []
+  },
+  "timeline": [
+    {
+      "turn": 401,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 1,
+          "pos": [
+            10,
+            30
+          ],
+          "fuse": 4,
+          "isBlessed": true
+        }
+      ]
+    },
+    {
+      "turn": 405,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 1,
+          "pos": [
+            10,
+            30
+          ],
+          "hits": [],
+          "isBlessed": true
+        }
+      ]
+    },
+    {
+      "turn": 411,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 2,
+          "pos": [
+            9,
+            30
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 415,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 2,
+          "pos": [
+            9,
+            30
+          ],
+          "hits": [
+            "manual_seed_user_014_claude_opus4_6pulse_surfer_bot"
+          ],
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 421,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 3,
+          "pos": [
+            20,
+            18
+          ],
+          "fuse": 4,
+          "isBlessed": true
+        }
+      ]
+    },
+    {
+      "turn": 425,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 3,
+          "pos": [
+            20,
+            18
+          ],
+          "hits": [
+            "manual_seed_user_026_gpt_defensive"
+          ],
+          "isBlessed": true
+        }
+      ]
+    },
+    {
+      "turn": 431,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 4,
+          "pos": [
+            10,
+            26
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 435,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 4,
+          "pos": [
+            10,
+            26
+          ],
+          "hits": [],
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 441,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 5,
+          "pos": [
+            17,
+            23
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 445,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 5,
+          "pos": [
+            17,
+            23
+          ],
+          "hits": [],
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 451,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 6,
+          "pos": [
+            13,
+            24
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 455,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 6,
+          "pos": [
+            13,
+            24
+          ],
+          "hits": [
+            "manual_seed_user_031_claude_opus4_6creeper_dodger_bot_v2"
+          ],
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 461,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 7,
+          "pos": [
+            17,
+            25
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 465,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 7,
+          "pos": [
+            17,
+            25
+          ],
+          "hits": [],
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 471,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 8,
+          "pos": [
+            21,
+            17
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 475,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 8,
+          "pos": [
+            21,
+            17
+          ],
+          "hits": [
+            "manual_seed_user_026_gpt_defensive"
+          ],
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 481,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 9,
+          "pos": [
+            15,
+            22
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 485,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 9,
+          "pos": [
+            15,
+            22
+          ],
+          "hits": [
+            "manual_seed_user_031_claude_opus4_6creeper_dodger_bot_v2"
+          ],
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 491,
+      "events": [
+        {
+          "type": "bomb_spawn",
+          "id": 10,
+          "pos": [
+            9,
+            30
+          ],
+          "fuse": 4,
+          "isBlessed": false
+        }
+      ]
+    },
+    {
+      "turn": 495,
+      "events": [
+        {
+          "type": "bomb_explode",
+          "id": 10,
+          "pos": [
+            9,
+            30
+          ],
+          "hits": [
+            "manual_seed_user_014_claude_opus4_6pulse_surfer_bot"
+          ],
+          "isBlessed": false
+        }
+      ]
+    }
+  ]
+}

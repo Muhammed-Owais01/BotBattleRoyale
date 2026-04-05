@@ -1,0 +1,231 @@
+{
+  "createdAt": "2026-04-05T19:20:59.347Z",
+  "tournamentId": "69d2b3678ac49e1f0824e119",
+  "matchId": "0824e11d",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 20,
+    "endTurn": null,
+    "pulseBurstLimit": 3,
+    "pulseBurstsTriggered": 3,
+    "pulseBurstStartTurns": [
+      30,
+      282,
+      517
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": [
+      32,
+      46,
+      48,
+      110,
+      112,
+      126,
+      284,
+      298,
+      300,
+      362,
+      364,
+      378,
+      518,
+      520,
+      534,
+      598,
+      612,
+      614
+    ]
+  },
+  "timeline": [
+    {
+      "turn": 32,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 46,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 48,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 110,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 112,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 126,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 284,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 298,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 300,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 362,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 364,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 378,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 518,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 520,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 534,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 598,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_048_claude_opus4_6wall_hugger_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 612,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 614,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_005_claude_opus4_6evasive_runner_bot",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

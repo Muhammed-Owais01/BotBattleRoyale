@@ -1,0 +1,410 @@
+{
+  "createdAt": "2026-04-05T19:20:39.135Z",
+  "tournamentId": "69d2b3678ac49e1f0824e119",
+  "matchId": "0824e11c",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 20,
+    "endTurn": null,
+    "pulseBurstLimit": 3,
+    "pulseBurstsTriggered": 3,
+    "pulseBurstStartTurns": [
+      30,
+      258,
+      453
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": [
+      32,
+      36,
+      36,
+      38,
+      38,
+      60,
+      62,
+      110,
+      112,
+      114,
+      116,
+      116,
+      118,
+      140,
+      142,
+      260,
+      264,
+      264,
+      266,
+      266,
+      288,
+      290,
+      338,
+      340,
+      342,
+      344,
+      344,
+      346,
+      368,
+      370,
+      454,
+      456,
+      460,
+      462,
+      534,
+      538,
+      540
+    ]
+  },
+  "timeline": [
+    {
+      "turn": 32,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 36,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        },
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 38,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        },
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 60,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 62,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 110,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 112,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 114,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 116,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        },
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 118,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 140,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 142,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 260,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 264,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        },
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 266,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        },
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 288,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 290,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 338,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 340,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 342,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 344,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_003_claude_opus4_6creeper_dodger_bot",
+          "amount": 5
+        },
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 346,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 368,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 370,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_020_claude_opus4_6wall_hugger_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 454,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 456,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 460,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 462,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 534,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 538,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 540,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_013_claude_opus4_6patrol_sentinel_bot",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

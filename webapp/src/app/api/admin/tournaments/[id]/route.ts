@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { findUserById, findSubmissionById, saveMatchReplay, getMatchReplay, deleteMatchReplays, createLiveMatch, finishLiveMatch, deleteLiveMatches, cleanupOldLiveMatches } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { getTournament, updateMatchResult, saveCarriedLevels } from '@/lib/tournament';
-import type { MatchResult, CarriedLevel } from '@/lib/tournament';
+import type { MatchResult, CarriedLevel, TournamentRound } from '@/lib/tournament';
 import { TournamentGame, compactFrames, getLevelBonuses, playbackSecondsToMaxTurns } from '@/lib/game-engine';
 import { buildRoundGameConfig } from '@/lib/round-rules';
 import { writeMainMapDebugLog } from '@/lib/match-debug';
@@ -15,6 +15,52 @@ async function requireAdmin(req: Request) {
   const user = await findUserById(payload.user_id);
   if (!user?.is_admin) return null;
   return user;
+}
+
+const ROUND_2_MIN_FINALISTS = 10;
+const ROUND_2_MAX_FINALISTS = 16;
+const ROUND_3_MAX_FINALISTS = 15;
+
+function clampInt(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getDynamicRound2WinnersCount(
+  round: TournamentRound,
+  currentMatchId: string,
+  currentMatchParticipants: number,
+) {
+  const totalParticipants = round.matches.reduce((sum, m) => sum + m.participants.length, 0);
+  const maxTarget = Math.min(ROUND_2_MAX_FINALISTS, totalParticipants);
+  const minTarget = Math.min(ROUND_2_MIN_FINALISTS, maxTarget);
+
+  const completedMatches = round.matches.filter(m => m.status === 'completed');
+  const completedWinners = completedMatches.reduce((sum, m) => sum + (m.advanced_winners?.length ?? 0), 0);
+
+  const pendingMatches = round.matches.filter(m => m.status !== 'completed');
+  const remainingMatches = pendingMatches.filter(m => m.match_id !== currentMatchId);
+  const remainingParticipants = remainingMatches.reduce((sum, m) => sum + m.participants.length, 0);
+  const pendingParticipants = pendingMatches.reduce((sum, m) => sum + m.participants.length, 0);
+
+  const maxAllowedNow = Math.max(0, Math.min(currentMatchParticipants, maxTarget - completedWinners));
+  if (maxAllowedNow === 0) return 0;
+
+  // Keep enough allocation to still reach the minimum finalists target.
+  const minNeededNow = Math.max(0, minTarget - completedWinners - remainingParticipants);
+
+  // Proportional allocation by participant share among remaining matches.
+  const budgetLeft = Math.max(0, maxTarget - completedWinners);
+  const participantShare = currentMatchParticipants / Math.max(1, pendingParticipants);
+  let winnersNow = Math.round(budgetLeft * participantShare);
+  winnersNow = clampInt(winnersNow, minNeededNow, maxAllowedNow);
+
+  // Safety: if this pick would make the minimum impossible, increase it.
+  const maxAchievableAfterPick = completedWinners + winnersNow + remainingParticipants;
+  if (maxAchievableAfterPick < minTarget) {
+    winnersNow = Math.min(maxAllowedNow, winnersNow + (minTarget - maxAchievableAfterPick));
+  }
+
+  return winnersNow;
 }
 
 /** POST /api/admin/tournaments/[id] — run a match or get replay */
@@ -52,6 +98,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const match = round.matches.find(m => m.match_id === match_id);
   if (!match) return NextResponse.json({ error: 'Match not found' }, { status: 404 });
+
+  if (round_number === 3 && match.participants.length > ROUND_3_MAX_FINALISTS) {
+    return NextResponse.json(
+      { error: `Final round must have at most ${ROUND_3_MAX_FINALISTS} participants. Re-generate round 3.` },
+      { status: 400 },
+    );
+  }
 
   if (match.participants.length < 2) {
     return NextResponse.json({ error: 'Need at least 2 participants for a match' }, { status: 400 });
@@ -100,7 +153,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const configuredMaxTurns = roundConfig?.target_playback_seconds
       ? playbackSecondsToMaxTurns(roundConfig.target_playback_seconds)
       : twoMinuteMaxTurns;
-    const maxTurns = Math.min(configuredMaxTurns, twoMinuteMaxTurns);
+    const maxTurns = round_number === 3
+      ? twoMinuteMaxTurns
+      : Math.min(configuredMaxTurns, twoMinuteMaxTurns);
 
     const spawnPhaseConfig = buildRoundGameConfig(round_number, { includeLiveEvents: false });
     const mainBattleConfig = buildRoundGameConfig(round_number, { includeLiveEvents: true });
@@ -187,8 +242,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     matchResults.sort((a, b) => a.placement - b.placement);
 
     // Determine who advances based on counts
-    const winnersCount = advance_winners_count ?? round.advance_winners_count;
-    const losersCount = advance_losers_count ?? round.advance_losers_count;
+    const requestedWinnersCount = advance_winners_count ?? round.advance_winners_count;
+    const requestedLosersCount = advance_losers_count ?? round.advance_losers_count;
+
+    let winnersCount = requestedWinnersCount;
+    let losersCount = requestedLosersCount;
+
+    if (round_number === 2) {
+      winnersCount = getDynamicRound2WinnersCount(round, match_id, matchResults.length);
+      losersCount = 0;
+    }
+
+    if (round_number === 3) {
+      winnersCount = 1;
+      losersCount = 0;
+    }
+
+    winnersCount = Math.max(0, Math.min(winnersCount, matchResults.length));
+    losersCount = Math.max(0, Math.min(losersCount, matchResults.length - winnersCount));
 
     const advancedWinners = matchResults.slice(0, winnersCount).map(r => r.submission_id);
     const advancedLosers = matchResults.slice(winnersCount, winnersCount + losersCount).map(r => r.submission_id);
@@ -223,15 +294,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     await saveCarriedLevels(tournamentId, newCarriedLevels);
 
-    // Store replay for later viewing (with arrival frames)
-    await saveMatchReplay(
-      tournamentId,
-      match_id,
-      combinedFrames,
-      spawnResult.spawnFrames,
-      matchResults,
-      mainBattle.liveEventDebug,
-    );
+    // Store replay for later viewing (with arrival frames).
+    // Replay persistence should not fail the match itself.
+    let replayWarning: string | null = null;
+    try {
+      await saveMatchReplay(
+        tournamentId,
+        match_id,
+        combinedFrames,
+        spawnResult.spawnFrames,
+        matchResults,
+        mainBattle.liveEventDebug,
+      );
+    } catch (replayErr: any) {
+      replayWarning = `Replay storage warning: ${replayErr?.message ?? String(replayErr)}`;
+      console.warn(`[tournaments/${tournamentId}/${match_id}] ${replayWarning}`);
+    }
 
     const debugLogPath = await writeMainMapDebugLog({
       tournamentId,
@@ -257,6 +335,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       eliminated,
       live_event_debug: mainBattle.liveEventDebug,
       debug_log_path: debugLogPath,
+      replay_warning: replayWarning,
     });
   } catch (e: any) {
     return NextResponse.json({ error: `Match failed: ${e.message}` }, { status: 500 });

@@ -98,6 +98,16 @@ interface ReplayLiveEventFlags {
   eventType: 'pulse' | 'bomb' | 'lava' | 'unknown';
 }
 
+const REPLAY_TURNS_PER_SECOND = 20;
+
+function formatReplayTimestamp(turn: number): string {
+  const totalSeconds = Math.max(0, turn) / REPLAY_TURNS_PER_SECOND;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.floor(totalSeconds % 60);
+  const tenths = Math.floor((totalSeconds - Math.floor(totalSeconds)) * 10);
+  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${tenths}`;
+}
+
 export default function TournamentPage() {
   const { user, token, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -114,7 +124,7 @@ export default function TournamentPage() {
   const [roundConfigs, setRoundConfigs] = useState<RoundConfig[]>([
     { round_number: 1, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 5 },
     { round_number: 2, coding_time_minutes: 20, target_playback_seconds: 120, winners_per_match: 5, losers_per_match: 0 },
-    { round_number: 3, coding_time_minutes: 25, target_playback_seconds: 180, winners_per_match: 10, losers_per_match: 0 },
+    { round_number: 3, coding_time_minutes: 25, target_playback_seconds: 180, winners_per_match: 1, losers_per_match: 0 },
   ]);
 
   // Match viewer state
@@ -577,6 +587,7 @@ export default function TournamentPage() {
 
   const replayLiveEvent = resolveLiveEventFlags(viewingMatch?.round_number, viewingMatch?.frames);
   const replayTurn = viewingMatch?.frames?.[replayFrameIndex]?.turn ?? 0;
+  const replayTimestamp = formatReplayTimestamp(replayTurn);
   const replayEventActive =
     replayTurn >= replayLiveEvent.liveEventStartTurn &&
     (replayLiveEvent.liveEventEndTurn == null || replayTurn <= replayLiveEvent.liveEventEndTurn);
@@ -1358,6 +1369,7 @@ export default function TournamentPage() {
                 Live Event: {replayLiveEvent.eventType.toUpperCase()}
               </span>
               <span className="font-mono text-[11px] text-mc-textMuted">Turn {replayTurn}</span>
+              <span className="font-mono text-[11px] text-mc-textMuted">Time {replayTimestamp}</span>
               <span className="font-mono text-[11px] text-mc-textMuted">Start {replayLiveEvent.liveEventStartTurn}</span>
               <span className="font-mono text-[11px] text-mc-textMuted">
                 End {replayLiveEvent.liveEventEndTurn ?? '-'}

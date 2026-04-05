@@ -1,0 +1,132 @@
+{
+  "createdAt": "2026-04-05T19:53:34.966Z",
+  "tournamentId": "69d2bd2cf7b73b51f6415e3f",
+  "matchId": "f6415e43",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 68,
+    "endTurn": null,
+    "pulseBurstLimit": 3,
+    "pulseBurstsTriggered": 3,
+    "pulseBurstStartTurns": [
+      68,
+      298,
+      492
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": [
+      84,
+      86,
+      88,
+      102,
+      104,
+      148,
+      182,
+      378,
+      572
+    ]
+  },
+  "timeline": [
+    {
+      "turn": 84,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_023_claude_sonnet4_6_aggressive",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 86,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_023_claude_sonnet4_6_aggressive",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 88,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_023_claude_sonnet4_6_aggressive",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 102,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_032_claude_opus4_6crowd_avoider_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 104,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_032_claude_opus4_6crowd_avoider_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 148,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_022_claude_opus4_6zone_camper_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 182,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_032_claude_opus4_6crowd_avoider_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 378,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_022_claude_opus4_6zone_camper_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 572,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_022_claude_opus4_6zone_camper_bot",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

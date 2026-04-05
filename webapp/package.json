@@ -6,7 +6,9 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "balancing": "tsx scripts/run-balancing-tournaments.ts"
+    "balancing": "tsx scripts/run-balancing-tournaments.ts",
+    "seed:manual:tournament": "tsx scripts/seed-manual-tournament.ts",
+    "seed:accounts:nocode": "tsx scripts/seed-named-accounts.ts"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.6.0",

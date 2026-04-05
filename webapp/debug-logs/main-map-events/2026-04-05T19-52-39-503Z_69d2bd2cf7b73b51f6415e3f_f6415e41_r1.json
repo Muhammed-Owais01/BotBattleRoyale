@@ -1,0 +1,231 @@
+{
+  "createdAt": "2026-04-05T19:52:39.504Z",
+  "tournamentId": "69d2bd2cf7b73b51f6415e3f",
+  "matchId": "f6415e41",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 71,
+    "endTurn": null,
+    "pulseBurstLimit": 3,
+    "pulseBurstsTriggered": 3,
+    "pulseBurstStartTurns": [
+      71,
+      272,
+      489
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": [
+      72,
+      76,
+      78,
+      98,
+      100,
+      152,
+      178,
+      274,
+      352,
+      354,
+      358,
+      496,
+      498,
+      508,
+      510,
+      576,
+      578,
+      586
+    ]
+  },
+  "timeline": [
+    {
+      "turn": 72,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 76,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_016_claude_opus4_6shield_tank_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 78,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_016_claude_opus4_6shield_tank_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 98,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_034_claude_opus4_6flanker_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 100,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_034_claude_opus4_6flanker_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 152,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 178,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_034_claude_opus4_6flanker_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 274,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 352,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 354,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_049_claude_opus4_6zigzag_dancer_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 358,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 496,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 498,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 508,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_016_claude_opus4_6shield_tank_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 510,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_016_claude_opus4_6shield_tank_bot",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 576,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 578,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_029_claude_opus4_6aggressive_hunter_bot_v2",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "turn": 586,
+      "events": [
+        {
+          "type": "pulse_damage",
+          "bot": "manual_seed_user_016_claude_opus4_6shield_tank_bot",
+          "amount": 5
+        }
+      ]
+    }
+  ]
+}

@@ -111,6 +111,52 @@ function genMatchId() {
   return new ObjectId().toHexString().slice(-8);
 }
 
+const ROUND_2_MIN_FINALISTS = 10;
+const ROUND_2_MAX_FINALISTS = 16;
+const ROUND_3_MAX_FINALISTS = 15;
+
+function clampInt(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function computeFinalistBounds(totalParticipants: number) {
+  const max = Math.min(ROUND_2_MAX_FINALISTS, Math.max(0, totalParticipants));
+  const min = Math.min(ROUND_2_MIN_FINALISTS, max);
+  return { min, max };
+}
+
+function compareRoundResult(a: MatchResult, b: MatchResult) {
+  if (a.placement !== b.placement) return a.placement - b.placement;
+  if (a.kills !== b.kills) return b.kills - a.kills;
+  if (a.damage_dealt !== b.damage_dealt) return b.damage_dealt - a.damage_dealt;
+  if (a.survived_turns !== b.survived_turns) return b.survived_turns - a.survived_turns;
+  return a.submission_id.localeCompare(b.submission_id);
+}
+
+function collectRound2QualifiedIds(tournament: TournamentDoc): string[] {
+  const round2 = tournament.rounds.find(r => r.round_number === 2);
+  if (!round2) return [];
+
+  const qualified: MatchResult[] = [];
+  const seen = new Set<string>();
+
+  for (const match of round2.matches) {
+    if (!match.results || !match.advanced_winners || match.advanced_winners.length === 0) continue;
+
+    const winners = new Set(match.advanced_winners);
+    const rankedResults = [...match.results].sort(compareRoundResult);
+
+    for (const result of rankedResults) {
+      if (!winners.has(result.submission_id) || seen.has(result.submission_id)) continue;
+      seen.add(result.submission_id);
+      qualified.push(result);
+    }
+  }
+
+  qualified.sort(compareRoundResult);
+  return qualified.map(r => r.submission_id);
+}
+
 /* ── CRUD Operations ─────────────────────────────────────── */
 
 export async function createTournament(
@@ -403,21 +449,35 @@ export async function autoGenerateRoundMatches(
       ? generateRound(loserIds, ppm, 2, 'losers', winnersPerMatch, 0, 'Round 2 - Losers').matches
       : [];
 
+    const allRound2Matches = [...winnerMatches, ...loserMatches];
+    const finalistBounds = computeFinalistBounds(winnerIds.length + loserIds.length);
+    const nominalWinnersPerMatch = allRound2Matches.length > 0
+      ? clampInt(Math.round(finalistBounds.max / allRound2Matches.length), 1, ppm)
+      : winnersPerMatch;
+
     rounds.push({
       round_number: 2,
       name: 'Round 2',
       bracket: 'winners', // primary bracket label
-      matches: [...winnerMatches, ...loserMatches],
+      matches: allRound2Matches,
       status: 'setup',
-      advance_winners_count: winnersPerMatch,
+      advance_winners_count: nominalWinnersPerMatch,
       advance_losers_count: losersPerMatch,
     });
   } else if (roundNumber === 3) {
-    // Round 3: all remaining non-eliminated into a single match
-    const finalIds = tournament.participants
-      .filter(p => p.bracket === 'winners' || p.bracket === 'losers')
-      .map(p => p.submission_id);
-    const round = generateRound(finalIds, finalIds.length, 3, 'final', finalIds.length, 0, 'Grand Final');
+    // Round 3: finalists from round 2 winners, hard-capped at 15 entrants.
+    let finalIds = collectRound2QualifiedIds(tournament);
+    if (finalIds.length === 0) {
+      finalIds = tournament.participants
+        .filter(p => p.bracket === 'winners' || p.bracket === 'losers')
+        .map(p => p.submission_id);
+    }
+
+    finalIds = [...new Set(finalIds)].slice(0, ROUND_3_MAX_FINALISTS);
+
+    const round = generateRound(finalIds, Math.max(2, finalIds.length), 3, 'final', 1, 0, 'Grand Final');
+    round.advance_winners_count = 1;
+    round.advance_losers_count = 0;
     rounds.push(round);
   }
 

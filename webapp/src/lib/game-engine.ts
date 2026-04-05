@@ -12,22 +12,22 @@ import {
 const GRID_W = 59;
 const GRID_H = 39;
 const MAX_TURNS = 300;
-const START_HP = 140;
+const START_HP = 170;
 const BOT_SPAWN_MIN_RADIUS = 3;
-const PUSH_DMG = 5;
-const WALL_PUSH_DMG = 20;
-const ROCK_PUSH_DMG = 15;
-const LAVA_DMG = 4;  // Unified damage for both pit obstacles and floor-is-lava event tiles (reduced from 8 for balance)
-const ZONE_DMG = 5;  // Zone shrink damage (reduced from 10 for balance)
+const PUSH_DMG = 4;
+const WALL_PUSH_DMG = 16;
+const ROCK_PUSH_DMG = 12;
+const LAVA_DMG = 3;  // Unified damage for both pit obstacles and floor-is-lava event tiles
+const ZONE_DMG = 2;  // Lower zone pressure to keep matches closer to target duration
 const BUFF_DURATION = 12;
-const DAMAGE_BUFF_MULT = 2.0;
+const DAMAGE_BUFF_MULT = 1.6;
 const SPEED_BUFF_MOVES = 2;
 
 // ── No-Damage Speed Buff (Round 2 Only) ─────────────────────────
 const NO_DAMAGE_SPEED_BUFF_THRESHOLD_TURNS = 60;   // 3 seconds at 20 turns/sec
 const NO_DAMAGE_SPEED_BUFF_MULTIPLIER = 1.5;       // 50% speed boost (tunable)
-const SHRINK_START = 50;
-const SHRINK_INTERVAL = 40;
+const SHRINK_START = 180;
+const SHRINK_INTERVAL = 70;
 const PULSE_INTERVAL = 30;
 const PULSE_SPEED = 0.8;
 const PULSE_BASE_DMG = 0.5;
@@ -66,14 +66,14 @@ const GHAST_HP = 60;
 const GHAST_DETECT_RANGE = 99;        // effectively detect all bots on the map
 const GHAST_ATTACK_RANGE = 6;         // stops at this distance to shoot fireballs
 const GHAST_FIRE_RANGE_BUFFER = 2;    // can still shoot slightly outside stop radius
-const GHAST_FIRE_RATE = 16;           // BALANCED: increased from 6 to 16 turns between fireballs
-const GHAST_FIREBALL_DAMAGE = 5;      // BALANCED: reduced from 12 to 5
+const GHAST_FIRE_RATE = 22;           // Slower fire cadence to reduce late-round burst deaths
+const GHAST_FIREBALL_DAMAGE = 4;
 const GHAST_FIREBALL_SPEED = 1.2;     // grid cells per turn (faster for better targeting)
 const GHAST_KILL_REWARD = 25;         // HP restored to killer
 const GHAST_KILL_XP = 25;
-const GHAST_INITIAL_COUNT = 2;
-const GHAST_RESPAWN_INTERVAL = 55;    // turns between respawns
-const GHAST_MAX_COUNT = 2;
+const GHAST_INITIAL_COUNT = 1;
+const GHAST_RESPAWN_INTERVAL = 75;    // turns between respawns
+const GHAST_MAX_COUNT = 1;
 const GHAST_MOVE_INTERVAL = 3;        // moves every 3 turns (slower than bots)
 
 // ── Practice chest + relic bolt (playground round 3) ─────────────
@@ -583,8 +583,8 @@ class BotWrapper {
 
         // Health-based branching:
         if (this.health < START_HP) {
-          // Not at full HP -> heal +15 HP (capped at START_HP)
-          const heal = Math.min(15, START_HP - this.health);
+          // Not at full HP -> heal +20 HP (capped at START_HP)
+          const heal = Math.min(20, START_HP - this.health);
           this.health += heal;
           this.lastLevelUpBonus = `+${heal} HP`;
         } else {
@@ -1051,7 +1051,7 @@ export class HeadlessGame {
   }
 
   private spawnItems(count: number) {
-    const types: ItemType[] = ['speed', 'damage', 'health', 'shield', 'magnet'];
+    const types: ItemType[] = ['speed', 'damage', 'health', 'health', 'shield', 'shield', 'magnet'];
     for (let i = 0; i < count; i++) {
       let x: number, y: number;
       do { x = randInt(2, GRID_W - 3); y = randInt(2, GRID_H - 3); }
@@ -1761,7 +1761,7 @@ export class HeadlessGame {
     }
 
     // Spawn items occasionally
-    if (this.turn % 20 === 0) this.spawnItems(3);
+    if (this.turn % 18 === 0) this.spawnItems(3);
 
     // Spawn treasure boxes periodically
     if (this.turn % TREASURE_SPAWN_INTERVAL === 0) this.spawnTreasures(1);
@@ -2707,7 +2707,7 @@ export class HeadlessGame {
     switch (item.type) {
       case 'speed': bot.buffs.speed = BUFF_DURATION; break;
       case 'damage': bot.buffs.damage = BUFF_DURATION; break;
-      case 'health': bot.health = Math.min(START_HP, bot.health + 30); break;
+      case 'health': bot.health = Math.min(START_HP, bot.health + 40); break;
       case 'shield': bot.shieldHp = Math.min(50, bot.shieldHp + 30); bot.buffs.shield = BUFF_DURATION; break;
       case 'magnet': bot.buffs.magnet = BUFF_DURATION; break;
       case 'treasure': {
@@ -2720,7 +2720,7 @@ export class HeadlessGame {
         const bonus = pick([...bonuses]);
         let bonusLabel = '';
         switch (bonus) {
-          case 'health': bot.health = Math.min(START_HP, bot.health + 20); bonusLabel = '+20 HP'; break;
+          case 'health': bot.health = Math.min(START_HP, bot.health + 28); bonusLabel = '+28 HP'; break;
           case 'shield': bot.shieldHp = Math.min(50, bot.shieldHp + 15); bot.buffs.shield = BUFF_DURATION; bonusLabel = '+15 Shield'; break;
           case 'damage': bot.buffs.damage = BUFF_DURATION; bonusLabel = 'Damage Buff'; break;
           case 'speed': bot.buffs.speed = BUFF_DURATION; bonusLabel = 'Speed Buff'; break;
@@ -4014,7 +4014,7 @@ const SPAWN_ITEM_COUNT = 10;
 const SPAWN_TREASURE_COUNT = 4;
 const SPAWN_EXP_BOTTLE_COUNT = 3;
 const SPAWN_CREEPER_COUNT = 3;
-const MAIN_MATCH_MAX_TURNS = 1200;  // BALANCED: increased from 600 to 1200 for 2-min matches at 0.5x speed
+const MAIN_MATCH_MAX_TURNS = 2400;  // 2-minute cap at 0.5x playback speed
 
 /**
  * Convert a target playback duration (seconds) to a max-turns value.
@@ -4108,9 +4108,11 @@ export class TournamentGame {
     maxTurns?: number,
     mainConfig?: Partial<HeadlessGameConfig>,
   ): { mainFrames: GameFrame[]; results: BotResult[]; total_turns: number; eliminations: { turn: number; bot: string; cause: string }[]; liveEventDebug?: LiveEventDebug } {
+    const boundedMaxTurns = Math.max(100, Math.min(maxTurns ?? MAIN_MATCH_MAX_TURNS, MAIN_MATCH_MAX_TURNS));
+
     const mainGame = new HeadlessGame({
       ...mainConfig,
-      maxTurns: maxTurns ?? MAIN_MATCH_MAX_TURNS,
+      maxTurns: boundedMaxTurns,
     });
 
     for (const entry of botEntries) {
