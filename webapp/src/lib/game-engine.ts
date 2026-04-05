@@ -22,6 +22,10 @@ const ZONE_DMG = 10;
 const BUFF_DURATION = 12;
 const DAMAGE_BUFF_MULT = 2.0;
 const SPEED_BUFF_MOVES = 2;
+
+// ── No-Damage Speed Buff (Round 2 Only) ─────────────────────────
+const NO_DAMAGE_SPEED_BUFF_THRESHOLD_TURNS = 60;   // 3 seconds at 20 turns/sec
+const NO_DAMAGE_SPEED_BUFF_MULTIPLIER = 1.5;       // 50% speed boost (tunable)
 const SHRINK_START = 50;
 const SHRINK_INTERVAL = 40;
 const PULSE_INTERVAL = 30;
@@ -42,6 +46,8 @@ const EXP_BOTTLE_SPAWN_INTERVAL = 25;
 const SHADOW_STRIKE_CHANNEL_TURNS = 4;
 const SHADOW_STRIKE_CHANNEL_SECONDS = 2;
 const SHADOW_STRIKE_INVULN_TURNS = 4;
+const ENABLE_ENGINE_LOGS = false;
+const debugLog = (...args: any[]) => { if (ENABLE_ENGINE_LOGS) console.log(...args); };
 
 // ── Creeper System ─────────────────────────────────────────────
 const CREEPER_HP = 5;  // dies in 1 push hit
@@ -328,7 +334,10 @@ export type GameEvent =
   | { type: 'skill_dash'; bot: string; startPos: [number, number]; endPos: [number, number] }
   | { type: 'skill_teleport'; bot: string; fromPos: [number, number]; toPos: [number, number]; target: string; skillId?: string }
   | { type: 'skill_cone'; bot: string; skillId: string; cells: [number, number][]; hits: string[] }
-  | { type: 'skill_damage'; attacker: string; target: string; amount: number; skillId: string; pos: [number, number] };
+  | { type: 'skill_damage'; attacker: string; target: string; amount: number; skillId: string; pos: [number, number] }
+  // No-damage speed buff events (Round 2 only)
+  | { type: 'no_damage_speed_buff_gained'; bot: string; pos: [number, number] }
+  | { type: 'no_damage_speed_buff_lost'; bot: string; pos: [number, number] };
 
 // ── Exported frame / result types ───────────────────────────────
 export interface BotFrame {
@@ -343,6 +352,8 @@ export interface BotFrame {
   phaseShift: boolean;
   ironGolem: boolean;
   stoneSkin: boolean;
+  // No-damage speed buff (Round 2 only)
+  hasNoDamageSpeedBuff: boolean;
 }
 
 export interface GameFrame {
@@ -438,6 +449,8 @@ export interface HeadlessGameConfig {
   lavaEventDurationTurns?: number;
   /** Vision radius for fog of war on enemy bots. Infinity = no fog. */
   visionRadius?: number;
+  /** Round number (1, 2, or 3) for round-specific mechanics like no-damage speed buff */
+  roundNumber?: 1 | 2 | 3;
 }
 
 export interface SpawnPhaseResult {
@@ -503,6 +516,12 @@ class BotWrapper {
   // Poison status effect
   poison: PoisonEffect | null = null;
 
+  // No-damage speed buff (Round 2 only)
+  noDamageTimer = 0;              // turns since last damage taken
+  hasNoDamageSpeedBuff = false;   // whether the buff is currently active
+  tookDamageThisTurn = false;
+  noDamageSpeedBuffRemovedThisTurn = false;
+
   constructor(id: string, brain: any, color: [number, number, number]) {
     this.id = id;
     this.brain = brain;
@@ -565,6 +584,8 @@ class BotWrapper {
 
   tickBuffs() {
     for (const key of Object.keys(this.buffs)) {
+      // Managed by no-damage mechanic; removed explicitly on damage.
+      if (key === 'no_damage_speed') continue;
       this.buffs[key]--;
       if (this.buffs[key] <= 0) {
         // Clear shield when shield buff expires
@@ -599,12 +620,10 @@ class BotWrapper {
     const originalAmount = amount;
     // Phase Shift = invulnerable
     if (this.phaseShiftTurns > 0) {
-      console.log(`    🚫 ${this.id} PHASE SHIFT ACTIVE - no damage`);
       return 0;
     }
     // Shadow Veil (after Shadow Strike teleport) = invulnerable
     if (this.shadowVeilTurns > 0) {
-      console.log(`    🚫 ${this.id} SHADOW VEIL ACTIVE - no damage`);
       return 0;
     }
     // Apply armor reduction from level
@@ -615,16 +634,27 @@ class BotWrapper {
     if (this.stoneSkinTurns > 0) {
       amount = Math.max(1, Math.round(amount * 0.6));
     }
+    const tookDamageFromSource = amount > 0;
     if (this.shieldHp > 0) {
       const absorbed = Math.min(this.shieldHp, amount);
       this.shieldHp -= absorbed;
       amount -= absorbed;
-      console.log(`    🛡️  ${this.id} shield absorbed ${absorbed}, remaining dmg=${amount}`);
     }
     const healthBefore = this.health;
     this.health -= amount;
     if (this.health <= 0) { this.health = 0; this.alive = false; }
-    console.log(`    💔 ${this.id} applyDamage: ${originalAmount} -> ${amount} final | HP: ${healthBefore} -> ${this.health}`);
+    
+    // Reset no-damage speed buff on any actual damage taken
+    if (tookDamageFromSource) {
+      this.tookDamageThisTurn = true;
+      this.noDamageTimer = 0;
+      if (this.hasNoDamageSpeedBuff || this.buffs.no_damage_speed) {
+        this.hasNoDamageSpeedBuff = false;
+        this.noDamageSpeedBuffRemovedThisTurn = true;
+        delete this.buffs.no_damage_speed;
+      }
+    }
+
     return amount;
   }
 
@@ -642,6 +672,7 @@ class BotWrapper {
       phaseShift: this.phaseShiftTurns > 0,
       ironGolem: this.ironGolemTurns > 0,
       stoneSkin: this.stoneSkinTurns > 0,
+      hasNoDamageSpeedBuff: this.hasNoDamageSpeedBuff,
     };
   }
 }
@@ -834,6 +865,7 @@ export class HeadlessGame {
       bombMaxActive: BOMB_MAX_ACTIVE,
       lavaEventDurationTurns: 0,
       visionRadius: Infinity,
+      roundNumber: undefined,
       ...config,
     };
 
@@ -844,7 +876,7 @@ export class HeadlessGame {
     this.lavaEventActive = this.cfg.lavaEventActive;
     this.tntEventActive = this.cfg.bombEventActive;
     
-    console.log(`🎮 GAME INIT: bombEventActive=${this.cfg.bombEventActive}, tntEventActive=${this.tntEventActive}`);
+    debugLog(`🎮 GAME INIT: bombEventActive=${this.cfg.bombEventActive}, tntEventActive=${this.tntEventActive}`);
 
     if (this.cfg.bombEventActive) this.liveEventType = 'bomb';
     else if (this.cfg.lavaEventActive) this.liveEventType = 'lava';
@@ -869,7 +901,7 @@ export class HeadlessGame {
 
     this.scheduledLiveEventStartTurn = randInt(startMinTurn, startMaxTurn);
     
-    console.log(`🎮 LIVE EVENT: type=${this.liveEventType}, startTurn=${this.scheduledLiveEventStartTurn}, maxBombSpawns=${this.cfg.maxBombSpawns}`);
+    debugLog(`🎮 LIVE EVENT: type=${this.liveEventType}, startTurn=${this.scheduledLiveEventStartTurn}, maxBombSpawns=${this.cfg.maxBombSpawns}`);
 
     const pulseMin = Math.max(1, this.cfg.pulseBurstMinCount);
     const pulseMax = Math.max(pulseMin, this.cfg.pulseBurstMaxCount);
@@ -1363,6 +1395,8 @@ export class HeadlessGame {
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       bot.tookLavaDamage = false;
+      bot.tookDamageThisTurn = false;
+      bot.noDamageSpeedBuffRemovedThisTurn = false;
       bot.tickBuffs();
       bot.tickSkillCooldowns();
       bot.tickSkillEffects();
@@ -1580,7 +1614,7 @@ export class HeadlessGame {
 
     if (this.tntEventActive && this.turn >= this.scheduledLiveEventStartTurn) {
       if (this.turn === this.scheduledLiveEventStartTurn) {
-        console.log(`🎆 TNT EVENT STARTED at turn ${this.turn}`);
+        debugLog(`🎆 TNT EVENT STARTED at turn ${this.turn}`);
       }
       this.processBombEvent();
     } else {
@@ -1669,6 +1703,41 @@ export class HeadlessGame {
 
     // Calculate hot zone (area with highest enemy concentration)
     this.updateHotZone();
+
+    // Process no-damage speed buff (Round 2 only)
+    this.processNoDamageSpeedBuff();
+  }
+
+  // ── No-Damage Speed Buff (Round 2 Only) ─────────────────────────
+  private processNoDamageSpeedBuff() {
+    // Only active in Round 2
+    if (this.cfg.roundNumber !== 2) return;
+    if (this.cfg.spawnMode) return;
+
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+
+      if (!bot.hasNoDamageSpeedBuff && bot.buffs.no_damage_speed) {
+        delete bot.buffs.no_damage_speed;
+      }
+
+      if (bot.noDamageSpeedBuffRemovedThisTurn) {
+        this.events.push({ type: 'no_damage_speed_buff_lost', bot: bot.id, pos: [bot.x, bot.y] });
+      }
+
+      // Increment no-damage timer for bots that didn't take damage
+      // (noDamageTimer is reset to 0 in applyDamage when damage is taken)
+      if (!bot.hasNoDamageSpeedBuff && !bot.tookDamageThisTurn) {
+        bot.noDamageTimer++;
+
+        // Check if threshold reached
+        if (bot.noDamageTimer >= NO_DAMAGE_SPEED_BUFF_THRESHOLD_TURNS) {
+          bot.hasNoDamageSpeedBuff = true;
+          bot.buffs.no_damage_speed = 9999;  // Indefinite until damage taken
+          this.events.push({ type: 'no_damage_speed_buff_gained', bot: bot.id, pos: [bot.x, bot.y] });
+        }
+      }
+    }
   }
 
   // ── Hot Zone Calculation ─────────────────────────────────────
@@ -2259,7 +2328,12 @@ export class HeadlessGame {
 
   private moveBot(bot: BotWrapper, dir: Dir) {
     const [dx, dy] = DIR_DELTA[dir];
-    const steps = bot.buffs.speed ? SPEED_BUFF_MOVES : 1;
+    // Speed buff: regular item/skill speed OR round-2 no-damage speed buff
+    const regularSpeedSteps = bot.buffs.speed ? SPEED_BUFF_MOVES : 1;
+    const noDamageSpeedSteps = bot.hasNoDamageSpeedBuff
+      ? Math.max(1, Math.round(NO_DAMAGE_SPEED_BUFF_MULTIPLIER))
+      : 1;
+    const steps = Math.max(regularSpeedSteps, noDamageSpeedSteps);
     for (let s = 0; s < steps; s++) {
       const nx = bot.x + dx, ny = bot.y + dy;
       const nk = this.key(nx, ny);
@@ -2606,14 +2680,14 @@ export class HeadlessGame {
   /** Process existing bombs' fuses and explosions. Can be called independently of bomb event. */
   private processBombFuseAndExplosions(skipBombId: number | null = null) {
     if (this.bombs.length > 0) {
-      console.log(`⏰ Processing ${this.bombs.length} bomb(s) - Turn ${this.turn}`);
+      debugLog(`⏰ Processing ${this.bombs.length} bomb(s) - Turn ${this.turn}`);
     }
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const bomb = this.bombs[i];
       // Preserve full fuse duration: a bomb should not lose a tick on its spawn turn.
       if (skipBombId != null && bomb.id === skipBombId) continue;
       bomb.fuse--;
-      console.log(`  ⏱️  Bomb ${bomb.id}: fuse ${bomb.fuse + 1} -> ${bomb.fuse}`);
+      debugLog(`  ⏱️  Bomb ${bomb.id}: fuse ${bomb.fuse + 1} -> ${bomb.fuse}`);
       if (bomb.fuse <= 0) {
         this.explodeBomb(bomb);
         this.bombs.splice(i, 1);
@@ -2652,7 +2726,7 @@ export class HeadlessGame {
       this.bombSpawnsTriggered++;
       this.bombSpawnTurns.push(this.turn);
       this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse, isBlessed });
-      console.log(`🔴 BOMB SPAWNED: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}`);
+      debugLog(`🔴 BOMB SPAWNED: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}`);
       return bomb;
     }
     return null;
@@ -2679,15 +2753,15 @@ export class HeadlessGame {
       this.bombSpawnsTriggered++;
       this.bombSpawnTurns.push(this.turn);
       this.events.push({ type: 'bomb_spawn', id: bomb.id, pos: [x, y], fuse: bomb.fuse, isBlessed });
-      console.log(`🔴 BOMB SPAWNED NEAR ${botId}: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}, bot_pos=[${bot.x},${bot.y}], distance=${Math.abs(x - bot.x) + Math.abs(y - bot.y)}`);
+      debugLog(`🔴 BOMB SPAWNED NEAR ${botId}: id=${bomb.id}, pos=[${x},${y}], blessed=${isBlessed}, fuse=${BOMB_FUSE_TURNS}, bot_pos=[${bot.x},${bot.y}], distance=${Math.abs(x - bot.x) + Math.abs(y - bot.y)}`);
       return bomb;
     }
     return null;
   }
 
   private explodeBomb(bomb: Bomb) {
-    console.log(`💥 BOMB EXPLODED: id=${bomb.id}, pos=[${bomb.x},${bomb.y}], blessed=${bomb.isBlessed}, radius=${BOMB_EXPLOSION_RADIUS}`);
-    console.log(`  📊 Active bots: ${this.bots.filter(b => b.alive).length}`);
+    debugLog(`💥 BOMB EXPLODED: id=${bomb.id}, pos=[${bomb.x},${bomb.y}], blessed=${bomb.isBlessed}, radius=${BOMB_EXPLOSION_RADIUS}`);
+    debugLog(`  📊 Active bots: ${this.bots.filter(b => b.alive).length}`);
     this.lastBombExplodeTurn = this.turn;
     const hits: string[] = [];
 
@@ -2695,7 +2769,7 @@ export class HeadlessGame {
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       const d = Math.abs(bot.x - bomb.x) + Math.abs(bot.y - bomb.y);
-      console.log(`  📍 ${bot.id}: pos=[${bot.x},${bot.y}], distance=${d}, inRange=${d <= BOMB_EXPLOSION_RADIUS}`);
+      debugLog(`  📍 ${bot.id}: pos=[${bot.x},${bot.y}], distance=${d}, inRange=${d <= BOMB_EXPLOSION_RADIUS}`);
       if (d > BOMB_EXPLOSION_RADIUS) continue;
       
       botsInRange++;
@@ -2703,16 +2777,16 @@ export class HeadlessGame {
       // Check for TNT immunity buff - if active, skip damage but still register as "hit"
       if (bot.buffs.tnt_immunity && bot.buffs.tnt_immunity > 0) {
         hits.push(bot.id);
-        console.log(`  🛡️  IMMUNITY BLOCKED: ${bot.id} is immune (${bot.buffs.tnt_immunity} turns left)`);
+        debugLog(`  🛡️  IMMUNITY BLOCKED: ${bot.id} is immune (${bot.buffs.tnt_immunity} turns left)`);
         this.events.push({ type: 'tnt_immunity_blocked', target: bot.id, pos: [bot.x, bot.y] });
         continue;
       }
       
       // Always apply damage first (even from blessed TNTs)
       const dmg = Math.max(6, BOMB_BASE_DAMAGE - d * 8);
-      console.log(`  🎯 Applying ${dmg} damage to ${bot.id}...`);
+      debugLog(`  🎯 Applying ${dmg} damage to ${bot.id}...`);
       bot.applyDamage(dmg);
-      console.log(`  ⚡ BOT HIT: ${bot.id} took ${dmg} damage from ${bomb.isBlessed ? 'BLESSED' : 'regular'} TNT | hp=${bot.health}`);
+      debugLog(`  ⚡ BOT HIT: ${bot.id} took ${dmg} damage from ${bomb.isBlessed ? 'BLESSED' : 'regular'} TNT | hp=${bot.health}`);
       this.events.push({ type: 'damage', attacker: 'bomb_event', target: bot.id, amount: dmg, pos: [bot.x, bot.y] });
       hits.push(bot.id);
       
@@ -2720,7 +2794,7 @@ export class HeadlessGame {
       // This immunity will protect against future TNT explosions
       if (bomb.isBlessed) {
         bot.buffs.tnt_immunity = TNT_IMMUNITY_DURATION;
-        console.log(`  🛡️  IMMUNITY GRANTED: ${bot.id} now immune to TNT for ${TNT_IMMUNITY_DURATION} turns`);
+        debugLog(`  🛡️  IMMUNITY GRANTED: ${bot.id} now immune to TNT for ${TNT_IMMUNITY_DURATION} turns`);
         this.events.push({ type: 'tnt_immunity_granted', target: bot.id, duration: TNT_IMMUNITY_DURATION, pos: [bot.x, bot.y] });
       }
       
@@ -2728,7 +2802,7 @@ export class HeadlessGame {
     }
     
     if (botsInRange === 0) {
-      console.log(`  ⚠️  No bots in range (radius=${BOMB_EXPLOSION_RADIUS})`);
+      debugLog(`  ⚠️  No bots in range (radius=${BOMB_EXPLOSION_RADIUS})`);
     }
 
     for (const creeper of this.creepers) {

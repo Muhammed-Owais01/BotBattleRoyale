@@ -95,5 +95,6 @@ export function buildRoundGameConfig(
     bombMaxActive: rules.bombMaxActive,
     lavaEventDurationTurns: rules.lavaEventDurationTurns,
     visionRadius: rules.visionRadius,
+    roundNumber: rules.roundNumber,
   };
 }

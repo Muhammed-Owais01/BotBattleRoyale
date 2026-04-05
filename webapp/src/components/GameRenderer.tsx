@@ -32,6 +32,7 @@ interface BotFrame {
   phaseShift?: boolean;
   ironGolem?: boolean;
   stoneSkin?: boolean;
+  hasNoDamageSpeedBuff?: boolean;
 }
 
 interface GameFrame {
@@ -590,6 +591,36 @@ function createParticles(
   return particles;
 }
 
+function createUpwardAuraParticles(
+  container: Container, x: number, y: number, color: number,
+  count: number, speed = 2.4, lifetime = 28,
+): Particle[] {
+  const particles: Particle[] = [];
+  for (let i = 0; i < count; i++) {
+    // Spawn from top/left/right hemispheres only (never downward)
+    const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI;
+    const spd = speed * (0.7 + Math.random() * 0.5);
+    const gfx = new Graphics();
+    gfx.circle(0, 0, 2);
+    gfx.fill(color);
+    gfx.x = x;
+    gfx.y = y;
+    container.addChild(gfx);
+    const vy = Math.sin(angle) * spd;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: vy > 0 ? -Math.abs(vy) * 0.35 : vy, // clamp to non-downward drift
+      life: lifetime,
+      maxLife: lifetime,
+      color,
+      size: 1.8 + Math.random() * 2.0,
+      gfx,
+    });
+  }
+  return particles;
+}
+
 /* ───────── easing ───────── */
 function easeInOutCubic(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -676,6 +707,10 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `🔥 ${evt.bot} unleashed ${SKILL_NAMES[evt.skillId] ?? 'cone'}! Hit ${evt.hits?.length ?? 0}!`, cls: 'text-red-500 font-bold' };
     case 'skill_damage':
       return { text: `✦ ${evt.attacker} → ${evt.target} (${evt.amount} skill dmg)`, cls: 'text-orange-300' };
+    case 'no_damage_speed_buff_gained':
+      return { text: `🧊 ${evt.bot} gained no-damage speed buff!`, cls: 'text-cyan-300 font-bold' };
+    case 'no_damage_speed_buff_lost':
+      return { text: `💥 ${evt.bot} lost no-damage speed buff`, cls: 'text-sky-300' };
     default:
       return { text: `${evt.type}`, cls: 'text-slate-500' };
   }
@@ -726,7 +761,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       followBotId?: string; followOffsetX?: number; followOffsetY?: number;
     }[],
     botGfx: new Map<string, {
-      container: Container; sprite: Sprite; hpBar: Graphics;
+      container: Container; sprite: Sprite; hpBar: Graphics; auraBack: Graphics;
       hpBg: Graphics; nameplate: Text; levelLabel: Text; shadow: Graphics;
       trail: Graphics; baseScaleX: number; baseScaleY: number;
     }>(),
@@ -1247,7 +1282,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       if (!botTexturesReadyRef.current) {
         await preloadBotTextures();
         botTexturesReadyRef.current = true;
-        console.log('[Arena] Bot textures ready');
       }
 
       await app.init({
@@ -2157,6 +2191,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             hpBg.fill({ color: 0x000000, alpha: 0.6 });
             c.addChild(hpBg);
 
+            const auraBack = new Graphics();
+            c.addChildAt(auraBack, 0); // always behind shadow + sprite
+
             const hpBar = new Graphics();
             c.addChild(hpBar);
 
@@ -2193,7 +2230,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const baseScaleY = sprite.scale.y;
 
             botLayer.addChild(c);
-            entry = { container: c, sprite, hpBar, hpBg, nameplate, levelLabel, shadow, trail, baseScaleX, baseScaleY };
+            entry = { container: c, sprite, hpBar, auraBack, hpBg, nameplate, levelLabel, shadow, trail, baseScaleX, baseScaleY };
             state.botGfx.set(bot.id, entry);
           }
 
@@ -2305,6 +2342,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           const hpRatio = Math.max(0, Math.min(1, totalHp / 100));
           const hpColor = hpRatio > 0.6 ? 0x10b981 : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
           botEntry.hpBar.clear();
+          botEntry.auraBack.clear();
           botEntry.hpBar.roundRect(0, -6, CELL * hpRatio, 3, 1);
           botEntry.hpBar.fill(hpColor);
 
@@ -2324,11 +2362,84 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             let auraColor = -1;
             if (hasTntImmunity) auraColor = 0x3b82f6;  // Blue aura for TNT immunity (highest priority)
             else if (bot.buffs?.damage && bot.buffs.damage > 0) auraColor = 0xb91c1c;
-            else if (bot.buffs?.speed && bot.buffs.speed > 0) auraColor = 0x06b6d4;
+            else if ((bot.buffs?.speed && bot.buffs.speed > 0) || bot.hasNoDamageSpeedBuff) auraColor = 0x06b6d4;
             else if (bot.buffs?.magnet && bot.buffs.magnet > 0) auraColor = 0xf59e0b;
             if (auraColor >= 0) {
               botEntry.hpBar.circle(CELL / 2, CELL / 2, CELL / 2 + 3);
               botEntry.hpBar.stroke({ color: auraColor, width: 2, alpha: 0.4 });
+            }
+          }
+
+          // Speed buff visual: fiery aura (draw for both no-damage speed buff and regular speed buff)
+          if (bot.hasNoDamageSpeedBuff || (bot.buffs?.speed && bot.buffs.speed > 0)) {
+            const cx = CELL / 2;
+            const cy = BOT_FOOT_Y - BOT_SPRITE_SIZE * 0.48; // anchor to bot body center
+            const pulse = 0.94 + Math.sin(globalTime * 10 + botHash) * 0.08;
+            const baseR = BOT_SPRITE_SIZE * 0.44 * pulse;       // near full bot body size
+            const topY = cy - BOT_SPRITE_SIZE * 0.48 * pulse;   // flame top near head
+            const sideStretch = BOT_SPRITE_SIZE * 0.9 * pulse; // wider so flame reaches bot sides
+
+            // Organic flame body (curved lobes; avoids triangle look)
+            const lobeCount = 14;
+            const baseY = cy + baseR * 0.92;
+            let firstX = cx;
+            let firstY = topY;
+            for (let i = 0; i <= lobeCount; i++) {
+              const tLobe = i / lobeCount;
+              const side = tLobe * 2 - 1; // -1..1
+              const widthShape = Math.sqrt(Math.max(0, 1 - side * side));
+              const flicker = Math.sin(globalTime * 8.2 + botHash + i * 0.7) * 2.2 * widthShape;
+              const x = cx + side * sideStretch * widthShape + flicker;
+              const verticalEase = 1 - Math.pow(Math.abs(side), 1.6);
+              const y = baseY - verticalEase * (baseY - topY) * (0.82 + 0.18 * pulse);
+              if (i === 0) {
+                botEntry.auraBack.moveTo(x, y);
+                firstX = x;
+                firstY = y;
+              } else {
+                botEntry.auraBack.quadraticCurveTo((x + cx) / 2, y - 3, x, y);
+              }
+            }
+            botEntry.auraBack.quadraticCurveTo(cx, baseY + 4, firstX, firstY);
+            botEntry.auraBack.fill({ color: 0x8f231c, alpha: 0.52 });
+            botEntry.auraBack.stroke({ color: 0xf0c768, width: 2, alpha: 0.5 });
+
+            // Inner organic core
+            const innerTopY = cy - BOT_SPRITE_SIZE * 0.3 * pulse;
+            const innerBaseY = cy + baseR * 0.58;
+            const innerSide = BOT_SPRITE_SIZE * 0.7 * pulse;
+            const innerLobes = 12;
+            let innerFirstX = cx;
+            let innerFirstY = innerTopY;
+            for (let i = 0; i <= innerLobes; i++) {
+              const tLobe = i / innerLobes;
+              const side = tLobe * 2 - 1;
+              const widthShape = Math.sqrt(Math.max(0, 1 - side * side));
+              const flicker = Math.sin(globalTime * 10.5 + botHash + i * 0.9) * 1.2 * widthShape;
+              const x = cx + side * innerSide * widthShape + flicker;
+              const verticalEase = 1 - Math.pow(Math.abs(side), 1.7);
+              const y = innerBaseY - verticalEase * (innerBaseY - innerTopY);
+              if (i === 0) {
+                botEntry.auraBack.moveTo(x, y);
+                innerFirstX = x;
+                innerFirstY = y;
+              } else {
+                botEntry.auraBack.quadraticCurveTo((x + cx) / 2, y - 2, x, y);
+              }
+            }
+            botEntry.auraBack.quadraticCurveTo(cx, innerBaseY + 2, innerFirstX, innerFirstY);
+            botEntry.auraBack.fill({ color: 0xf5d97b, alpha: 0.6 });
+
+            // Heat sparks rising from the aura
+            const sparks = 10;
+            for (let si = 0; si < sparks; si++) {
+              // Distribute only on top/left/right arcs (not below the bot body)
+              const a = -Math.PI / 2 + (si / Math.max(1, sparks - 1)) * Math.PI + Math.sin(globalTime * 1.2 + si) * 0.08;
+              const r = BOT_SPRITE_SIZE * (0.2 + (si % 3) * 0.03) * pulse;
+              const sx = cx + Math.cos(a) * r;
+              const sy = cy + Math.sin(a) * (r * 0.3) - BOT_SPRITE_SIZE * 0.12;
+              botEntry.auraBack.circle(sx, sy, 1.2 + (si % 2) * 0.6);
+              botEntry.auraBack.fill({ color: 0xffe9a6, alpha: 0.5 });
             }
           }
 
@@ -2715,6 +2826,17 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 state.particles.push(...createParticles(particleLayer, dx, dy, 0xFF6B35, 6, 2, 20));
                 state.shakeX = (Math.random() - 0.5) * 2;
                 state.shakeY = (Math.random() - 0.5) * 2;
+              }
+
+              if (evt.type === 'no_damage_speed_buff_gained' && evt.pos) {
+                const centerX = evt.pos[0] * CELL + CELL / 2;
+                const centerY = evt.pos[1] * CELL + BOT_FOOT_Y - BOT_SPRITE_SIZE * 0.42;
+                state.particles.push(
+                  ...createUpwardAuraParticles(particleLayer, centerX, centerY, 0xff3b30, 20, 3.0, 26)
+                );
+                state.particles.push(
+                  ...createUpwardAuraParticles(particleLayer, centerX, centerY - 4, 0xffe9a6, 12, 1.9, 22)
+                );
               }
 
               routeAbilitySoundEvent(evt);
