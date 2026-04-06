@@ -1,6 +1,5 @@
 import { MongoClient, Db } from 'mongodb';
 
-// const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://Owais:123@cluster0.rwplhxs.mongodb.net/?appName=Cluster0';
 const MONGO_URI = process.env.MONGO_URI;
 const DB_NAME = process.env.MONGO_DB_NAME || 'botbattle';
 
