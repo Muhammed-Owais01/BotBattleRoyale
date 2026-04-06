@@ -1,6 +1,7 @@
 import { MongoClient, Db } from 'mongodb';
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://Owais:123@cluster0.rwplhxs.mongodb.net/?appName=Cluster0';
+// const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://Owais:123@cluster0.rwplhxs.mongodb.net/?appName=Cluster0';
+const MONGO_URI = process.env.MONGO_URI;
 const DB_NAME = process.env.MONGO_DB_NAME || 'botbattle';
 
 function getEnvInt(name: string, fallback: number): number {
@@ -92,7 +93,7 @@ export async function getDb(): Promise<Db> {
   if (!cachedClient) {
     cachedClient =
       globalForMongo.mongoClient ||
-      new MongoClient(MONGO_URI, {
+      new MongoClient(MONGO_URI!, {
         maxPoolSize: MAX_POOL_SIZE,
         serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS,
         connectTimeoutMS: CONNECT_TIMEOUT_MS,

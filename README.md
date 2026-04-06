@@ -1,4 +1,4 @@
-# Bot Battle Royale: Grid Runners
+# Bot Battle Royale: Grid Runners 
 
 Welcome to the "Grid Runners" competition! This is a fast-paced AI challenge where you will code the "brain" of a bot to compete against others in a shrinking battle arena.
 
