@@ -1,6 +1,7 @@
 import { MongoClient, Db } from 'mongodb';
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://Owais:123@cluster0.rwplhxs.mongodb.net/?appName=Cluster0';
+// const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://Owais:123@cluster0.rwplhxs.mongodb.net/?appName=Cluster0';
+const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://owais:6js9FLpYMK9nvuX0@cluster0.j0nyemw.mongodb.net';
 const DB_NAME = process.env.MONGO_DB_NAME || 'botbattle';
 
 function getEnvInt(name: string, fallback: number): number {
