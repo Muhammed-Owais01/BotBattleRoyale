@@ -1,0 +1,31 @@
+{
+  "createdAt": "2026-04-12T17:53:55.268Z",
+  "tournamentId": "69dbdbadd1a8a3275890b82a",
+  "matchId": "5890b830",
+  "roundNumber": 1,
+  "arrivalFrameCount": 202,
+  "mainMapTurnOffsetInReplay": 202,
+  "liveEventDebug": {
+    "type": "pulse",
+    "startTurn": 38,
+    "endTurn": null,
+    "pulseBurstLimit": 3,
+    "pulseBurstsTriggered": 3,
+    "pulseBurstStartTurns": [
+      38,
+      276,
+      512
+    ],
+    "bombSpawnsTriggered": 0,
+    "bombSpawnTurns": [],
+    "lavaActivatedTurn": null,
+    "lavaEndedTurn": null
+  },
+  "summary": {
+    "floorIsLavaDamageTurns": [],
+    "bombSpawnTurns": [],
+    "bombExplodeTurns": [],
+    "pulseDamageTurns": []
+  },
+  "timeline": []
+}

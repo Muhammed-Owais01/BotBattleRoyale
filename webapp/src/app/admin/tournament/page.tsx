@@ -13,8 +13,10 @@ import {
 import toast from 'react-hot-toast';
 import { getBotSpritePath } from '@/lib/botSprite';
 import { getRoundGameplayRules } from '@/lib/round-rules';
+import { getRealtimeSocket } from '@/lib/realtime-client';
 
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
+const ENABLE_POLL_FALLBACK = process.env.NEXT_PUBLIC_REALTIME_POLL_FALLBACK === 'true';
 
 interface Participant {
   submission_id: string;
@@ -262,15 +264,66 @@ export default function TournamentPage() {
     } catch { }
   };
 
-  // Periodic refresh during active competition phases
+  // Socket-driven tournament updates (poll only if fallback flag is enabled)
   useEffect(() => {
-    if (!activeTournament) return;
-    const phase = activeTournament.competition_phase;
-    if (!phase || phase === 'setup' || phase === 'completed') return;
-    const interval = setInterval(() => refreshTournament(activeTournament.id), 5000);
-    return () => clearInterval(interval);
+    if (!token) return;
+
+    const socket = getRealtimeSocket(token);
+    socket.emit('admin:subscribe');
+
+    const activeId = activeTournament?.id;
+    if (activeId) {
+      socket.emit('tournament:subscribe', { tournamentId: activeId });
+    }
+
+    const onTournamentSnapshot = (evt: { tournamentId?: string; data?: any }) => {
+      if (!evt?.tournamentId || !evt?.data) return;
+      if (!activeTournament || evt.tournamentId !== activeTournament.id) return;
+      const merged = {
+        ...activeTournament,
+        ...evt.data,
+        id: activeTournament.id,
+      } as Tournament;
+      setActiveTournament(merged);
+      setTournaments(prev => prev.map(t => t.id === merged.id ? merged : t));
+    };
+
+    const onTournamentUpdate = (evt: { tournamentId?: string; data?: any }) => {
+      if (!evt?.tournamentId) return;
+      if (!activeTournament || evt.tournamentId !== activeTournament.id) return;
+
+      const d = evt.data;
+      const hasFullPayload = d && Array.isArray(d.rounds) && Array.isArray(d.participants);
+      if (hasFullPayload) {
+        const merged = {
+          ...activeTournament,
+          ...d,
+          id: activeTournament.id,
+        } as Tournament;
+        setActiveTournament(merged);
+        setTournaments(prev => prev.map(t => t.id === merged.id ? merged : t));
+      } else {
+        // Partial updates (e.g. match completion summary) trigger a one-shot pull.
+        void refreshTournament(activeTournament.id);
+      }
+    };
+
+    socket.on('tournament:snapshot', onTournamentSnapshot);
+    socket.on('tournament:update', onTournamentUpdate);
+
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (ENABLE_POLL_FALLBACK && activeId) {
+      interval = setInterval(() => refreshTournament(activeId), 5000);
+    }
+
+    return () => {
+      socket.off('tournament:snapshot', onTournamentSnapshot);
+      socket.off('tournament:update', onTournamentUpdate);
+      if (activeId) socket.emit('tournament:unsubscribe', { tournamentId: activeId });
+      if (interval) clearInterval(interval);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTournament?.id, activeTournament?.competition_phase]);
+  }, [token, activeTournament?.id]);
 
   const handleCreate = async () => {
     if (!token || !newName.trim()) return;
