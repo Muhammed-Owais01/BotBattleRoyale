@@ -6,6 +6,7 @@ import { toast } from 'react-hot-toast';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { User, Shield, Info, Check } from 'lucide-react';
+import { useCompetitionStatus } from '@/components/CompetitionStatusProvider';
 
 interface Character {
   name: string;
@@ -20,12 +21,12 @@ interface Character {
 
 export default function CharacterSelectionPage() {
   const { user, token, refresh } = useAuth();
+  const { status } = useCompetitionStatus();
   const router = useRouter();
   const [characters, setCharacters] = useState<Character[]>([]);
   const [selectedBase, setSelectedBase] = useState<Character | null>(null);
   const [selectedSprite, setSelectedSprite] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [competitionStarted, setCompetitionStarted] = useState(false);
 
   useEffect(() => {
     if (!user && !loading) {
@@ -60,18 +61,9 @@ export default function CharacterSelectionPage() {
     }
   };
 
-  const fetchCompetitionStatus = async () => {
-    const res = await fetch('/api/competition/status');
-    if (res.ok) {
-      const data = await res.json();
-      setCompetitionStarted(data.active);
-    }
-  };
-
   useEffect(() => {
     if (token) {
       fetchCharacters();
-      fetchCompetitionStatus();
       
       // Poll for updates
       const interval = setInterval(() => {

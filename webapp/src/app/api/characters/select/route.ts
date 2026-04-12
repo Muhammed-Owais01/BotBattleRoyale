@@ -3,6 +3,7 @@ import { getDb } from '@/lib/db';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { UserDoc } from '@/lib/models';
 import { ObjectId } from 'mongodb';
+import { publishRealtimeEvent } from '@/lib/realtime-publisher';
 
 export async function POST(req: Request) {
   try {
@@ -43,6 +44,15 @@ export async function POST(req: Request) {
       );
       return NextResponse.json({ error: 'Character already taken by ' + conflict.username }, { status: 409 });
     }
+
+    await publishRealtimeEvent({
+      event: 'character:occupancy:update',
+      data: {
+        user_id: payload.user_id,
+        username: user.username,
+        selected_sprite: user.selected_sprite,
+      },
+    });
 
     return NextResponse.json({ user });
   } catch (error: any) {

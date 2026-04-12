@@ -4,25 +4,19 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from './AuthProvider';
 import { Swords, Trophy, FlaskConical, Shield, LogOut, LayoutGrid, User as UserIcon } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useCompetitionStatus } from '@/components/CompetitionStatusProvider';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
+  const { status } = useCompetitionStatus();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [competitionActive, setCompetitionActive] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    fetch('/api/competition/status')
-      .then((res) => res.json())
-      .then((data) => setCompetitionActive(data.active))
-      .catch(() => setCompetitionActive(false));
-  }, []);
 
   const links = [];
 
   // Show all links if competition is active OR user is whitelisted/admin
-  const showAll = competitionActive === true || user?.is_whitelisted || user?.is_admin;
+  const showAll = status?.active === true || user?.is_whitelisted || user?.is_admin;
 
   if (showAll) {
     links.push({ href: '/playground', label: 'Playground', icon: FlaskConical });

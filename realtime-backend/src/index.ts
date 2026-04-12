@@ -1,0 +1,228 @@
+import { serve } from '@hono/node-server';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { Server as SocketIOServer } from 'socket.io';
+import { createServer } from 'node:http';
+import { config } from './config.js';
+import { extractBearerToken, verifyJwt } from './auth.js';
+import { RealtimeState } from './state.js';
+import { RealtimeEventSchema, type RealtimeEvent } from './types.js';
+import { verifySignature } from './publish-auth.js';
+
+const app = new Hono();
+const state = new RealtimeState(config.redisUrl);
+
+app.use('*', cors({
+  origin: config.corsOrigin,
+  allowHeaders: ['Authorization', 'Content-Type', 'X-Realtime-Signature'],
+  allowMethods: ['GET', 'POST', 'OPTIONS'],
+  credentials: true,
+}));
+
+app.get('/health', (c) => c.json({ ok: true, service: 'botbattle-realtime' }));
+
+app.get('/realtime/tournament/:id/snapshot', async (c) => {
+  const auth = c.req.header('Authorization');
+  const token = extractBearerToken(auth);
+  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+
+  const payload = await verifyJwt(token, config.jwtSecret);
+  if (!payload) return c.json({ error: 'Unauthorized' }, 401);
+
+  const tournamentId = c.req.param('id');
+  const snapshot = await state.getTournamentSnapshot(tournamentId);
+  return c.json({ tournamentId, snapshot });
+});
+
+const internalPublish = async (event: RealtimeEvent, io: SocketIOServer) => {
+  const payload = {
+    ...event,
+    emittedAt: event.emittedAt ?? Date.now(),
+  };
+
+  if (event.event === 'competition:update') {
+    await state.setCompetitionSnapshot(payload.data ?? {});
+    // Competition transitions must reach every connected authenticated client.
+    io.emit(event.event, payload);
+    return;
+  }
+
+  if (event.event === 'tournament:update') {
+    if (event.tournamentId) {
+      await state.setTournamentSnapshot(event.tournamentId, payload.data ?? {});
+      io.to(`tournament:${event.tournamentId}`).emit(event.event, payload);
+    }
+    io.to('admins').emit(event.event, payload);
+    return;
+  }
+
+  if (event.event === 'tournament:live:start') {
+    if (event.userId) {
+      await state.setUserLiveMatch(event.userId, payload.data ?? {});
+      io.to(`user:${event.userId}`).emit(event.event, payload);
+    }
+    if (event.tournamentId) {
+      io.to(`tournament:${event.tournamentId}`).emit(event.event, payload);
+    }
+    io.to('admins').emit(event.event, payload);
+    return;
+  }
+
+  if (event.event === 'tournament:live:finish') {
+    if (event.userId) {
+      await state.clearUserLiveMatch(event.userId);
+      io.to(`user:${event.userId}`).emit(event.event, payload);
+    }
+    if (event.tournamentId) {
+      io.to(`tournament:${event.tournamentId}`).emit(event.event, payload);
+    }
+    io.to('admins').emit(event.event, payload);
+    return;
+  }
+
+  if (event.event === 'character:occupancy:update') {
+    if (event.tournamentId) {
+      io.to(`tournament:${event.tournamentId}`).emit(event.event, payload);
+    }
+    io.to('admins').emit(event.event, payload);
+  }
+};
+
+const httpServer = createServer(async (req, res) => {
+  if (req.url === '/internal/publish' && req.method === 'POST') {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on('end', async () => {
+      try {
+        const rawBody = Buffer.concat(chunks).toString('utf8');
+        const signature = req.headers['x-realtime-signature'];
+        const provided = Array.isArray(signature) ? signature[0] : signature ?? null;
+        if (!verifySignature(rawBody, provided, config.publishSecret)) {
+          res.statusCode = 401;
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({ error: 'Invalid signature' }));
+          return;
+        }
+
+        const parsed = JSON.parse(rawBody);
+        const event = RealtimeEventSchema.parse(parsed);
+        await internalPublish(event, io);
+        res.statusCode = 200;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ ok: true }));
+      } catch (err: any) {
+        res.statusCode = 400;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ error: err?.message ?? 'Invalid payload' }));
+      }
+    });
+    return;
+  }
+
+  const fetchRes = await app.fetch(req as any);
+  res.statusCode = fetchRes.status;
+  fetchRes.headers.forEach((value, key) => res.setHeader(key, value));
+  const ab = await fetchRes.arrayBuffer();
+  res.end(Buffer.from(ab));
+});
+
+const io = new SocketIOServer(httpServer, {
+  cors: {
+    origin: config.corsOrigin,
+    credentials: true,
+  },
+  path: '/socket.io',
+});
+
+io.use(async (socket, next) => {
+  try {
+    const authToken = socket.handshake.auth?.token;
+    const authHeader = socket.handshake.headers.authorization;
+    const token = typeof authToken === 'string'
+      ? authToken
+      : extractBearerToken(typeof authHeader === 'string' ? authHeader : null);
+
+    if (!token) {
+      next(new Error('Unauthorized'));
+      return;
+    }
+
+    const payload = await verifyJwt(token, config.jwtSecret);
+    if (!payload) {
+      next(new Error('Unauthorized'));
+      return;
+    }
+
+    socket.data.userId = payload.user_id;
+    // Admin status can be elevated by internal event assignment later if needed.
+    socket.data.isAdmin = false;
+    next();
+  } catch {
+    next(new Error('Unauthorized'));
+  }
+});
+
+io.on('connection', async (socket) => {
+  const userId = socket.data.userId as string;
+  socket.join(`user:${userId}`);
+
+  // Immediately push latest competition state so users see current phase without refresh.
+  const competition = await state.getCompetitionSnapshot();
+  if (competition) {
+    socket.emit('competition:update', {
+      event: 'competition:update',
+      data: competition,
+      emittedAt: Date.now(),
+    });
+  }
+
+  // Emit any cached live match immediately.
+  const live = await state.getUserLiveMatch(userId);
+  if (live) {
+    socket.emit('tournament:live:start', {
+      event: 'tournament:live:start',
+      userId,
+      data: live,
+      emittedAt: Date.now(),
+    });
+  }
+
+  socket.on('admin:subscribe', () => {
+    socket.join('admins');
+    socket.data.isAdmin = true;
+  });
+
+  socket.on('tournament:subscribe', async (payload: { tournamentId?: string }) => {
+    const tournamentId = payload?.tournamentId;
+    if (!tournamentId) return;
+    socket.join(`tournament:${tournamentId}`);
+
+    const snapshot = await state.getTournamentSnapshot(tournamentId);
+    socket.emit('tournament:snapshot', {
+      event: 'tournament:update',
+      tournamentId,
+      data: snapshot,
+      emittedAt: Date.now(),
+    });
+  });
+
+  socket.on('tournament:unsubscribe', (payload: { tournamentId?: string }) => {
+    const tournamentId = payload?.tournamentId;
+    if (!tournamentId) return;
+    socket.leave(`tournament:${tournamentId}`);
+  });
+});
+
+httpServer.listen(config.port, () => {
+  console.log(`[realtime-backend] listening on :${config.port}`);
+});
+
+const shutdown = async () => {
+  io.removeAllListeners();
+  io.close();
+  await state.close();
+  httpServer.close(() => process.exit(0));
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

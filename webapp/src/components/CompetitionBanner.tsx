@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Timer, Lock, Swords, Trophy } from 'lucide-react';
+import { useCompetitionStatus } from '@/components/CompetitionStatusProvider';
 
 interface CompetitionStatus {
   active: boolean;
@@ -15,29 +16,9 @@ interface CompetitionStatus {
 }
 
 export default function CompetitionBanner() {
-  const [status, setStatus] = useState<CompetitionStatus | null>(null);
+  const { status } = useCompetitionStatus();
   const [timeLeft, setTimeLeft] = useState<string>('');
-  const pollRef = useRef<ReturnType<typeof setInterval>>();
   const timerRef = useRef<ReturnType<typeof setInterval>>();
-
-  const fetchStatus = useCallback(async () => {
-    try {
-      const res = await fetch('/api/competition/status');
-      if (res.ok) {
-        const data = await res.json();
-        setStatus(data);
-      }
-    } catch {
-      // silently fail
-    }
-  }, []);
-
-  // Poll status every 2 seconds
-  useEffect(() => {
-    fetchStatus();
-    pollRef.current = setInterval(fetchStatus, 2000);
-    return () => clearInterval(pollRef.current);
-  }, [fetchStatus]);
 
   // Countdown timer
   useEffect(() => {

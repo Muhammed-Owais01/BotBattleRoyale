@@ -3,27 +3,14 @@
 import { useState, useEffect, ReactNode } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { usePathname, useRouter } from 'next/navigation';
+import { useCompetitionStatus } from '@/components/CompetitionStatusProvider';
 
 export default function CompetitionGuard({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
+  const { status } = useCompetitionStatus();
   const pathname = usePathname();
   const router = useRouter();
-  const [competitionActive, setCompetitionActive] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    const fetchStatus = async () => {
-      try {
-        const res = await fetch('/api/competition/status');
-        if (res.ok) {
-          const data = await res.json();
-          setCompetitionActive(data.active);
-        }
-      } catch {
-        setCompetitionActive(false);
-      }
-    };
-    fetchStatus();
-  }, []);
+  const competitionActive = status?.active ?? null;
 
   useEffect(() => {
     if (loading || competitionActive === null) return;

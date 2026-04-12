@@ -4,12 +4,24 @@ import { getSetting } from '@/lib/models';
 
 export const dynamic = 'force-dynamic';
 
+const STATUS_CACHE_TTL_MS = 2000;
+let cachedAt = 0;
+let cachedPayload: Record<string, unknown> | null = null;
+
 export async function GET() {
+  const now = Date.now();
+  if (cachedPayload && now - cachedAt < STATUS_CACHE_TTL_MS) {
+    return NextResponse.json(cachedPayload);
+  }
+
   const globalDay = await getSetting<boolean>('competition_day');
   const competition = await getActiveCompetition();
 
   if (!competition) {
-    return NextResponse.json({ active: globalDay === true });
+    const payload = { active: globalDay === true };
+    cachedPayload = payload;
+    cachedAt = now;
+    return NextResponse.json(payload);
   }
 
   const phase = competition.competition_phase ?? 'setup';
@@ -17,7 +29,7 @@ export async function GET() {
   const isCoding = phase.endsWith('_coding');
   const isMatches = phase.endsWith('_matches');
 
-  return NextResponse.json({
+  const payload = {
     active: globalDay === true || (phase !== 'setup' && phase !== 'completed'),
     tournament_id: competition.id,
     tournament_name: competition.name,
@@ -27,6 +39,10 @@ export async function GET() {
     is_matches: isMatches,
     coding_deadline: competition.coding_deadline ?? null,
     submissions_locked: competition.submissions_locked ?? false,
-  });
+  };
+
+  cachedPayload = payload;
+  cachedAt = now;
+  return NextResponse.json(payload);
 }
 

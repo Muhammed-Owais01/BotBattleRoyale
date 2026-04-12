@@ -4,10 +4,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import { Swords, Zap, CheckCircle, Lock, Timer } from 'lucide-react';
+import { getRealtimeSocket } from '@/lib/realtime-client';
 
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
 
 const DISMISSED_KEY = 'tournament_dismissed_matches';
+const ENABLE_POLL_FALLBACK = process.env.NEXT_PUBLIC_REALTIME_POLL_FALLBACK === 'true';
 
 function isDismissed(matchId: string): boolean {
   try {
@@ -48,7 +50,7 @@ export default function TournamentLiveModal() {
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const poll = useCallback(async () => {
+  const fetchLive = useCallback(async () => {
     if (!token || !user) return;
     if (user.is_admin) return;
     try {
@@ -73,18 +75,34 @@ export default function TournamentLiveModal() {
         });
       }
     } catch {
-      // Silently ignore poll failures
+      // Silently ignore fetch failures
     }
   }, [token, user]);
 
-  // Poll every 1 second for faster detection
+  // Socket-first live update subscription
   useEffect(() => {
-    poll();
-    pollRef.current = setInterval(poll, 1000);
+    if (!token || !user || user.is_admin) return;
+
+    // Initial snapshot to handle page load races.
+    fetchLive();
+
+    const socket = getRealtimeSocket(token);
+    const onLiveStart = (evt: { userId?: string }) => {
+      if (evt?.userId && evt.userId !== user.id) return;
+      void fetchLive();
+    };
+
+    socket.on('tournament:live:start', onLiveStart);
+
+    if (ENABLE_POLL_FALLBACK) {
+      pollRef.current = setInterval(fetchLive, 1500);
+    }
+
     return () => {
+      socket.off('tournament:live:start', onLiveStart);
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [poll]);
+  }, [fetchLive, token, user]);
 
   // Countdown to playback_start — tick every 100ms for smooth display
   useEffect(() => {

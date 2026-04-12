@@ -6,6 +6,7 @@ import type { MatchResult, CarriedLevel, TournamentRound } from '@/lib/tournamen
 import { TournamentGame, compactFrames, getLevelBonuses, playbackSecondsToMaxTurns } from '@/lib/game-engine';
 import { buildRoundGameConfig } from '@/lib/round-rules';
 import { writeMainMapDebugLog } from '@/lib/match-debug';
+import { publishRealtimeEvent } from '@/lib/realtime-publisher';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -203,6 +204,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       playbackStart,
     );
 
+    await Promise.all(
+      Object.values(botUserMap).map((userId) =>
+        publishRealtimeEvent({
+          event: 'tournament:live:start',
+          tournamentId,
+          userId,
+          data: {
+            match_id,
+            tournament_id: tournamentId,
+            playback_start: playbackStart,
+            bot_user_map: botUserMap,
+          },
+        })
+      )
+    );
+
     // ── Phase 2: Run main battle (with configurable max turns) ──
     const mainBattle = TournamentGame.runMainBattle(
       botEntries,
@@ -277,6 +294,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       eliminated,
     );
 
+    await publishRealtimeEvent({
+      event: 'tournament:update',
+      tournamentId,
+      data: {
+        match_id,
+        round_number,
+        status: 'completed',
+        total_turns: mainBattle.total_turns,
+        advanced_winners: advancedWinners,
+        advanced_losers: advancedLosers,
+        eliminated,
+      },
+    });
+
     // ── Save carried levels for next round ──
     // Extract xp/level from game results and derive armor/pushDmg from level
     const newCarriedLevels: Record<string, CarriedLevel> = {};
@@ -322,6 +353,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     // Mark live match as done — users will stop seeing the modal
     await finishLiveMatch(tournamentId, match_id);
+
+    await Promise.all(
+      Object.values(botUserMap).map((userId) =>
+        publishRealtimeEvent({
+          event: 'tournament:live:finish',
+          tournamentId,
+          userId,
+          data: { match_id, tournament_id: tournamentId },
+        })
+      )
+    );
 
     return NextResponse.json({
       match_id,

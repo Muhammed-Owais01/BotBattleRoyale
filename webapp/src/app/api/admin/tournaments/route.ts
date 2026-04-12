@@ -26,6 +26,7 @@ import {
 } from '@/lib/tournament';
 import type { RoundConfig } from '@/lib/tournament';
 import { BOT_TEMPLATE } from '@/lib/bot-template';
+import { publishRealtimeEvent } from '@/lib/realtime-publisher';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -35,6 +36,36 @@ async function requireAdmin(req: Request) {
   const user = await findUserById(payload.user_id);
   if (!user?.is_admin) return null;
   return user;
+}
+
+async function publishTournamentState(tournament: any) {
+  if (!tournament?.id) return;
+  await Promise.all([
+    publishRealtimeEvent({
+      event: 'tournament:update',
+      tournamentId: tournament.id,
+      data: {
+        id: tournament.id,
+        competition_phase: tournament.competition_phase,
+        rounds: tournament.rounds,
+        participants: tournament.participants,
+        submissions_locked: tournament.submissions_locked,
+        coding_deadline: tournament.coding_deadline ?? null,
+      },
+    }),
+    publishRealtimeEvent({
+      event: 'competition:update',
+      tournamentId: tournament.id,
+      data: {
+        id: tournament.id,
+        name: tournament.name,
+        phase: tournament.competition_phase,
+        round_number: phaseRoundNumber(tournament.competition_phase ?? 'setup'),
+        coding_deadline: tournament.coding_deadline ?? null,
+        submissions_locked: tournament.submissions_locked ?? false,
+      },
+    }),
+  ]);
 }
 
 /** GET /api/admin/tournaments — list all tournaments */
@@ -81,6 +112,7 @@ export async function POST(req: Request) {
       });
     }
     const updated = await getTournament(tournament.id);
+    await publishTournamentState(updated);
     return NextResponse.json({ tournament: updated }, { status: 201 });
   }
 
@@ -106,6 +138,7 @@ export async function POST(req: Request) {
       }
     }
     const tournament = await addParticipants(tournament_id, submission_ids, botNames, usernames, userIds);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -118,6 +151,7 @@ export async function POST(req: Request) {
     const users = active.map(s => s.username ?? 'unknown');
     const userIds = active.map(s => s.user_id);
     const tournament = await addParticipants(tournament_id, ids, names, users, userIds);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -127,6 +161,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id and submission_id required' }, { status: 400 });
     }
     const tournament = await removeParticipantFull(tournament_id, submission_id);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -170,6 +205,7 @@ export async function POST(req: Request) {
     rounds.sort((a, b) => a.round_number - b.round_number);
 
     const updated = await updateTournament(tournament_id, { rounds });
+    await publishTournamentState(updated);
     return NextResponse.json({ tournament: updated });
   }
 
@@ -199,6 +235,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
     }
     const tournament = await startCodingPhase(tournament_id, round_number);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -237,6 +274,7 @@ export async function POST(req: Request) {
     }
 
     const updated = await getTournament(tournament_id);
+    await publishTournamentState(updated);
     return NextResponse.json({ tournament: updated, auto_submitted: autoSubmitted });
   }
 
@@ -246,6 +284,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
     }
     const tournament = await startMatchesPhase(tournament_id, round_number);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -255,6 +294,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
     }
     const tournament = await autoGenerateRoundMatches(tournament_id, round_number);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -264,6 +304,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id, round_number, submission_id, from_match_id, to_match_id required' }, { status: 400 });
     }
     const tournament = await moveParticipantBetweenMatches(tournament_id, round_number, submission_id, from_match_id, to_match_id);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -271,6 +312,7 @@ export async function POST(req: Request) {
     const { tournament_id } = body;
     if (!tournament_id) return NextResponse.json({ error: 'tournament_id required' }, { status: 400 });
     const tournament = await advancePhase(tournament_id);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -280,6 +322,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id and round_configs required' }, { status: 400 });
     }
     const tournament = await updateTournament(tournament_id, { round_configs });
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -339,6 +382,7 @@ export async function POST(req: Request) {
       participants: tournament.participants,
       rounds: tournament.rounds,
     });
+    await publishTournamentState(updated);
     return NextResponse.json({
       tournament: updated,
       refreshed: idMapping.size,
@@ -354,6 +398,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
     }
     const tournament = await createEmptyMatch(tournament_id, round_number);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -363,6 +408,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id, round_number and match_id required' }, { status: 400 });
     }
     const tournament = await deleteMatch(tournament_id, round_number, match_id);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -372,6 +418,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id, round_number, match_id, submission_id required' }, { status: 400 });
     }
     const tournament = await addToMatch(tournament_id, round_number, match_id, submission_id);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -381,6 +428,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id, round_number, match_id, submission_id required' }, { status: 400 });
     }
     const tournament = await removeFromMatch(tournament_id, round_number, match_id, submission_id);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 
@@ -390,6 +438,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id, round_number, match_id required' }, { status: 400 });
     }
     const tournament = await resetMatch(tournament_id, round_number, match_id);
+    await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }
 

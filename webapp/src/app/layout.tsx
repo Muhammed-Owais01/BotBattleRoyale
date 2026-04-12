@@ -4,6 +4,7 @@ import { AuthProvider } from '@/components/AuthProvider';
 import Navbar from '@/components/Navbar';
 import TournamentLiveModal from '@/components/TournamentLiveModal';
 import CompetitionBanner from '@/components/CompetitionBanner';
+import { CompetitionStatusProvider } from '@/components/CompetitionStatusProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -24,12 +25,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-mono antialiased text-mc-textPrimary">
         <AuthProvider>
-          <CompetitionGuard>
-            <Navbar />
-            <CompetitionBanner />
-            <main className="relative z-10">{children}</main>
-            <TournamentLiveModal />
-          </CompetitionGuard>
+          <CompetitionStatusProvider>
+            <CompetitionGuard>
+              <Navbar />
+              <CompetitionBanner />
+              <main className="relative z-10">{children}</main>
+              <TournamentLiveModal />
+            </CompetitionGuard>
+          </CompetitionStatusProvider>
         </AuthProvider>
         <Toaster
           position="top-right"

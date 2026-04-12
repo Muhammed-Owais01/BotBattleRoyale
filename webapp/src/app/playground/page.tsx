@@ -11,6 +11,7 @@ import {
 import { ROUND_DOCS } from '@/lib/round-docs';
 import toast from 'react-hot-toast';
 import { getBotSpritePath, updateBotSpriteRegistry } from '@/lib/botSprite';
+import { useCompetitionStatus } from '@/components/CompetitionStatusProvider';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: false });
@@ -41,6 +42,7 @@ interface GameResult {
 
 export default function PlaygroundPage() {
   const { user, token, loading: authLoading } = useAuth();
+  const { status } = useCompetitionStatus();
   const [code, setCode] = useState('');
   const [botName, setBotName] = useState('my_bot');
   const [bots, setBots] = useState<BotSubmission[]>([]);
@@ -56,24 +58,14 @@ export default function PlaygroundPage() {
   const [practiceRound, setPracticeRound] = useState<1 | 2 | 3>(1);
   const [showDocs, setShowDocs] = useState(false);
 
-  // Poll competition status for submission lock
+  // React to shared competition status updates.
   useEffect(() => {
-    const checkLock = async () => {
-      try {
-        const res = await fetch('/api/competition/status');
-        if (res.ok) {
-          const data = await res.json();
-          setSubmissionsLocked(data.active && data.submissions_locked);
-          if (data?.round_number >= 1 && data?.round_number <= 3) {
-            setPracticeRound(data.round_number as 1 | 2 | 3);
-          }
-        }
-      } catch { /* ignore */ }
-    };
-    checkLock();
-    const interval = setInterval(checkLock, 3000);
-    return () => clearInterval(interval);
-  }, []);
+    if (!status) return;
+    setSubmissionsLocked(Boolean(status.active && status.submissions_locked));
+    if ((status.round_number ?? 0) >= 1 && (status.round_number ?? 0) <= 3) {
+      setPracticeRound(status.round_number as 1 | 2 | 3);
+    }
+  }, [status]);
 
   // Load bot template
   useEffect(() => {
