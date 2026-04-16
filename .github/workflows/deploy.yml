@@ -17,9 +17,8 @@ jobs:
           username: ${{ secrets.DO_USER }}
           key: ${{ secrets.DO_SSH_KEY }}
           script: |
-            cd ~/BotBattleRoyale
+            cd ~/BotBattleRoyale/realtime-backend
             git pull origin main
-            cd realtime-backend
             docker compose down
             docker compose up -d --build
             echo "DEPLOY SUCCESS $(date)" >> deploy.log
