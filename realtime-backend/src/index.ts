@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
 import { config } from './config.js';
 import { extractBearerToken, verifyJwt } from './auth.js';
 import { RealtimeState } from './state.js';
@@ -119,7 +120,27 @@ const httpServer = createServer(async (req, res) => {
     return;
   }
 
-  const fetchRes = await app.fetch(req as any);
+  // Let Socket.IO/Engine.IO handle its own transport requests.
+  if ((req.url ?? '').startsWith('/socket.io')) {
+    return;
+  }
+
+  const method = (req.method ?? 'GET').toUpperCase();
+  const host = req.headers.host ?? `127.0.0.1:${config.port}`;
+  const url = new URL(req.url ?? '/', `http://${host}`);
+  const body = method === 'GET' || method === 'HEAD'
+    ? undefined
+    : (Readable.toWeb(req) as ReadableStream<Uint8Array>);
+
+  const request = new Request(url, {
+    method,
+    headers: req.headers as any,
+    body,
+    // Required by undici for streamed request bodies in Node.js.
+    duplex: 'half' as any,
+  } as any);
+
+  const fetchRes = await app.fetch(request);
   res.statusCode = fetchRes.status;
   fetchRes.headers.forEach((value, key) => res.setHeader(key, value));
   const ab = await fetchRes.arrayBuffer();
