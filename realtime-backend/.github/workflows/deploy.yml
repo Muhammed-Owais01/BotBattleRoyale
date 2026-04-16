@@ -19,5 +19,7 @@ jobs:
           script: |
             cd ~/BotBattleRoyale
             git pull origin main
+            cd realtime-backend
             docker compose down
             docker compose up -d --build
+            echo "DEPLOY SUCCESS $(date)" >> deploy.log
