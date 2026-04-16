@@ -16,7 +16,7 @@ jobs:
           host: ${{ secrets.DO_HOST }}
           username: ${{ secrets.DO_USER }}
           key: ${{ secrets.DO_SSH_KEY }}
-          passphrase: ${{ secrets.DO_SSH_PASSPHRASE }}
+          passphrase: ${{ secrets.DO_SSH_KEY_PASSPHRASE }}
           script: |
             cd ~/BotBattleRoyale/realtime-backend
             git pull origin main
