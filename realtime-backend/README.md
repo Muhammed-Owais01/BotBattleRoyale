@@ -17,6 +17,11 @@ Socket-first realtime service for tournament state fanout.
 - `REALTIME_PUBLISH_SECRET` (HMAC secret for internal publish endpoint)
 - `CORS_ORIGIN` (optional, default `*`)
 
+Local dev note:
+
+- If you run `npm run dev` on your host machine, set `REDIS_URL=redis://127.0.0.1:6379`. Then also run `docker run -d --name botbattle-redis-local -p 6379:6379 redis:7-alpine`. To stop it `docker rm -f botbattle-redis-local`.
+- If you run via Docker Compose, the service hostname is `redis`, so `REDIS_URL=redis://redis:6379`.
+
 ## Run
 
 ```bash

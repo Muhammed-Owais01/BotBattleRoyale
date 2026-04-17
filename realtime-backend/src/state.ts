@@ -2,9 +2,29 @@ import { Redis } from 'ioredis';
 
 export class RealtimeState {
   private readonly redis: Redis;
+  private lastRedisErrorLogAt = 0;
 
   constructor(redisUrl: string) {
-    this.redis = new Redis(redisUrl, { lazyConnect: false, maxRetriesPerRequest: null });
+    this.redis = new Redis(redisUrl, {
+      lazyConnect: false,
+      maxRetriesPerRequest: null,
+      retryStrategy: (attempt) => Math.min(attempt * 200, 2000),
+    });
+
+    this.redis.on('error', (err) => {
+      // Throttle repetitive connection errors to keep dev logs readable.
+      const now = Date.now();
+      if (now - this.lastRedisErrorLogAt < 3000) return;
+      this.lastRedisErrorLogAt = now;
+      console.error(
+        `[realtime-backend] Redis connection error: ${err.message}. ` +
+        'Ensure Redis is running and REDIS_URL is correct (e.g. redis://127.0.0.1:6379 for local dev).',
+      );
+    });
+
+    this.redis.on('connect', () => {
+      console.log('[realtime-backend] Redis connected');
+    });
   }
 
   async setTournamentSnapshot(tournamentId: string, snapshot: unknown) {
