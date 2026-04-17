@@ -78,13 +78,6 @@ export default function PlaygroundPage() {
     }
   }, [status]);
 
-  // Keep editor blank whenever tournament is not active.
-  useEffect(() => {
-    if (!tournamentActive && code) {
-      setCode('');
-    }
-  }, [tournamentActive, code]);
-
   // Load bot template only once when tournament starts
   useEffect(() => {
     if (tournamentActive && !code && !hasAutoLoadedRef.current) {
@@ -102,8 +95,12 @@ export default function PlaygroundPage() {
   }, [tournamentActive, status?.round_number]);
 
   const fetchTemplate = async () => {
-    // Use the active round from the server, not local state
-    const roundToFetch = status?.round_number ?? practiceRound;
+    if (!tournamentActive || !status?.round_number) {
+      toast.error('Template fetch is available only during an active round');
+      return;
+    }
+
+    const roundToFetch = status.round_number;
     if (confirm(`Fetch Round ${roundToFetch} template? Your current code will be replaced.`)) {
       try {
         const res = await fetch(`/api/template?round=${roundToFetch}`);
@@ -409,11 +406,8 @@ export default function PlaygroundPage() {
               <MonacoEditor
                 height="100%"
                 defaultLanguage="javascript"
-                value={tournamentActive ? code : ''}
-                onChange={v => {
-                  if (!tournamentActive) return;
-                  setCode(v || '');
-                }}
+                value={code}
+                onChange={v => setCode(v || '')}
                 theme="vs-dark"
                 onMount={() => setEditorLoaded(true)}
                 options={{
@@ -432,7 +426,6 @@ export default function PlaygroundPage() {
                   folding: true,
                   bracketPairColorization: { enabled: true },
                   suggest: { showKeywords: true, showSnippets: true },
-                  readOnly: !tournamentActive,
                 }}
               />
             </div>

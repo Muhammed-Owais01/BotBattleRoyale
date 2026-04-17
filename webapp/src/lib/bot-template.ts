@@ -1,23 +1,23 @@
 function getCommonStateDocs() {
+  // *   visionRadius: number | null,     // FOG OF WAR: Only see enemies within this distance (null = unlimited)
   return `   *   turn: number,                     // Current turn
    *   arenaSize: [59, 39],              // Overall grid dimensions
-   *   arenaBounds: { minX, maxX, minY, maxY }, // Safe zone (shrinks!)
-   *   walls: [[x,y], ...],             // List of wall coordinates
-   *   obstacles: { "x,y": { type, hp } }, // obstacles like rock, pit, mud, ice, ramp
+   *   arenaBounds: { minX, maxX, minY, maxY },
+   *   walls: [[x,y], ...],             
+   *   obstacles: { "x,y": { type, hp } },
    *   items: { "x,y": { type, inDangerZone } }, // health, shield, speed, damage, magnet, chest / chest_empty (collectables), etc.
-   *   visionRadius: number | null,     // FOG OF WAR: Only see enemies within this distance (null = unlimited)
    *   marker: { x, y, radius } | null, // Special coordinate marker (when active)
    *   myBot: {
    *     id, position: [x, y], health, shieldHp, stunned, itemsCollected, xp, level, armor,
    *     buffs: { speed: turnsRemaining, damage, etc. }
    *   },
-   *   otherBots: [{ id, position, health, shieldHp, buffs }, ...], // ONLY enemies within visionRadius!`;
+   *   otherBots: [{ id, position, health, shieldHp, buffs }, ...],`;
 }
 
 const ROUND_DOCS: Record<number, string> = {
-  1: `   *   pulse: { active, radius, damage }, // Periodic wave from center
+  1: `   *   pulse: { active, radius, damage },
    *   creepers: [{ id, position, hp, fuse }], // fuse: -1=idle, 0+=countdown
-   *   spiders: [{ id, position, hp, maxHp }], // melee enemies`,
+   *   spiders: [{ id, position, hp, maxHp }],`,
   2: `   *   phase: "spawn" | "battle",        // "spawn" is a private warm-up map
    *   tunnel: { x, y },                // Exit from "spawn" map to "battle" arena
    *   creepers: [{ id, position, hp, fuse }], 
@@ -31,7 +31,7 @@ const ROUND_DOCS: Record<number, string> = {
    *   skillTree: [{ id, name, cost, cooldown, description, actions }], // All definitions
    *   unlockSkill: function(skillId),   // Call to spend points! Returns true/false
    *   burningGround, stormZones, tempWalls, // Persistent skill effects
-   *   myBot.hasAetherRelic: boolean,       // true after opening the special chest (practice: several chests, one holds this)
+   *   myBot.hasAetherRelic: boolean,       // figure this out from simulations
    *   AETHER_BOLT actions: "AETHER_BOLT_UP|DOWN|LEFT|RIGHT" // Only when hasAetherRelic; ranged pulse with cooldown`,
 };
 
