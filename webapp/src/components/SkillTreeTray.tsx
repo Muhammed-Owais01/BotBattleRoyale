@@ -425,11 +425,17 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
               const gateLabel = !hasRequiredLevel ? `Need Lv${skill.tier}` : (skill.tier === 1 ? '' : `Need T${skill.tier - 1}`);
               const levelText = `Lv ${skill.tier}`;
               const isPathPrerequisite = hoveredPrerequisites.has(skill.id);
+              const tooltipVerticalClass = skill.tier === 1 ? 'top-[calc(100%+6px)]' : 'bottom-[calc(100%+6px)]';
+              const tooltipHorizontalClass = skill.branch === 'inferno'
+                ? 'left-0'
+                : skill.branch === 'shadow'
+                  ? 'right-0'
+                  : 'left-1/2 -translate-x-1/2';
 
               return (
                 <div
                   key={skill.id}
-                  className="absolute z-20"
+                  className={`absolute ${hoveredSkill === skill.id ? 'z-[1200]' : 'z-20'}`}
                   style={{ left: pos.x - 22, top: pos.y, width: 100 }}
                   onMouseEnter={() => setHoveredSkill(skill.id)}
                   onMouseLeave={() => setHoveredSkill((prev) => (prev === skill.id ? null : prev))}
@@ -484,7 +490,7 @@ export default function SkillTreeTray({ gameResult, currentFrameIndex, userBotId
                   </div>
 
                   {hoveredSkill === skill.id ? (
-                    <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[999] w-[190px] -translate-x-1/2 mc-block-border bg-[#111]/95 px-3 py-2 shadow-[0_0_15px_rgba(0,0,0,0.8)] backdrop-blur-sm">
+                    <div className={`pointer-events-none absolute z-[999] w-[190px] mc-block-border bg-[#111]/95 px-3 py-2 shadow-[0_0_15px_rgba(0,0,0,0.8)] backdrop-blur-sm ${tooltipVerticalClass} ${tooltipHorizontalClass}`}>
                       <div className="mb-1 font-pixel text-[0.58rem] text-white">{skill.name}</div>
                       <div className="mb-1 font-mono text-[0.78rem] leading-snug text-gray-300">{skill.description}</div>
                       <div className="font-pixel text-[0.54rem] text-[#FFD700]">Level: {skill.tier}</div>
