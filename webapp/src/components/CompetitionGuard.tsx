@@ -11,12 +11,14 @@ export default function CompetitionGuard({ children }: { children: ReactNode }) 
   const pathname = usePathname();
   const router = useRouter();
   const competitionActive = status?.active ?? null;
+  const submissionsLocked = status?.submissions_locked === true;
 
   useEffect(() => {
     if (loading || competitionActive === null) return;
 
-    const isPublicPage = ['/', '/login', '/register'].includes(pathname);
+    const isPublicPage = ['/', '/login', '/register', '/rules'].includes(pathname);
     const isCharacterSelection = pathname === '/character-selection';
+    const isPlaygroundPage = pathname === '/playground';
     const isAdminPage = pathname.startsWith('/admin');
 
     // If user is missing and trying to access a protected page
@@ -25,16 +27,24 @@ export default function CompetitionGuard({ children }: { children: ReactNode }) 
       return;
     }
 
+    // Hard lock routing: when submissions are locked, keep participants on Playground.
+    if (competitionActive && submissionsLocked && user && !user.is_admin) {
+      if (!isPlaygroundPage && !isAdminPage) {
+        router.replace('/playground');
+        return;
+      }
+    }
+
     // If competition hasn't started and user is logged in
     if (!competitionActive && user && !user.is_admin) {
       if (!isCharacterSelection && !isPublicPage && !isAdminPage) {
         router.replace('/character-selection');
       }
     }
-  }, [user, loading, competitionActive, pathname, router]);
+  }, [user, loading, competitionActive, submissionsLocked, pathname, router]);
 
   // Prevent flicker: if we are supposed to redirect, show nothing
-  const isPublicPage = ['/', '/login', '/register'].includes(pathname);
+  const isPublicPage = ['/', '/login', '/register', '/rules'].includes(pathname);
   const isCharacterSelection = pathname === '/character-selection';
   const isAdminPage = pathname.startsWith('/admin');
   

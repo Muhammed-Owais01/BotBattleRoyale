@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from './AuthProvider';
-import { Swords, Trophy, FlaskConical, Shield, LogOut, LayoutGrid, User as UserIcon } from 'lucide-react';
+import { Swords, Trophy, FlaskConical, Shield, LogOut, LayoutGrid, User as UserIcon, BookOpen } from 'lucide-react';
 import { useState } from 'react';
 import { useCompetitionStatus } from '@/components/CompetitionStatusProvider';
 
@@ -14,6 +14,7 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const links = [];
+  links.push({ href: '/rules', label: 'Rules', icon: BookOpen });
 
   // Show all links if competition day is active or the current user is admin.
   const showAll = status?.active === true || user?.is_admin;

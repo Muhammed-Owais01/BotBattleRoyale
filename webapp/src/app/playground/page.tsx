@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
@@ -308,66 +309,50 @@ export default function PlaygroundPage() {
           <button onClick={() => setShowDocs(!showDocs)}
             className={`mc-btn !text-xs ${showDocs ? 'mc-btn-gold' : ''}`}>
             <BookOpen className="w-4 h-4 inline mr-1" />
-            {showDocs ? 'Hide Rules' : 'Show Rules & Docs'}
+            {showDocs ? 'Hide Rules' : 'Show Rules'}
           </button>
         </div>
 
       </div>
 
-      {/* Round Rules Modal/Overlay */}
+      {/* Quick Rules Summary */}
       {showDocs && (
-        <div className="bg-mc-cobble mc-block-border overflow-hidden mb-6 animate-slide-up border-l-4 border-mc-gold">
-          <div className="bg-mc-black font-pixel text-xs text-mc-gold px-3 py-2 border-b-2 border-mc-gold flex items-center justify-between">
-            <span>RULEBOOK - {ROUND_DOCS[practiceRound].title}</span>
-            <button onClick={() => setShowDocs(false)} className="text-mc-gold hover:text-white">✕</button>
+      <div className="mb-6 bg-mc-cobble mc-block-border overflow-hidden">
+        <div className="bg-mc-black px-4 py-3 border-b-2 border-mc-gold flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="font-pixel text-xs text-mc-gold">QUICK RULES</div>
+            <h3 className="font-pixel text-sm text-mc-textPrimary mt-1">{ROUND_DOCS[practiceRound].title}</h3>
           </div>
-          <div className="px-6 py-4 grid grid-cols-1 md:grid-cols-2 gap-8 bg-mc-stone/90 backdrop-blur-sm">
-            <div className="space-y-4">
-              <div>
-                <h3 className="font-pixel text-mc-grass text-sm mb-2">Round {practiceRound} Objective</h3>
-                <p className="font-mono text-sm text-mc-textPrimary leading-relaxed">{ROUND_DOCS[practiceRound].description}</p>
-              </div>
-              <div>
-                <h3 className="font-pixel text-mc-grass text-sm mb-2">Key Features</h3>
-                <ul className="list-disc list-inside space-y-1">
-                  {ROUND_DOCS[practiceRound].keyFeatures.map((f, idx) => (
-                    <li key={idx} className="font-mono text-xs text-mc-textPrimary">{f}</li>
-                  ))}
-                </ul>
-              </div>
-              {ROUND_DOCS[practiceRound].mechanics && (
-                <div>
-                  <h3 className="font-pixel text-mc-grass text-sm mb-2">Engine Mechanics</h3>
-                  <div className="space-y-2">
-                    {ROUND_DOCS[practiceRound].mechanics?.map((m, idx) => (
-                      <p key={idx} className="font-mono text-[11px] text-mc-textMuted bg-mc-black/40 p-2 border-l-2 border-mc-grass">{m}</p>
-                    ))}
-                  </div>
-                </div>
-              )}
+          <Link href="/rules" className="mc-btn mc-btn-gold !text-xs inline-flex items-center self-start lg:self-auto">
+            <BookOpen className="w-4 h-4 inline mr-1" />
+            Open Full Rulebook
+          </Link>
+        </div>
+        <div className="px-4 py-4 bg-mc-stone/90">
+          <p className="font-mono text-sm md:text-base leading-7 text-mc-textPrimary max-w-5xl">
+            {ROUND_DOCS[practiceRound].description}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {ROUND_DOCS[practiceRound].keyFeatures.slice(0, 4).map((feature) => (
+              <span key={feature} className="font-pixel text-[10px] text-mc-textPrimary bg-mc-black mc-block-border px-2 py-1">
+                {feature}
+              </span>
+            ))}
+          </div>
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+            <div className="bg-mc-black/40 mc-block-border-inset p-3">
+              <div className="font-pixel text-[10px] text-mc-gold mb-2">LIVE EVENT</div>
+              <div className="font-mono text-mc-textPrimary leading-6">{ROUND_DOCS[practiceRound].liveEvent.name}</div>
             </div>
-            <div className="space-y-4">
-              <div>
-                <h3 className="font-pixel text-mc-redstone text-sm mb-2">Live Event: {ROUND_DOCS[practiceRound].liveEvent.name}</h3>
-                <p className="font-mono text-xs text-mc-textPrimary mb-2">{ROUND_DOCS[practiceRound].liveEvent.description}</p>
-                <div className="bg-mc-black mc-block-border-inset p-3">
-                   <p className="font-mono text-[11px] italic text-mc-gold">Strategy: {ROUND_DOCS[practiceRound].liveEvent.strategy}</p>
-                </div>
-              </div>
-              <div>
-                <h3 className="font-pixel text-mc-redstone text-sm mb-2">Enemies Encountered</h3>
-                <div className="grid grid-cols-1 gap-2">
-                   {ROUND_DOCS[practiceRound].enemies.map((e, idx) => (
-                     <div key={idx} className="bg-mc-black/30 p-2 border border-mc-border/30">
-                       <span className="font-pixel text-mc-grass text-[10px] uppercase">{e.type}:</span>
-                       <span className="font-mono text-[11px] text-mc-textPrimary ml-2">{e.description}</span>
-                     </div>
-                   ))}
-                </div>
+            <div className="bg-mc-black/40 mc-block-border-inset p-3 md:col-span-2">
+              <div className="font-pixel text-[10px] text-mc-gold mb-2">FINDINGS</div>
+              <div className="font-mono text-mc-textMuted leading-6">
+                {ROUND_DOCS[practiceRound].mechanics?.[0] ?? 'See the full rulebook for mechanics, enemies, and round-specific strategy.'}
               </div>
             </div>
           </div>
         </div>
+      </div>
       )}
 
 
