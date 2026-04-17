@@ -18,7 +18,24 @@ export async function POST(req: Request) {
     const db = await getDb();
     const userId = new ObjectId(payload.user_id);
 
-    // 1. Atomic update to set the sprite
+    const currentUser = await db.collection<UserDoc>('users').findOne({ _id: userId });
+    if (!currentUser) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    const previousSprite = currentUser.selected_sprite;
+
+    // 1. Check if another user already owns this sprite
+    const existingOwner = await db.collection<UserDoc>('users').findOne({
+      selected_sprite: sprite,
+      _id: { $ne: userId }
+    });
+
+    if (existingOwner) {
+      return NextResponse.json({ error: 'Character already taken by ' + existingOwner.username }, { status: 409 });
+    }
+
+    // 2. Update user sprite
     const user = await db.collection<UserDoc>('users').findOneAndUpdate(
       { _id: userId },
       { $set: { selected_sprite: sprite } },
@@ -29,19 +46,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // 2. Double check uniqueness (since we didn't use a unique index yet)
-    // Find if anyone else has this sprite
+    // 3. Double-check in case another request raced this update
     const conflict = await db.collection<UserDoc>('users').findOne({
       selected_sprite: sprite,
       _id: { $ne: userId }
     });
 
     if (conflict) {
-      // Rollback if someone else snagged it
-      await db.collection<UserDoc>('users').updateOne(
-        { _id: userId },
-        { $unset: { selected_sprite: "" } }
-      );
+      // Rollback to previous sprite if another user snagged it.
+      if (previousSprite) {
+        await db.collection<UserDoc>('users').updateOne(
+          { _id: userId },
+          { $set: { selected_sprite: previousSprite } }
+        );
+      } else {
+        await db.collection<UserDoc>('users').updateOne(
+          { _id: userId },
+          { $unset: { selected_sprite: "" } }
+        );
+      }
       return NextResponse.json({ error: 'Character already taken by ' + conflict.username }, { status: 409 });
     }
 

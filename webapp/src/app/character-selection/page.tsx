@@ -47,11 +47,6 @@ export default function CharacterSelectionPage() {
         // If user already has a sprite, find it
         if (user?.selected_sprite) {
            setSelectedSprite(user.selected_sprite);
-           // Find the base character for this sprite
-           const baseChar = data.characters.find((c: Character) => 
-             c.variantDetails.some(v => v.sprite === user.selected_sprite)
-           );
-           if (baseChar) setSelectedBase(baseChar);
         }
       }
     } catch (err) {
@@ -64,12 +59,6 @@ export default function CharacterSelectionPage() {
   useEffect(() => {
     if (token) {
       fetchCharacters();
-      
-      // Poll for updates
-      const interval = setInterval(() => {
-        fetchCharacters();
-      }, 3000);
-      return () => clearInterval(interval);
     }
   }, [token]);
 
