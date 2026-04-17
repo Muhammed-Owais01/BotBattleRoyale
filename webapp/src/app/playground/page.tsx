@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
+import { getRealtimeSocket } from '@/lib/realtime-client';
 import {
   Play, Upload,
   RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette, Lock,
@@ -64,6 +65,8 @@ export default function PlaygroundPage() {
   const [showDocs, setShowDocs] = useState(false);
   const [editorHeightPx, setEditorHeightPx] = useState<number | null>(null);
   const arenaTopSectionRef = useRef<HTMLDivElement | null>(null);
+  const hasAutoLoadedRef = useRef(false);
+  const tournamentActive = status?.active === true;
   const testingPhaseEnabled = status?.testing_phase_enabled === true;
 
   // React to shared competition status updates.
@@ -75,27 +78,44 @@ export default function PlaygroundPage() {
     }
   }, [status]);
 
-  // Load bot template
+  // Keep editor blank whenever tournament is not active.
   useEffect(() => {
-    if (!code) {
-      fetch(`/api/template?round=${practiceRound}`)
+    if (!tournamentActive && code) {
+      setCode('');
+    }
+  }, [tournamentActive, code]);
+
+  // Load bot template only once when tournament starts
+  useEffect(() => {
+    if (tournamentActive && !code && !hasAutoLoadedRef.current) {
+      hasAutoLoadedRef.current = true;
+      const roundToLoad = status.round_number ?? practiceRound;
+      fetch(`/api/template?round=${roundToLoad}`)
         .then(r => r.json())
         .then(d => { if (d.template) setCode(d.template); })
         .catch(() => { });
+    } else if (!tournamentActive) {
+      // Reset the flag when tournament ends so it can reload next time
+      hasAutoLoadedRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [practiceRound]);
+  }, [tournamentActive, status?.round_number]);
 
-  const resetTemplate = async () => {
-    if (confirm('Reset your code to the current round template? All your changes will be lost.')) {
+  const fetchTemplate = async () => {
+    // Use the active round from the server, not local state
+    const roundToFetch = status?.round_number ?? practiceRound;
+    if (confirm(`Fetch Round ${roundToFetch} template? Your current code will be replaced.`)) {
       try {
-        const res = await fetch(`/api/template?round=${practiceRound}`);
+        const res = await fetch(`/api/template?round=${roundToFetch}`);
         if (res.ok) {
           const data = await res.json();
-          if (data.template) setCode(data.template);
+          if (data.template) {
+            setCode(data.template);
+            toast.success(`Round ${roundToFetch} template loaded`);
+          }
         }
       } catch {
-        toast.error('Failed to reset template');
+        toast.error('Failed to fetch template');
       }
     }
   };
@@ -121,6 +141,25 @@ export default function PlaygroundPage() {
       });
     }
   }, [user]);
+
+  // Listen for tournament-start event to force reload all users
+  useEffect(() => {
+    if (!token) return;
+    const socket = getRealtimeSocket(token);
+    if (!socket) return;
+
+    const handleCompetitionUpdate = (payload: any) => {
+      if (payload?.data?.tournament_started) {
+        // Force page reload when tournament starts
+        window.location.reload();
+      }
+    };
+
+    socket.on('competition:update', handleCompetitionUpdate);
+    return () => {
+      socket.off('competition:update', handleCompetitionUpdate);
+    };
+  }, [token]);
 
   useEffect(() => {
     const measureEditorHeight = () => {
@@ -265,6 +304,11 @@ export default function PlaygroundPage() {
             </select>
           </div>
         )}
+        {!testingPhaseEnabled && status?.round_number && (
+          <div className="flex items-center gap-2 px-3 py-2 bg-mc-stone mc-block-border text-sm font-pixel text-mc-gold">
+            📍 Active Round: {status.round_number}
+          </div>
+        )}
 
         <div className="flex gap-3 items-center">
           <button onClick={() => setShowEditor(!showEditor)}
@@ -273,9 +317,9 @@ export default function PlaygroundPage() {
             {showEditor ? 'Hide Workspace' : 'Show Workspace'}
           </button>
 
-          <button onClick={resetTemplate} className="mc-btn !text-xs group relative overflow-hidden">
+          <button onClick={fetchTemplate} className="mc-btn !text-xs group relative overflow-hidden" title="Fetch template for current active round">
             <RefreshCw className="w-4 h-4 inline mr-1 group-hover:rotate-180 transition-transform duration-500" />
-            <span>Reset Template</span>
+            <span>Fetch Template</span>
           </button>
 
           <button onClick={runGame} disabled={running}
@@ -365,8 +409,11 @@ export default function PlaygroundPage() {
               <MonacoEditor
                 height="100%"
                 defaultLanguage="javascript"
-                value={code}
-                onChange={v => setCode(v || '')}
+                value={tournamentActive ? code : ''}
+                onChange={v => {
+                  if (!tournamentActive) return;
+                  setCode(v || '');
+                }}
                 theme="vs-dark"
                 onMount={() => setEditorLoaded(true)}
                 options={{
@@ -385,6 +432,7 @@ export default function PlaygroundPage() {
                   folding: true,
                   bracketPairColorization: { enabled: true },
                   suggest: { showKeywords: true, showSnippets: true },
+                  readOnly: !tournamentActive,
                 }}
               />
             </div>

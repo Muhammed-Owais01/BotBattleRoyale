@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { findUserById, getSetting, setSetting, setWhitelistForAllNonAdmins } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
+import { publishRealtimeEvent } from '@/lib/realtime-publisher';
 
 async function requireAdmin(req: Request) {
   const token = getTokenFromHeaders(req.headers);
@@ -32,6 +33,15 @@ export async function POST(req: Request) {
 
   const result = await setWhitelistForAllNonAdmins(enabled);
   await setSetting('competition_day', enabled);
+  
+  // Broadcast tournament-start event to all connected clients so they reload
+  if (enabled) {
+    await publishRealtimeEvent({
+      event: 'competition:update',
+      data: { tournament_started: true },
+    });
+  }
+  
   return NextResponse.json({
     competition_day_enabled: enabled,
     users_updated: result.modifiedCount,
