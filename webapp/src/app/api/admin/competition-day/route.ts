@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { findUserById, getSetting, setSetting } from '@/lib/models';
+import { findUserById, getSetting, setSetting, setWhitelistForAllNonAdmins } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 
 async function requireAdmin(req: Request) {
@@ -30,6 +30,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'competition_day_enabled must be a boolean' }, { status: 400 });
   }
 
+  const result = await setWhitelistForAllNonAdmins(enabled);
   await setSetting('competition_day', enabled);
-  return NextResponse.json({ competition_day_enabled: enabled, message: 'Competition day updated' });
+  return NextResponse.json({
+    competition_day_enabled: enabled,
+    users_updated: result.modifiedCount,
+    message: enabled
+      ? 'Competition day updated and all non-admin users whitelisted.'
+      : 'Competition day updated and all non-admin users removed from whitelist.',
+  });
 }

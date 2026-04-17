@@ -10,13 +10,13 @@ export default function CompetitionGuard({ children }: { children: ReactNode }) 
   const { status } = useCompetitionStatus();
   const pathname = usePathname();
   const router = useRouter();
-  const competitionActive = status?.active ?? null;
+  const competitionActive = status?.active === true;
   const submissionsLocked = status?.submissions_locked === true;
 
   useEffect(() => {
-    if (loading || competitionActive === null) return;
+    if (loading) return;
 
-    const isPublicPage = ['/', '/login', '/register', '/rules'].includes(pathname);
+    const isPublicPage = ['/', '/login', '/register'].includes(pathname);
     const isCharacterSelection = pathname === '/character-selection';
     const isPlaygroundPage = pathname === '/playground';
     const isAdminPage = pathname.startsWith('/admin');
@@ -35,8 +35,8 @@ export default function CompetitionGuard({ children }: { children: ReactNode }) 
       }
     }
 
-    // If competition hasn't started and user is logged in
-    if (!competitionActive && user && !user.is_admin) {
+    // If user is not whitelisted, keep them on character selection/public routes.
+    if (user && !user.is_admin && !user.is_whitelisted) {
       if (!isCharacterSelection && !isPublicPage && !isAdminPage) {
         router.replace('/character-selection');
       }
@@ -44,19 +44,18 @@ export default function CompetitionGuard({ children }: { children: ReactNode }) 
   }, [user, loading, competitionActive, submissionsLocked, pathname, router]);
 
   // Prevent flicker: if we are supposed to redirect, show nothing
-  const isPublicPage = ['/', '/login', '/register', '/rules'].includes(pathname);
+  const isPublicPage = ['/', '/login', '/register'].includes(pathname);
   const isCharacterSelection = pathname === '/character-selection';
   const isAdminPage = pathname.startsWith('/admin');
   
-  // Authorized if: Competition is active OR user is admin OR it's a public/character page
+  // Authorized if: user is admin/whitelisted OR it's a public/character page
   const isAuthorized = 
-    competitionActive === true || 
-    (user && user.is_admin) || 
+    (user && (user.is_admin || user.is_whitelisted)) || 
     isPublicPage || 
     isCharacterSelection ||
     isAdminPage;
 
-  if (!loading && competitionActive !== null && !isAuthorized) {
+  if (!loading && !isAuthorized) {
     return (
       <div className="min-h-screen bg-mc-black flex items-center justify-center">
         <div className="font-pixel text-mc-gold animate-pulse">RE-ROUTING...</div>

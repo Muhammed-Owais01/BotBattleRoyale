@@ -114,6 +114,14 @@ export async function getAllUsers() {
   return docs.map(idStr);
 }
 
+export async function setWhitelistForAllNonAdmins(enabled: boolean) {
+  const db = await getDb();
+  return db.collection<UserDoc>('users').updateMany(
+    { is_admin: { $ne: true } },
+    { $set: { is_whitelisted: enabled } },
+  );
+}
+
 export async function checkUserPassword(user: UserDoc, password: string) {
   return verifyPassword(password, user.password_hash);
 }

@@ -14,12 +14,12 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const links = [];
-  links.push({ href: '/rules', label: 'Rules', icon: BookOpen });
 
-  // Show all links if competition day is active or the current user is admin.
-  const showAll = status?.active === true || user?.is_admin;
+  // Show all links if user is whitelisted/admin.
+  const showAll = Boolean(user?.is_whitelisted || user?.is_admin);
 
   if (showAll) {
+    links.push({ href: '/rules', label: 'Rules', icon: BookOpen });
     links.push({ href: '/playground', label: 'Playground', icon: FlaskConical });
     links.push({ href: '/leaderboard', label: 'Leaderboard', icon: Trophy });
   } else if (user) {

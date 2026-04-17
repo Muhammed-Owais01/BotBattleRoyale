@@ -122,8 +122,8 @@ export default function AdminPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to update competition day');
       setCompetitionDayEnabled(Boolean(data.competition_day_enabled));
       toast.success(nextEnabled
-        ? 'Competition day enabled. Playground access is now open.'
-        : 'Competition day disabled. Non-admin users return to character selection.');
+        ? `Competition day enabled. Whitelisted ${data.users_updated ?? 0} users.`
+        : `Competition day disabled. Removed whitelist for ${data.users_updated ?? 0} users.`);
       fetchData();
     } catch (err: any) {
       toast.error(err.message || 'Failed to update competition day');
@@ -217,7 +217,7 @@ export default function AdminPage() {
         <div className="flex-1">
           <h2 className="font-pixel text-sm text-mc-textPrimary mb-1">Competition Day</h2>
           <p className="text-sm text-mc-textMuted">
-            Enable or disable Playground access for normal users.
+            Bulk-update whitelist for all non-admin users.
           </p>
         </div>
         <label className="flex items-center gap-3 cursor-pointer select-none">
