@@ -26,7 +26,7 @@ export default function CompetitionGuard({ children }: { children: ReactNode }) 
     }
 
     // If competition hasn't started and user is logged in
-    if (!competitionActive && user && !user.is_admin && !user.is_whitelisted) {
+    if (!competitionActive && user && !user.is_admin) {
       if (!isCharacterSelection && !isPublicPage && !isAdminPage) {
         router.replace('/character-selection');
       }
@@ -38,10 +38,10 @@ export default function CompetitionGuard({ children }: { children: ReactNode }) 
   const isCharacterSelection = pathname === '/character-selection';
   const isAdminPage = pathname.startsWith('/admin');
   
-  // Authorized if: Competition is active OR user is admin/whitelisted OR it's a public/character page
+  // Authorized if: Competition is active OR user is admin OR it's a public/character page
   const isAuthorized = 
     competitionActive === true || 
-    (user && (user.is_admin || user.is_whitelisted)) || 
+    (user && user.is_admin) || 
     isPublicPage || 
     isCharacterSelection ||
     isAdminPage;

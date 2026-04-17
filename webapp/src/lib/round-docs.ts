@@ -31,7 +31,8 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
     mechanics: [
       "PUSH: Push adjacent bots or creepers into walls for bonus damage or into pits for an instant kill.",
       "ZONE: Outside the safe zone (arenaBounds), you take 2 damage per turn.",
-      "FOG OF WAR: otherBots array only contains enemies within your vision radius!",
+      // "FOG OF WAR: otherBots array only contains enemies within your vision radius!",
+      "SPAWN PHASE: You start in a private map to farm items and XP before the main battle.",
       "MYSTERY: There's a variable called 'marker' in gameState — figure out what it does!",
       "HIDDEN MECHANICS: The arena contains undocumented patterns. Test strategies and observe carefully!",
     ]

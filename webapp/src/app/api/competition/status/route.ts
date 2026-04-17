@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getActiveCompetition, phaseRoundNumber } from '@/lib/tournament';
-import { getSetting } from '@/lib/models';
+import { getSetting, getTestingPhaseEnabled } from '@/lib/models';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,10 +15,11 @@ export async function GET() {
   }
 
   const globalDay = await getSetting<boolean>('competition_day');
+  const testingPhaseEnabled = await getTestingPhaseEnabled();
   const competition = await getActiveCompetition();
 
   if (!competition) {
-    const payload = { active: globalDay === true };
+    const payload = { active: globalDay === true, testing_phase_enabled: testingPhaseEnabled };
     cachedPayload = payload;
     cachedAt = now;
     return NextResponse.json(payload);
@@ -39,6 +40,7 @@ export async function GET() {
     is_matches: isMatches,
     coding_deadline: competition.coding_deadline ?? null,
     submissions_locked: competition.submissions_locked ?? false,
+    testing_phase_enabled: testingPhaseEnabled,
   };
 
   cachedPayload = payload;

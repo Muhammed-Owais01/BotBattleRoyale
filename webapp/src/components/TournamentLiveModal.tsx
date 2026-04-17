@@ -194,7 +194,7 @@ export default function TournamentLiveModal() {
               frames={liveData.frames}
               results={liveData.results}
               onComplete={handleReplayComplete}
-              highlightBotId={user ? `${user.username}_bot` : undefined}
+              highlightBotId={user?.username}
             />
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center gap-6 bg-[#1a1a2e]">

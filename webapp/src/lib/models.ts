@@ -83,6 +83,7 @@ export async function createUser(username: string, email: string, password: stri
     email,
     password_hash: await hashPassword(password),
     is_admin: isAdmin,
+    is_whitelisted: isAdmin,
     created_at: new Date(),
   };
   const result = await db.collection('users').insertOne(doc);
@@ -512,6 +513,8 @@ export interface SettingsDoc {
   updated_at: Date;
 }
 
+const TESTING_PHASE_SETTING_KEY = 'testing_phase_enabled';
+
 export async function getSetting<T = any>(key: string): Promise<T | null> {
   const db = await getDb();
   const doc = await db.collection<SettingsDoc>('settings').findOne({ key });
@@ -525,4 +528,13 @@ export async function setSetting(key: string, value: any) {
     { $set: { key, value, updated_at: new Date() } },
     { upsert: true }
   );
+}
+
+export async function getTestingPhaseEnabled(): Promise<boolean> {
+  const enabled = await getSetting<boolean>(TESTING_PHASE_SETTING_KEY);
+  return enabled === true;
+}
+
+export async function setTestingPhaseEnabled(enabled: boolean) {
+  await setSetting(TESTING_PHASE_SETTING_KEY, enabled);
 }

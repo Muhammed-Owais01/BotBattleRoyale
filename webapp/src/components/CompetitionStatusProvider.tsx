@@ -14,6 +14,7 @@ export interface CompetitionStatus {
   is_matches?: boolean;
   coding_deadline?: number | null;
   submissions_locked?: boolean;
+  testing_phase_enabled?: boolean;
 }
 
 interface CompetitionStatusContextValue {
@@ -49,7 +50,7 @@ export function CompetitionStatusProvider({ children }: { children: React.ReactN
         const d = evt?.data;
         if (!d) return;
         const phase = typeof d.phase === 'string' ? d.phase : 'setup';
-        setStatus({
+        setStatus((prev) => ({
           active: phase !== 'setup' && phase !== 'completed',
           tournament_id: d.id,
           tournament_name: d.name,
@@ -59,7 +60,8 @@ export function CompetitionStatusProvider({ children }: { children: React.ReactN
           is_matches: phase.endsWith('_matches'),
           coding_deadline: d.coding_deadline ?? null,
           submissions_locked: Boolean(d.submissions_locked),
-        });
+          testing_phase_enabled: prev?.testing_phase_enabled,
+        }));
       };
 
       socket.on('competition:update', onCompetitionUpdate);

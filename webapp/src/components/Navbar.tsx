@@ -15,8 +15,8 @@ export default function Navbar() {
 
   const links = [];
 
-  // Show all links if competition is active OR user is whitelisted/admin
-  const showAll = status?.active === true || user?.is_whitelisted || user?.is_admin;
+  // Show all links if competition day is active or the current user is admin.
+  const showAll = status?.active === true || user?.is_admin;
 
   if (showAll) {
     links.push({ href: '/playground', label: 'Playground', icon: FlaskConical });

@@ -35,10 +35,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const { code, bot_name } = await req.json();
-  if (!code || !bot_name) {
-    return NextResponse.json({ error: 'Missing bot_name or code' }, { status: 400 });
+  const { code } = await req.json();
+  if (!code) {
+    return NextResponse.json({ error: 'Missing code' }, { status: 400 });
   }
+
+  const botName = user.username;
 
   // Validate
   try {
@@ -65,7 +67,7 @@ export async function POST(req: Request) {
   }
 
   await deactivateUserBots(user.id);
-  const submission = await createSubmission(user.id, bot_name, code);
+  const submission = await createSubmission(user.id, botName, code);
   const dict = await submissionToDict(submission);
   return NextResponse.json({ bot: dict, message: 'Bot submitted successfully!' }, { status: 201 });
 }

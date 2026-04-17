@@ -15,7 +15,7 @@ export async function POST(req: Request) {
       try {
         const user = await findUserById(payload.user_id);
         if (user) {
-          botId = `${user.username}_bot`;
+          botId = user.username;
         }
       } catch {
         // DB unreachable — continue with default botId for local dev

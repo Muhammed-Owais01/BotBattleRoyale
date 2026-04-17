@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Shield, Users, FileCode, Play, Trophy,
-  Calendar, Hash, ChevronDown, ChevronUp, Swords, RefreshCw,
+  Calendar, Hash, Swords, RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getBotSpritePath } from '@/lib/botSprite';
@@ -23,6 +23,10 @@ export default function AdminPage() {
   const [runningComp, setRunningComp] = useState(false);
   const [compResult, setCompResult] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [testingPhaseEnabled, setTestingPhaseEnabled] = useState(false);
+  const [savingTestingPhase, setSavingTestingPhase] = useState(false);
+  const [competitionDayEnabled, setCompetitionDayEnabled] = useState(false);
+  const [savingCompetitionDay, setSavingCompetitionDay] = useState(false);
 
   const headers = useCallback(() => ({ Authorization: `Bearer ${token}` }), [token]);
 
@@ -38,6 +42,18 @@ export default function AdminPage() {
       if (subRes.ok) { const d = await subRes.json(); setSubmissions(d.submissions ?? []); }
       if (usrRes.ok) { const d = await usrRes.json(); setUsers(d.users ?? []); }
       if (compRes.ok) { const d = await compRes.json(); setCompetitions(d.competitions ?? []); }
+
+      const testingRes = await fetch('/api/admin/testing-phase', { headers: headers() });
+      if (testingRes.ok) {
+        const d = await testingRes.json();
+        setTestingPhaseEnabled(Boolean(d.testing_phase_enabled));
+      }
+
+      const compDayRes = await fetch('/api/admin/competition-day', { headers: headers() });
+      if (compDayRes.ok) {
+        const d = await compDayRes.json();
+        setCompetitionDayEnabled(Boolean(d.competition_day_enabled));
+      }
     } catch {}
     setLoading(false);
   }, [token, headers]);
@@ -65,6 +81,54 @@ export default function AdminPage() {
       toast.error(err.message || 'Competition failed');
     } finally {
       setRunningComp(false);
+    }
+  };
+
+  const toggleTestingPhase = async () => {
+    if (!token || savingTestingPhase) return;
+    const nextEnabled = !testingPhaseEnabled;
+    setSavingTestingPhase(true);
+    try {
+      const res = await fetch('/api/admin/testing-phase', {
+        method: 'POST',
+        headers: { ...headers(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ testing_phase_enabled: nextEnabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update testing phase');
+      setTestingPhaseEnabled(Boolean(data.testing_phase_enabled));
+      toast.success(nextEnabled
+        ? 'Testing phase enabled. Practice Round selector is now available in Playground.'
+        : 'Testing phase disabled. Practice Round selector is now hidden.');
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update testing phase');
+    } finally {
+      setSavingTestingPhase(false);
+    }
+  };
+
+  const toggleCompetitionDay = async () => {
+    if (!token || savingCompetitionDay) return;
+    const nextEnabled = !competitionDayEnabled;
+    setSavingCompetitionDay(true);
+    try {
+      const res = await fetch('/api/admin/competition-day', {
+        method: 'POST',
+        headers: { ...headers(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ competition_day_enabled: nextEnabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update competition day');
+      setCompetitionDayEnabled(Boolean(data.competition_day_enabled));
+      toast.success(nextEnabled
+        ? 'Competition day enabled. Playground access is now open.'
+        : 'Competition day disabled. Non-admin users return to character selection.');
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update competition day');
+    } finally {
+      setSavingCompetitionDay(false);
     }
   };
 
@@ -124,6 +188,50 @@ export default function AdminPage() {
           {runningComp ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
           {runningComp ? 'Running...' : 'Run Now'}
         </button>
+      </div>
+
+      {/* Testing Phase Toggle */}
+      <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
+        <div className="flex-1">
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-1">Testing Phase</h2>
+          <p className="text-sm text-mc-textMuted">
+            Enable only the Practice Round selector on Playground.
+          </p>
+        </div>
+        <label className="flex items-center gap-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={testingPhaseEnabled}
+            onChange={toggleTestingPhase}
+            disabled={savingTestingPhase}
+            className="w-4 h-4 accent-mc-grass"
+          />
+          <span className={`font-pixel text-xs ${testingPhaseEnabled ? 'text-mc-grass' : 'text-mc-textMuted'}`}>
+            {savingTestingPhase ? 'UPDATING...' : testingPhaseEnabled ? 'ENABLED' : 'DISABLED'}
+          </span>
+        </label>
+      </div>
+
+      {/* Competition Day Toggle */}
+      <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
+        <div className="flex-1">
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-1">Competition Day</h2>
+          <p className="text-sm text-mc-textMuted">
+            Enable or disable Playground access for normal users.
+          </p>
+        </div>
+        <label className="flex items-center gap-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={competitionDayEnabled}
+            onChange={toggleCompetitionDay}
+            disabled={savingCompetitionDay}
+            className="w-4 h-4 accent-mc-gold"
+          />
+          <span className={`font-pixel text-xs ${competitionDayEnabled ? 'text-mc-gold' : 'text-mc-textMuted'}`}>
+            {savingCompetitionDay ? 'UPDATING...' : competitionDayEnabled ? 'ENABLED' : 'DISABLED'}
+          </span>
+        </label>
       </div>
 
       {/* Competition Result Viewer */}

@@ -762,7 +762,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const stateRef = useRef({
     frameIndex: 0,
     playing: true,
-    speed: 1,
+    speed: 0.5,
     elapsed: 0,
     particles: [] as Particle[],
     blastMarks: [] as {
@@ -791,7 +791,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(0.5);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<LegendDetail | null>(null);
   const [rankAnimations, setRankAnimations] = useState<Record<string, 'rank-up' | 'rank-down'>>({});

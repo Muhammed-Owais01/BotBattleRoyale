@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Play, Upload,
-  Bot, RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette, Lock,
+  RefreshCw, Code2, Eye, Trophy, AlertTriangle, Palette, Lock,
   BookOpen,
 } from 'lucide-react';
 import { ROUND_DOCS } from '@/lib/round-docs';
@@ -22,6 +22,11 @@ type ArenaTheme = 'moss_block' | 'end_stone';
 const THEME_LABELS: Record<ArenaTheme, string> = {
   moss_block: 'Moss',
   end_stone: 'End Stone',
+};
+
+const REPLAYER_BOX_STYLE = {
+  height: '700px',
+  maxHeight: 'calc(100vh - 250px)',
 };
 
 interface BotSubmission {
@@ -44,7 +49,6 @@ export default function PlaygroundPage() {
   const { user, token, loading: authLoading } = useAuth();
   const { status } = useCompetitionStatus();
   const [code, setCode] = useState('');
-  const [botName, setBotName] = useState('my_bot');
   const [bots, setBots] = useState<BotSubmission[]>([]);
   const [gameResult, setGameResult] = useState<GameResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -57,6 +61,9 @@ export default function PlaygroundPage() {
   const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
   const [practiceRound, setPracticeRound] = useState<1 | 2 | 3>(1);
   const [showDocs, setShowDocs] = useState(false);
+  const [editorHeightPx, setEditorHeightPx] = useState<number | null>(null);
+  const arenaTopSectionRef = useRef<HTMLDivElement | null>(null);
+  const testingPhaseEnabled = status?.testing_phase_enabled === true;
 
   // React to shared competition status updates.
   useEffect(() => {
@@ -107,9 +114,23 @@ export default function PlaygroundPage() {
 
   useEffect(() => {
     if (user?.username && user?.selected_sprite) {
-      updateBotSpriteRegistry({ [`${user.username}_bot`]: user.selected_sprite });
+      updateBotSpriteRegistry({
+        [user.username]: user.selected_sprite,
+        [`${user.username}_bot`]: user.selected_sprite,
+      });
     }
   }, [user]);
+
+  useEffect(() => {
+    const measureEditorHeight = () => {
+      if (!arenaTopSectionRef.current) return;
+      setEditorHeightPx(arenaTopSectionRef.current.offsetHeight);
+    };
+
+    measureEditorHeight();
+    window.addEventListener('resize', measureEditorHeight);
+    return () => window.removeEventListener('resize', measureEditorHeight);
+  }, [gameResult, practiceRound, showEditor]);
 
   const runGame = async () => {
     if (running) return;
@@ -123,7 +144,7 @@ export default function PlaygroundPage() {
       const res = await fetch('/api/playground/run', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ code, bot_name: botName, round_number: practiceRound }),
+        body: JSON.stringify({ code, round_number: practiceRound }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -133,7 +154,8 @@ export default function PlaygroundPage() {
       }
       setGameResult(data);
       if (data.botErrors && data.botErrors.length > 0) {
-        const userErrors = data.botErrors.filter((e: any) => e.bot.includes('_bot'));
+        const userBotIds = new Set([user?.username, `${user?.username}_bot`]);
+        const userErrors = data.botErrors.filter((e: any) => userBotIds.has(e.bot));
         if (userErrors.length > 0) {
           toast('Your bot had runtime errors during the game — check warnings below', { icon: '⚠️' });
         }
@@ -155,7 +177,7 @@ export default function PlaygroundPage() {
       const res = await fetch('/api/bots', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ code, bot_name: botName }),
+        body: JSON.stringify({ code }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -184,7 +206,6 @@ export default function PlaygroundPage() {
       return;
     }
     setCode(liveSubmission.code);
-    setBotName(liveSubmission.bot_name);
     setShowEditor(true);
     toast.success('Live bot code loaded into editor');
   };
@@ -229,32 +250,20 @@ export default function PlaygroundPage() {
     <div className="max-w-[1800px] mx-auto px-6 py-6 font-mono">
       {/* Top Toolbar */}
       <div className="flex items-center gap-4 flex-wrap mb-6 bg-mc-stone mc-block-border px-4 py-3">
-        <div className="flex items-center gap-3">
-          <div className="bg-mc-black mc-block-border p-2">
-            <Bot className="w-5 h-5 text-mc-grass" />
+        {testingPhaseEnabled && (
+          <div className="flex items-center gap-2">
+            <label className="font-pixel text-xs text-mc-textMuted">Practice Round</label>
+            <select
+              value={practiceRound}
+              onChange={(e) => setPracticeRound(Number(e.target.value) as 1 | 2 | 3)}
+              className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-2 focus:outline-none"
+            >
+              <option value={1}>Round 1</option>
+              <option value={2}>Round 2</option>
+              <option value={3}>Round 3</option>
+            </select>
           </div>
-          <input
-            value={botName}
-            onChange={e => setBotName(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
-            className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-4 py-2 max-w-[220px] focus:outline-none focus:shadow-mc-glow"
-            placeholder="bot_name"
-          />
-        </div>
-
-        <div className="h-8 w-[1px] bg-mc-border mx-2" />
-
-        <div className="flex items-center gap-2">
-          <label className="font-pixel text-xs text-mc-textMuted">Practice Round</label>
-          <select
-            value={practiceRound}
-            onChange={(e) => setPracticeRound(Number(e.target.value) as 1 | 2 | 3)}
-            className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-2 focus:outline-none"
-          >
-            <option value={1}>Round 1</option>
-            <option value={2}>Round 2</option>
-            <option value={3}>Round 3</option>
-          </select>
-        </div>
+        )}
 
         <div className="flex gap-3 items-center">
           <button onClick={() => setShowEditor(!showEditor)}
@@ -366,8 +375,8 @@ export default function PlaygroundPage() {
         {/* Code Editor (collapsible side panel) */}
         {showEditor && (
           <div className="lg:w-[480px] xl:w-[540px] flex-shrink-0 flex flex-col gap-3">
-            <div className="flex-1 min-h-[300px] bg-mc-black mc-block-border-inset overflow-hidden"
-              style={{ height: 'calc(100vh - 180px)', maxHeight: '750px' }}>
+            <div className="bg-mc-black mc-block-border-inset overflow-hidden"
+              style={{ height: editorHeightPx ? `${editorHeightPx}px` : '700px' }}>
               <MonacoEditor
                 height="100%"
                 defaultLanguage="javascript"
@@ -399,72 +408,77 @@ export default function PlaygroundPage() {
 
         {/* Game Viewer */}
         <div className="flex-1 flex flex-col gap-4 min-w-0">
-          {/* Battle Arena label bar */}
-          <div className="mc-block-border shadow-mc-raised bg-mc-black overflow-hidden">
-            <div className="bg-mc-black border-b-2 border-mc-grass px-3 py-1">
-              <span className="font-pixel text-xs text-mc-grass">⚔ Battle Arena</span>
-            </div>
-            <div className="px-3 py-1 border-b border-mc-border bg-mc-stone/60">
-              <span className="font-pixel text-[10px] text-mc-textMuted">
-                Round {practiceRound} rules active. Live events are disabled in Playground.
-              </span>
-            </div>
-            <div className="flex items-center gap-4 px-4 py-2">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-mc-redstone animate-pulse" />
-                <h2 className="font-pixel text-xs text-mc-textPrimary tracking-widest">
-                  Live Battle Feed
-                </h2>
+          <div ref={arenaTopSectionRef} className="flex flex-col gap-4">
+            {/* Battle Arena label bar */}
+            <div className="mc-block-border shadow-mc-raised bg-mc-black overflow-hidden">
+              <div className="bg-mc-black border-b-2 border-mc-grass px-3 py-1">
+                <span className="font-pixel text-xs text-mc-grass">⚔ Battle Arena</span>
               </div>
-              {gameResult && (
-                <div className="ml-auto flex items-center gap-3">
-                  <span className="font-pixel text-xs bg-mc-stone mc-block-border px-2 py-1 text-mc-textMuted">
-                    TURNS: {gameResult.total_turns}
-                  </span>
-                  <span className="font-pixel text-xs bg-mc-stone mc-block-border px-2 py-1 text-mc-textMuted">
-                    ENTITIES: {gameResult.results.length}
-                  </span>
+              <div className="px-3 py-1 border-b border-mc-border bg-mc-stone/60 flex flex-wrap items-center gap-2 justify-between">
+                <span className="font-pixel text-[10px] text-mc-textMuted">
+                  Round {practiceRound} rules active. Live events are disabled in Playground.
+                </span>
+                <span className="font-pixel text-[10px] text-mc-gold bg-mc-black mc-block-border px-2 py-0.5">
+                  Bot Name: {user.username}
+                </span>
+              </div>
+              <div className="flex items-center gap-4 px-4 py-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 bg-mc-redstone animate-pulse" />
+                  <h2 className="font-pixel text-xs text-mc-textPrimary tracking-widest">
+                    Live Battle Feed
+                  </h2>
+                </div>
+                {gameResult && (
+                  <div className="ml-auto flex items-center gap-3">
+                    <span className="font-pixel text-xs bg-mc-stone mc-block-border px-2 py-1 text-mc-textMuted">
+                      TURNS: {gameResult.total_turns}
+                    </span>
+                    <span className="font-pixel text-xs bg-mc-stone mc-block-border px-2 py-1 text-mc-textMuted">
+                      ENTITIES: {gameResult.results.length}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mc-block-border shadow-mc-raised bg-mc-black relative group"
+              style={REPLAYER_BOX_STYLE}>
+              {gameResult ? (
+                <GameRenderer
+                  frames={gameResult.frames}
+                  results={gameResult.results}
+                  theme={arenaTheme}
+                  onFrameChange={setCurrentFrameIndex}
+                  highlightBotId={user?.username}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full text-mc-textMuted gap-6">
+                  <div className="bg-mc-stone mc-block-border p-8 animate-float">
+                    <Play className="w-16 h-16 opacity-20" />
+                  </div>
+                  <div className="text-center">
+                    <p className="font-pixel text-sm text-mc-grass mb-2">Architect. Code. Dominate.</p>
+                    <p className="font-mono text-sm text-mc-textMuted">Initialize a simulation to begin combat analysis.</p>
+                  </div>
+                  <div className="flex gap-4 mt-4">
+                    <div className="flex items-center gap-2 font-pixel text-xs text-mc-textMuted">
+                      <kbd className="px-1.5 py-0.5 bg-mc-stone mc-block-border text-mc-textPrimary">F</kbd> FULLSCREEN
+                    </div>
+                    <div className="flex items-center gap-2 font-pixel text-xs text-mc-textMuted">
+                      <kbd className="px-1.5 py-0.5 bg-mc-stone mc-block-border text-mc-textPrimary">SPACE</kbd> PLAY/PAUSE
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
-          </div>
-
-          <div className="mc-block-border shadow-mc-raised bg-mc-black relative group"
-            style={{ height: '700px', maxHeight: 'calc(100vh - 250px)' }}>
-            {gameResult ? (
-              <GameRenderer
-                frames={gameResult.frames}
-                results={gameResult.results}
-                theme={arenaTheme}
-                onFrameChange={setCurrentFrameIndex}
-                highlightBotId={user ? `${user.username}_bot` : undefined}
+              {/* Skill Tree Tray — overlays on right edge */}
+              <SkillTreeTray
+                gameResult={gameResult}
+                currentFrameIndex={currentFrameIndex}
+                userBotId={user?.username}
+                roundNumber={practiceRound}
               />
-            ) : (
-              <div className="flex flex-col items-center justify-center h-full text-mc-textMuted gap-6">
-                <div className="bg-mc-stone mc-block-border p-8 animate-float">
-                  <Play className="w-16 h-16 opacity-20" />
-                </div>
-                <div className="text-center">
-                  <p className="font-pixel text-sm text-mc-grass mb-2">Architect. Code. Dominate.</p>
-                  <p className="font-mono text-sm text-mc-textMuted">Initialize a simulation to begin combat analysis.</p>
-                </div>
-                <div className="flex gap-4 mt-4">
-                  <div className="flex items-center gap-2 font-pixel text-xs text-mc-textMuted">
-                    <kbd className="px-1.5 py-0.5 bg-mc-stone mc-block-border text-mc-textPrimary">F</kbd> FULLSCREEN
-                  </div>
-                  <div className="flex items-center gap-2 font-pixel text-xs text-mc-textMuted">
-                    <kbd className="px-1.5 py-0.5 bg-mc-stone mc-block-border text-mc-textPrimary">SPACE</kbd> PLAY/PAUSE
-                  </div>
-                </div>
-              </div>
-            )}
-            {/* Skill Tree Tray — overlays on right edge */}
-            <SkillTreeTray
-              gameResult={gameResult}
-              currentFrameIndex={currentFrameIndex}
-              userBotId={user ? `${user.username}_bot` : undefined}
-              roundNumber={practiceRound}
-            />
+            </div>
           </div>
 
           {/* Error Panel */}
@@ -483,8 +497,8 @@ export default function PlaygroundPage() {
 
           {/* In-Game Bot Warnings */}
           {gameResult?.botErrors && gameResult.botErrors.length > 0 && (() => {
-            const userBotId = `${user?.username}_bot`;
-            const userErrors = gameResult.botErrors!.filter(e => e.bot === userBotId);
+            const userBotIds = new Set([user?.username, `${user?.username}_bot`]);
+            const userErrors = gameResult.botErrors!.filter(e => userBotIds.has(e.bot));
             if (userErrors.length === 0) return null;
             const uniqueErrors = new Map<string, { message: string; turns: number[] }>();
             for (const err of userErrors) {
@@ -514,7 +528,7 @@ export default function PlaygroundPage() {
           })()}
 
           {/* Results Table */}
-          {gameResult && gameResult.results.length > 0 && (
+          {/* {gameResult && gameResult.results.length > 0 && (
             <div className="bg-mc-cobble mc-block-border overflow-hidden">
               <div className="bg-mc-black font-pixel text-xs text-mc-grass px-3 py-2 border-b-2 border-mc-grass flex items-center justify-between">
                 <span>Simulation Rankings</span>
@@ -566,7 +580,7 @@ export default function PlaygroundPage() {
                 </table>
               </div>
             </div>
-          )}
+          )} */}
         </div>
       </div>
     </div>
