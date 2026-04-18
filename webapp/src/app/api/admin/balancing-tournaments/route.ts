@@ -13,6 +13,7 @@ import * as path from 'path';
 import { TournamentGame } from '@/lib/game-engine';
 import { buildRoundGameConfig } from '@/lib/round-rules';
 import { analyzeMatch, aggregateTournamentStats, saveBalancingLog, type MatchStats } from '@/lib/balancing-logger';
+import { getFixedMapsConfig, getLayoutForRound } from '@/lib/fixed-maps';
 
 // ── Configuration ──────────────────────────────────────────────────────────
 
@@ -82,16 +83,23 @@ function runSingleMatch(
   roundNumber: 1 | 2 | 3,
   botEntries: { code: string; botId: string }[],
   maxTurns: number,
+  fixedMaps: Awaited<ReturnType<typeof getFixedMapsConfig>>,
 ): MatchStats {
+  const spawnLayout = getLayoutForRound(fixedMaps, roundNumber, 'spawn');
+  const battleLayout = getLayoutForRound(fixedMaps, roundNumber, 'battle');
+
   // Build config with vision limit DISABLED (Infinity)
   const spawnConfig = {
     ...buildRoundGameConfig(roundNumber, { includeLiveEvents: false }),
     visionRadius: Infinity, // DISABLE vision limit for testing
+    fixedLayout: spawnLayout,
+    ...(spawnLayout.tunnelPos ? { tunnelPos: spawnLayout.tunnelPos } : {}),
   };
   
   const mainConfig = {
     ...buildRoundGameConfig(roundNumber, { includeLiveEvents: true }),
     visionRadius: Infinity, // DISABLE vision limit for testing
+    fixedLayout: battleLayout,
   };
   
   // Run spawn phase
@@ -125,6 +133,7 @@ function runSingleMatch(
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    const fixedMaps = await getFixedMapsConfig();
     
     // Configuration from request body or defaults
     const tournamentsToRun = body.tournaments ?? 5;
@@ -200,6 +209,7 @@ export async function POST(request: Request) {
               roundNumber,
               matchBots.map(b => ({ code: b.code, botId: b.botId })),
               maxTurnsPerMatch,
+              fixedMaps,
             );
             
             allMatchStats.push(matchStats);

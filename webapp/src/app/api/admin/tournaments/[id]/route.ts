@@ -5,6 +5,7 @@ import { getTournament, updateMatchResult, saveCarriedLevels } from '@/lib/tourn
 import type { MatchResult, CarriedLevel, TournamentRound } from '@/lib/tournament';
 import { TournamentGame, compactFrames, getLevelBonuses, playbackSecondsToMaxTurns } from '@/lib/game-engine';
 import { buildRoundGameConfig } from '@/lib/round-rules';
+import { getFixedMapsConfig, getLayoutForRound } from '@/lib/fixed-maps';
 import { writeMainMapDebugLog } from '@/lib/match-debug';
 import { publishRealtimeEvent } from '@/lib/realtime-publisher';
 
@@ -158,8 +159,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       ? twoMinuteMaxTurns
       : Math.min(configuredMaxTurns, twoMinuteMaxTurns);
 
-    const spawnPhaseConfig = buildRoundGameConfig(round_number, { includeLiveEvents: false });
-    const mainBattleConfig = buildRoundGameConfig(round_number, { includeLiveEvents: true });
+    const fixedMaps = await getFixedMapsConfig();
+    const spawnLayout = getLayoutForRound(fixedMaps, round_number as 1 | 2 | 3, 'spawn');
+    const battleLayout = getLayoutForRound(fixedMaps, round_number as 1 | 2 | 3, 'battle');
+
+    const spawnPhaseConfig = {
+      ...buildRoundGameConfig(round_number, { includeLiveEvents: false }),
+      fixedLayout: spawnLayout,
+      ...(spawnLayout.tunnelPos ? { tunnelPos: spawnLayout.tunnelPos } : {}),
+    };
+    const mainBattleConfig = {
+      ...buildRoundGameConfig(round_number, { includeLiveEvents: true }),
+      fixedLayout: battleLayout,
+    };
 
     // ── Phase 1: Run spawn phases for all bots (with carried levels) ──
     const spawnResult = TournamentGame.runSpawnPhase(botEntries, carriedLevels, spawnPhaseConfig);

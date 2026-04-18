@@ -7,6 +7,7 @@ import {
   parseSkillAction, SKILL_TREE_CLIENT, SKILL_POINTS_PER_LEVEL,
   type SkillDefinition,
 } from './skill-tree';
+import type { FixedMapLayout } from './map-layout-types';
 
 // ── Constants ───────────────────────────────────────────────────
 const GRID_W = 59;
@@ -478,6 +479,8 @@ export interface HeadlessGameConfig {
   roundNumber?: 1 | 2 | 3;
   /** Playground-only: total chest tiles; exactly one holds the relic. */
   practiceChestCount?: number;
+  /** Optional deterministic map layout (used by admin map editor). */
+  fixedLayout?: FixedMapLayout;
 }
 
 export interface SpawnPhaseResult {
@@ -859,7 +862,7 @@ export class HeadlessGame {
   private lavaEndedTurn: number | null = null;
 
   // ── Spawn mode state ──
-  private cfg: Required<HeadlessGameConfig>;
+  private cfg: Omit<Required<HeadlessGameConfig>, 'fixedLayout'> & { fixedLayout?: FixedMapLayout };
   private tunnelPos: { x: number; y: number } | null = null;
   private botExitedTunnel = false;
   private botErrors: { bot: string; turn: number; message: string }[] = [];
@@ -952,16 +955,20 @@ export class HeadlessGame {
     if (this.cfg.spawnMode && this.cfg.tunnelPos) {
       this.tunnelPos = this.cfg.tunnelPos;
     }
-    this.generateWalls();
-    this.generateObstacles();
-    this.spawnItems(this.cfg.itemCount);
-    this.spawnTreasures(this.cfg.treasureCount);
-    this.spawnExpBottles(this.cfg.expBottleCount);
-    if (this.isEnemyTypeEnabled('creeper')) this.spawnCreepers(this.cfg.creeperCount);
-    if (this.isEnemyTypeEnabled('ghast')) this.spawnGhasts(GHAST_INITIAL_COUNT);
-    if (this.isEnemyTypeEnabled('spider')) this.spawnSpiders(SPIDER_INITIAL_COUNT);
-    const chestN = this.cfg.practiceChestCount ?? 0;
-    if (chestN > 0) this.spawnPracticeChests(chestN);
+    if (this.cfg.fixedLayout) {
+      this.applyFixedLayout(this.cfg.fixedLayout);
+    } else {
+      this.generateWalls();
+      this.generateObstacles();
+      this.spawnItems(this.cfg.itemCount);
+      this.spawnTreasures(this.cfg.treasureCount);
+      this.spawnExpBottles(this.cfg.expBottleCount);
+      if (this.isEnemyTypeEnabled('creeper')) this.spawnCreepers(this.cfg.creeperCount);
+      if (this.isEnemyTypeEnabled('ghast')) this.spawnGhasts(GHAST_INITIAL_COUNT);
+      if (this.isEnemyTypeEnabled('spider')) this.spawnSpiders(SPIDER_INITIAL_COUNT);
+      const chestN = this.cfg.practiceChestCount ?? 0;
+      if (chestN > 0) this.spawnPracticeChests(chestN);
+    }
   }
 
   // ── Map generation ────────────────────────────────────────────
@@ -1106,6 +1113,150 @@ export class HeadlessGame {
     for (let i = 0; i < placed.length; i++) {
       const [x, y] = placed[i];
       this.items.set(this.key(x, y), { type: i === relicIdx ? 'chest' : 'chest_empty' });
+    }
+  }
+
+  private applyFixedLayout(layout: FixedMapLayout) {
+    const clampedBounds = {
+      minX: Math.max(1, Math.min(layout.bounds.minX, GRID_W - 2)),
+      maxX: Math.max(1, Math.min(layout.bounds.maxX, GRID_W - 2)),
+      minY: Math.max(1, Math.min(layout.bounds.minY, GRID_H - 2)),
+      maxY: Math.max(1, Math.min(layout.bounds.maxY, GRID_H - 2)),
+    };
+    this.bounds = {
+      minX: Math.min(clampedBounds.minX, clampedBounds.maxX),
+      maxX: Math.max(clampedBounds.minX, clampedBounds.maxX),
+      minY: Math.min(clampedBounds.minY, clampedBounds.maxY),
+      maxY: Math.max(clampedBounds.minY, clampedBounds.maxY),
+    };
+
+    this.walls.clear();
+    this.obstacles.clear();
+    this.items.clear();
+    this.creepers = [];
+    this.ghasts = [];
+    this.spiders = [];
+
+    for (const [x, y] of layout.walls) {
+      if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) continue;
+      this.walls.add(this.key(x, y));
+    }
+
+    // Ensure hard border walls always exist for safe movement bounds.
+    for (let x = 0; x < GRID_W; x++) {
+      this.walls.add(this.key(x, 0));
+      this.walls.add(this.key(x, GRID_H - 1));
+    }
+    for (let y = 0; y < GRID_H; y++) {
+      this.walls.add(this.key(0, y));
+      this.walls.add(this.key(GRID_W - 1, y));
+    }
+
+    for (const obs of layout.obstacles) {
+      if (obs.x < 0 || obs.x >= GRID_W || obs.y < 0 || obs.y >= GRID_H) continue;
+      const k = this.key(obs.x, obs.y);
+      if (this.walls.has(k)) continue;
+      this.obstacles.set(k, {
+        type: obs.type,
+        hp: obs.type === 'rock' ? Math.max(1, Math.round(obs.hp ?? 40)) : 0,
+        ...(obs.type === 'ramp' && obs.direction ? { direction: obs.direction } : {}),
+      });
+    }
+
+    for (const item of layout.items) {
+      if (item.x < 0 || item.x >= GRID_W || item.y < 0 || item.y >= GRID_H) continue;
+      const k = this.key(item.x, item.y);
+      if (this.walls.has(k) || this.obstacles.has(k)) continue;
+      this.items.set(k, { type: item.type });
+    }
+
+    if (this.cfg.spawnMode && layout.tunnelPos) {
+      this.tunnelPos = {
+        x: Math.max(1, Math.min(layout.tunnelPos.x, GRID_W - 2)),
+        y: Math.max(1, Math.min(layout.tunnelPos.y, GRID_H - 2)),
+      };
+    }
+
+    const occupied = new Set<string>();
+    const markStatic = (x: number, y: number) => occupied.add(this.key(x, y));
+    this.walls.forEach((_, k) => occupied.add(k));
+    this.obstacles.forEach((_, k) => occupied.add(k));
+
+    if (this.isEnemyTypeEnabled('creeper')) {
+      for (const c of layout.creepers) {
+        const x = Math.round(c.x);
+        const y = Math.round(c.y);
+        const k = this.key(x, y);
+        if (x < 1 || x >= GRID_W - 1 || y < 1 || y >= GRID_H - 1) continue;
+        if (occupied.has(k)) continue;
+        const waypoints = this.generatePatrolWaypoints(x, y);
+        this.creepers.push({
+          id: this.nextCreeperId++,
+          x,
+          y,
+          hp: CREEPER_HP,
+          alive: true,
+          fuse: -1,
+          targetBot: null,
+          prevX: x,
+          prevY: y,
+          state: 'idle',
+          spawnX: x,
+          spawnY: y,
+          patrolWaypoints: waypoints,
+          patrolIndex: 0,
+        });
+        markStatic(x, y);
+      }
+    }
+
+    if (this.isEnemyTypeEnabled('ghast')) {
+      const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (const g of layout.ghasts) {
+        const x = Math.round(g.x);
+        const y = Math.round(g.y);
+        const k = this.key(x, y);
+        if (x < 1 || x >= GRID_W - 1 || y < 1 || y >= GRID_H - 1) continue;
+        if (occupied.has(k)) continue;
+        this.ghasts.push({
+          id: this.nextGhastId++,
+          x,
+          y,
+          hp: GHAST_HP,
+          maxHp: GHAST_HP,
+          alive: true,
+          targetBot: null,
+          fireCooldown: 0,
+          patrolDirection: dirs[randInt(0, dirs.length - 1)],
+          moveTimer: 0,
+          facing: 1,
+        });
+        markStatic(x, y);
+      }
+    }
+
+    if (this.isEnemyTypeEnabled('spider')) {
+      const dirs: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (const s of layout.spiders) {
+        const x = Math.round(s.x);
+        const y = Math.round(s.y);
+        const k = this.key(x, y);
+        if (x < 1 || x >= GRID_W - 1 || y < 1 || y >= GRID_H - 1) continue;
+        if (occupied.has(k)) continue;
+        this.spiders.push({
+          id: this.nextSpiderId++,
+          x,
+          y,
+          hp: SPIDER_HP,
+          maxHp: SPIDER_HP,
+          alive: true,
+          targetBot: null,
+          attackCooldown: 0,
+          patrolDirection: dirs[randInt(0, dirs.length - 1)],
+          moveTimer: 0,
+        });
+        markStatic(x, y);
+      }
     }
   }
 
@@ -4091,7 +4242,7 @@ export class TournamentGame {
     const spawnStates: Record<string, SpawnPhaseResult> = {};
 
     for (const entry of botEntries) {
-      const tunnelPos = { x: GRID_W - 2, y: Math.floor(GRID_H / 2) };
+      const tunnelPos = spawnConfig?.tunnelPos ?? { x: GRID_W - 2, y: Math.floor(GRID_H / 2) };
       const spawnGame = new HeadlessGame({
         ...spawnConfig,
         spawnMode: true,

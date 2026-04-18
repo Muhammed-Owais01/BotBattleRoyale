@@ -3,6 +3,7 @@ import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS, playbackSecondsToMaxTurns } from '@/lib/game-engine';
 import { buildRoundGameConfig, normalizeRoundNumber } from '@/lib/round-rules';
+import { getFixedMapsConfig, getLayoutForRound } from '@/lib/fixed-maps';
 
 const PLAYGROUND_MAX_SECONDS = 120;
 const PLAYGROUND_MAX_TURNS = playbackSecondsToMaxTurns(PLAYGROUND_MAX_SECONDS);
@@ -94,9 +95,13 @@ export async function POST(req: Request) {
 
   // Step 3: Run the full simulation
   try {
+    const fixedMaps = await getFixedMapsConfig();
+    const battleLayout = getLayoutForRound(fixedMaps, roundNumber, 'battle');
+
     const game = new HeadlessGame({
       ...buildRoundGameConfig(roundNumber, { includeLiveEvents: true }),
       maxTurns: PLAYGROUND_MAX_TURNS,
+      fixedLayout: battleLayout,
       // Allow playground toggles to override live-event activation when requested
       ...(typeof tnt_event_active === 'boolean' ? { bombEventActive: tnt_event_active } : {}),
       ...(typeof lava_event_active === 'boolean' ? { lavaEventActive: lava_event_active } : {}),

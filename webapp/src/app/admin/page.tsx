@@ -6,7 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import dynamic from 'next/dynamic';
 import {
   Shield, Users, FileCode, Play, Trophy,
-  Calendar, Hash, Swords, RefreshCw,
+  Calendar, Hash, Swords, RefreshCw, Map,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getBotSpritePath } from '@/lib/botSprite';
@@ -174,6 +174,20 @@ export default function AdminPage() {
         <button onClick={() => router.push('/admin/tournament')}
           className="mc-btn mc-btn-gold flex items-center gap-2">
           <Trophy className="w-4 h-4" /> Open Tournament
+        </button>
+      </div>
+
+      {/* Map Editor Link */}
+      <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
+        <div className="flex-1">
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-1 flex items-center gap-2">
+            <Map className="w-5 h-5 text-mc-gold" /> Fixed Map Editor
+          </h2>
+          <p className="text-sm text-mc-textMuted">Design deterministic spawn and battle maps per round for simulation and live tournament runs.</p>
+        </div>
+        <button onClick={() => router.push('/admin/map-editor')}
+          className="mc-btn mc-btn-gold flex items-center gap-2">
+          <Map className="w-4 h-4" /> Open Map Editor
         </button>
       </div>
 
