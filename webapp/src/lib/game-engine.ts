@@ -2608,6 +2608,33 @@ export class HeadlessGame {
     if (this.walls.has(pk) || this.tempWalls.has(pk)) {
       dmg += WALL_PUSH_DMG;
     } else {
+      const blockingBot = this.bots.find(
+        b => b.alive && b.id !== target.id && b.x === pushX && b.y === pushY,
+      );
+
+      if (blockingBot) {
+        // Destination occupied by another bot: treat as collision and never overlap entities.
+        dmg += WALL_PUSH_DMG;
+        const chainDmg = 10;
+        blockingBot.lastDamagedBy = bot.id;
+        const chainActual = blockingBot.applyDamage(chainDmg);
+        bot.damage_dealt += chainActual;
+        this.events.push({ type: 'damage', attacker: bot.id, target: blockingBot.id, amount: chainDmg, pos: [pushX, pushY] });
+        if (!blockingBot.alive) {
+          bot.kills++;
+          this.awardKillXP(bot, blockingBot);
+          this.eliminate(blockingBot, `crushed by ${bot.id}`);
+        }
+      } else {
+        const creeperAtDest = this.creepers.find(c => c.alive && c.x === pushX && c.y === pushY);
+        if (creeperAtDest) {
+          dmg += WALL_PUSH_DMG;
+          this.damageCreeperAt(pushX, pushY, 10, bot);
+        } else {
+          const enemyAtDest = this.damageEnemyAt(pushX, pushY, 10, bot.id);
+          if (enemyAtDest) {
+            dmg += WALL_PUSH_DMG;
+          } else {
       const obs = this.obstacles.get(pk);
       if (obs?.type === 'rock') {
         dmg += ROCK_PUSH_DMG;
@@ -2657,6 +2684,9 @@ export class HeadlessGame {
           chainTarget.lastDamagedBy = bot.id;
           bot.damage_dealt += 10;
           this.events.push({ type: 'damage', attacker: bot.id, target: chainTarget.id, amount: 10, pos: [pushX, pushY] });
+        }
+      }
+          }
         }
       }
     }
@@ -3491,7 +3521,11 @@ export class HeadlessGame {
           
           if (nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H &&
               !this.walls.has(this.key(nx, ny)) &&
-              !this.obstacles.has(this.key(nx, ny))) {
+              !this.obstacles.has(this.key(nx, ny)) &&
+              !this.bots.some(b => b.alive && b.x === nx && b.y === ny) &&
+              !this.spiders.some(sp => sp.alive && sp.id !== spider.id && sp.x === nx && sp.y === ny) &&
+              !this.creepers.some(c => c.alive && c.x === nx && c.y === ny) &&
+              !this.ghasts.some(g => g.alive && g.x === nx && g.y === ny)) {
             spider.x = nx;
             spider.y = ny;
           }
