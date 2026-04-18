@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
 import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
-import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS } from '@/lib/game-engine';
+import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS, playbackSecondsToMaxTurns } from '@/lib/game-engine';
 import { buildRoundGameConfig, normalizeRoundNumber } from '@/lib/round-rules';
+
+const PLAYGROUND_MAX_SECONDS = 120;
+const PLAYGROUND_MAX_TURNS = playbackSecondsToMaxTurns(PLAYGROUND_MAX_SECONDS);
 
 export async function POST(req: Request) {
   let botId = 'local_bot';
@@ -93,6 +96,7 @@ export async function POST(req: Request) {
   try {
     const game = new HeadlessGame({
       ...buildRoundGameConfig(roundNumber, { includeLiveEvents: true }),
+      maxTurns: PLAYGROUND_MAX_TURNS,
       // Allow playground toggles to override live-event activation when requested
       ...(typeof tnt_event_active === 'boolean' ? { bombEventActive: tnt_event_active } : {}),
       ...(typeof lava_event_active === 'boolean' ? { lavaEventActive: lava_event_active } : {}),
