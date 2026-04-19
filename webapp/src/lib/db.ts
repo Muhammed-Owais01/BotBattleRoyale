@@ -78,6 +78,15 @@ async function ensureIndexes(db: Db): Promise<void> {
   if (ensuredIndexes) return;
   await db.collection('users').createIndex({ username: 1 }, { unique: true });
   await db.collection('users').createIndex({ email: 1 }, { unique: true });
+  await db.collection('match_debug_logs').createIndex(
+    { tournament_id: 1, match_id: 1, round_number: 1, created_at: -1 },
+    { name: 'match_debug_lookup_idx' },
+  );
+  const matchDebugTtlDays = getEnvInt('MATCH_DEBUG_TTL_DAYS', 14);
+  await db.collection('match_debug_logs').createIndex(
+    { created_at: 1 },
+    { expireAfterSeconds: matchDebugTtlDays * 24 * 60 * 60, name: 'match_debug_ttl_idx' },
+  );
   ensuredIndexes = true;
 }
 

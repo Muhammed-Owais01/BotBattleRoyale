@@ -84,6 +84,7 @@ interface Tournament {
 }
 
 interface ReplayViewData {
+  match_id?: string;
   frames: any[];
   results: any[];
   playback_start?: number;
@@ -136,6 +137,8 @@ export default function TournamentPage() {
   const [loadingReplay, setLoadingReplay] = useState<string | null>(null);
   const [replayCache, setReplayCache] = useState<Record<string, ReplayViewData>>({});
   const [latestDebugLogPath, setLatestDebugLogPath] = useState<string | null>(null);
+  const [debugLogCache, setDebugLogCache] = useState<Record<string, any>>({});
+  const [loadingDebugLogMatchId, setLoadingDebugLogMatchId] = useState<string | null>(null);
 
   // Admin playback sync
   const [adminPlaybackReady, setAdminPlaybackReady] = useState(false);
@@ -556,6 +559,29 @@ export default function TournamentPage() {
     setMovingParticipant(null);
   };
 
+  const fetchDebugLog = async (matchId: string, roundNumber?: number, silent = false) => {
+    if (!token || !activeTournament || !matchId) return;
+    if (debugLogCache[matchId]) return;
+    setLoadingDebugLogMatchId(matchId);
+    try {
+      const qs = new URLSearchParams({ match_id: matchId });
+      if (typeof roundNumber === 'number') {
+        qs.set('round_number', String(roundNumber));
+      }
+      const res = await fetch(`/api/admin/tournaments/${activeTournament.id}/debug?${qs.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Debug log not found');
+      setDebugLogCache(prev => ({ ...prev, [matchId]: data.debug_log }));
+      if (!silent) toast.success('Debug log loaded');
+    } catch (e: any) {
+      if (!silent) toast.error(`Debug log: ${e.message}`);
+    } finally {
+      setLoadingDebugLogMatchId(null);
+    }
+  };
+
   const runMatch = async (roundNumber: number, matchId: string, advW?: number, advL?: number) => {
     if (!token || !activeTournament) return;
     setRunningMatch(matchId);
@@ -575,6 +601,7 @@ export default function TournamentPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       const matchData: ReplayViewData = {
+        match_id: matchId,
         frames: data.frames,
         results: data.results,
         playback_start: data.playback_start as number | undefined,
@@ -588,6 +615,7 @@ export default function TournamentPage() {
       if (typeof data.debug_log_path === 'string' && data.debug_log_path.length > 0) {
         setLatestDebugLogPath(data.debug_log_path);
       }
+      void fetchDebugLog(matchId, roundNumber, true);
       await refreshTournament(activeTournament.id);
       toast.success(`Match completed — ${data.total_turns} turns`);
     } catch (e: any) {
@@ -601,9 +629,11 @@ export default function TournamentPage() {
       const cached = replayCache[matchId];
       setViewingMatch({
         ...cached,
+        match_id: matchId,
         round_number: roundNumber ?? cached.round_number,
       });
       setReplayFrameIndex(0);
+      void fetchDebugLog(matchId, roundNumber ?? cached.round_number, true);
       return;
     }
     if (!token || !activeTournament) return;
@@ -617,10 +647,12 @@ export default function TournamentPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No replay found');
       const matchData: ReplayViewData = { frames: data.frames, results: data.results, round_number: roundNumber };
+      matchData.match_id = matchId;
       matchData.live_event_debug = data.live_event_debug;
       setViewingMatch(matchData);
       setReplayFrameIndex(0);
       setReplayCache(prev => ({ ...prev, [matchId]: matchData }));
+      void fetchDebugLog(matchId, roundNumber, true);
     } catch (e: any) {
       toast.error(`Replay: ${e.message}`);
     }
@@ -645,6 +677,7 @@ export default function TournamentPage() {
     replayTurn >= replayLiveEvent.liveEventStartTurn &&
     (replayLiveEvent.liveEventEndTurn == null || replayTurn <= replayLiveEvent.liveEventEndTurn);
   const visibleDebugLogPath = viewingMatch?.debug_log_path ?? latestDebugLogPath;
+  const currentDebugLog = viewingMatch?.match_id ? debugLogCache[viewingMatch.match_id] : null;
 
   const toFileUrl = (localPath: string): string => {
     const slashNormalized = localPath.replace(/\\/g, '/');
@@ -657,6 +690,14 @@ export default function TournamentPage() {
   const openDebugLog = () => {
     if (!visibleDebugLogPath) {
       toast.error('No debug log path available yet');
+      return;
+    }
+    if (visibleDebugLogPath.startsWith('mongo:')) {
+      if (viewingMatch?.match_id) {
+        void fetchDebugLog(viewingMatch.match_id, viewingMatch.round_number);
+      } else {
+        toast.error('No current match selected for debug fetch');
+      }
       return;
     }
     const opened = window.open(toFileUrl(visibleDebugLogPath), '_blank', 'noopener,noreferrer');
@@ -673,6 +714,19 @@ export default function TournamentPage() {
     try {
       await navigator.clipboard.writeText(visibleDebugLogPath);
       toast.success('Debug log path copied');
+    } catch {
+      toast.error('Clipboard copy failed');
+    }
+  };
+
+  const copyDebugLogJson = async () => {
+    if (!currentDebugLog) {
+      toast.error('No debug log loaded yet');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(currentDebugLog, null, 2));
+      toast.success('Debug log JSON copied');
     } catch {
       toast.error('Clipboard copy failed');
     }
@@ -1438,9 +1492,9 @@ export default function TournamentPage() {
                   <button
                     onClick={openDebugLog}
                     className="mc-btn !py-0.5 !px-2 !text-[10px] flex items-center gap-1"
-                    title="Open latest debug log file"
+                    title={visibleDebugLogPath.startsWith('mongo:') ? 'Load latest debug log from Mongo' : 'Open latest debug log file'}
                   >
-                    <ExternalLink className="w-3 h-3" /> Open Log
+                    <ExternalLink className="w-3 h-3" /> {visibleDebugLogPath.startsWith('mongo:') ? 'Load Log' : 'Open Log'}
                   </button>
                   <button
                     onClick={copyDebugLogPath}
@@ -1449,6 +1503,26 @@ export default function TournamentPage() {
                   >
                     <Copy className="w-3 h-3" /> Copy Path
                   </button>
+                  {viewingMatch?.match_id && (
+                    <button
+                      onClick={() => void fetchDebugLog(viewingMatch.match_id!, viewingMatch.round_number)}
+                      disabled={loadingDebugLogMatchId === viewingMatch.match_id}
+                      className="mc-btn !py-0.5 !px-2 !text-[10px] flex items-center gap-1 disabled:opacity-50"
+                      title="Fetch debug log document"
+                    >
+                      {loadingDebugLogMatchId === viewingMatch.match_id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Eye className="w-3 h-3" />}
+                      Fetch JSON
+                    </button>
+                  )}
+                  {currentDebugLog && (
+                    <button
+                      onClick={copyDebugLogJson}
+                      className="mc-btn !py-0.5 !px-2 !text-[10px] flex items-center gap-1"
+                      title="Copy fetched debug log JSON"
+                    >
+                      <Copy className="w-3 h-3" /> Copy JSON
+                    </button>
+                  )}
                 </>
               )}
             </div>

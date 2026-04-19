@@ -354,14 +354,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       console.warn(`[tournaments/${tournamentId}/${match_id}] ${replayWarning}`);
     }
 
-    const debugLogPath = await writeMainMapDebugLog({
-      tournamentId,
-      matchId: match_id,
-      roundNumber: round_number,
-      arrivalFrameCount: arrivalLen,
-      mainFrames: mainBattle.mainFrames,
-      liveEventDebug: mainBattle.liveEventDebug,
-    });
+    let debugLogPath: string | null = null;
+    let debugLogWarning: string | null = null;
+    try {
+      debugLogPath = await writeMainMapDebugLog({
+        tournamentId,
+        matchId: match_id,
+        roundNumber: round_number,
+        arrivalFrameCount: arrivalLen,
+        mainFrames: mainBattle.mainFrames,
+        liveEventDebug: mainBattle.liveEventDebug,
+      });
+    } catch (debugErr: any) {
+      debugLogWarning = `Debug log warning: ${debugErr?.message ?? String(debugErr)}`;
+      console.warn(`[tournaments/${tournamentId}/${match_id}] ${debugLogWarning}`);
+    }
 
     // Mark live match as done — users will stop seeing the modal
     await finishLiveMatch(tournamentId, match_id);
@@ -389,6 +396,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       eliminated,
       live_event_debug: mainBattle.liveEventDebug,
       debug_log_path: debugLogPath,
+      debug_log_warning: debugLogWarning,
       replay_warning: replayWarning,
     });
   } catch (e: any) {
