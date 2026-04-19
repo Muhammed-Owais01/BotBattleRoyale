@@ -61,7 +61,7 @@ type Tool =
   | 'creeper'
   | 'ghast'
   | 'spider'
-  | 'tunnel';
+  | 'spawn_point';
 
 function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v));
@@ -83,6 +83,12 @@ function borderWalls(): [number, number][] {
 }
 
 function createClientDefaultLayout(mode: MapMode): FixedMapLayout {
+  const spawnPoints = mode === 'battle'
+    ? Array.from({ length: 10 }).map((_, i) => ({
+        x: MAP_GRID_W - 2,
+        y: clamp(Math.round(3 + i * ((MAP_GRID_H - 7) / 9)), 1, MAP_GRID_H - 2),
+      }))
+    : [{ x: MAP_GRID_W - 2, y: Math.floor(MAP_GRID_H / 2) }];
   return {
     width: MAP_GRID_W,
     height: MAP_GRID_H,
@@ -93,7 +99,8 @@ function createClientDefaultLayout(mode: MapMode): FixedMapLayout {
     creepers: [],
     ghasts: [],
     spiders: [],
-    tunnelPos: mode === 'spawn' ? { x: MAP_GRID_W - 2, y: Math.floor(MAP_GRID_H / 2) } : undefined,
+    spawnPoints,
+    tunnelPos: spawnPoints?.[0],
   };
 }
 
@@ -183,6 +190,7 @@ export default function AdminMapEditorPage() {
 
   const removeAt = (l: FixedMapLayout, x: number, y: number): FixedMapLayout => {
     const k = key(x, y);
+    const remainingSpawnPoints = l.spawnPoints?.filter((p) => key(p.x, p.y) !== k);
     return {
       ...l,
       walls: l.walls.filter(([wx, wy]) => key(wx, wy) !== k),
@@ -191,7 +199,8 @@ export default function AdminMapEditorPage() {
       creepers: l.creepers.filter((e) => key(e.x, e.y) !== k),
       ghasts: l.ghasts.filter((e) => key(e.x, e.y) !== k),
       spiders: l.spiders.filter((e) => key(e.x, e.y) !== k),
-      tunnelPos: l.tunnelPos && key(l.tunnelPos.x, l.tunnelPos.y) === k ? undefined : l.tunnelPos,
+      spawnPoints: remainingSpawnPoints,
+      tunnelPos: remainingSpawnPoints?.[0] ?? (l.tunnelPos && key(l.tunnelPos.x, l.tunnelPos.y) === k ? undefined : l.tunnelPos),
     };
   };
 
@@ -248,9 +257,20 @@ export default function AdminMapEditorPage() {
         return next;
       }
 
-      if (tool === 'tunnel' && mode === 'spawn') {
+      if (tool === 'spawn_point') {
         if (border) return next;
-        next.tunnelPos = { x, y };
+        if (mode === 'spawn') {
+          next.spawnPoints = [{ x, y }];
+        } else {
+          const points = next.spawnPoints ?? [];
+          const existingIndex = points.findIndex((p) => p.x === x && p.y === y);
+          if (existingIndex >= 0) {
+            next.spawnPoints = points.filter((_, idx) => idx !== existingIndex);
+          } else if (points.length < 10) {
+            next.spawnPoints = [...points, { x, y }];
+          }
+        }
+        next.tunnelPos = next.spawnPoints?.[0];
       }
 
       return next;
@@ -260,7 +280,7 @@ export default function AdminMapEditorPage() {
   const renderCellColor = useCallback((x: number, y: number) => {
     if (!layout) return '#1a1a1a';
 
-    if (layout.tunnelPos && mode === 'spawn' && layout.tunnelPos.x === x && layout.tunnelPos.y === y) {
+    if (layout.spawnPoints?.some((p) => p.x === x && p.y === y)) {
       return '#facc15';
     }
 
@@ -304,8 +324,15 @@ export default function AdminMapEditorPage() {
       issues.push('Bounds are invalid (min greater than max).');
     }
 
-    if (mode === 'spawn' && !layout.tunnelPos) {
-      issues.push('Spawn layout should have a tunnel position.');
+    if (mode === 'spawn') {
+      const spawnPoints = layout.spawnPoints ?? [];
+      if (spawnPoints.length !== 1) {
+        issues.push('Spawn layout should have exactly 1 spawn point.');
+      }
+    } else {
+      const spawnPoints = layout.spawnPoints ?? [];
+      if (spawnPoints.length === 0) issues.push('Battle layout should have at least 1 spawn point.');
+      if (spawnPoints.length > 10) issues.push('Battle layout can have at most 10 spawn points.');
     }
 
     const seen = new Set<string>();
@@ -316,6 +343,7 @@ export default function AdminMapEditorPage() {
     for (const e of layout.creepers) allCells.push(['creeper', e.x, e.y]);
     for (const e of layout.ghasts) allCells.push(['ghast', e.x, e.y]);
     for (const e of layout.spiders) allCells.push(['spider', e.x, e.y]);
+    for (const p of layout.spawnPoints ?? []) allCells.push(['spawn', p.x, p.y]);
 
     for (const [tag, x, y] of allCells) {
       const k = key(x, y);
@@ -455,11 +483,9 @@ export default function AdminMapEditorPage() {
               <button onClick={() => setTool('creeper')} className={`mc-btn text-xs ${tool === 'creeper' ? 'mc-btn-gold' : 'mc-btn-gray'}`}>Creeper</button>
               <button onClick={() => setTool('ghast')} className={`mc-btn text-xs ${tool === 'ghast' ? 'mc-btn-gold' : 'mc-btn-gray'}`}>Ghast</button>
               <button onClick={() => setTool('spider')} className={`mc-btn text-xs ${tool === 'spider' ? 'mc-btn-gold' : 'mc-btn-gray'}`}>Spider</button>
-              {mode === 'spawn' && (
-                <button onClick={() => setTool('tunnel')} className={`mc-btn text-xs ${tool === 'tunnel' ? 'mc-btn-gold' : 'mc-btn-gray'}`}>
-                  Tunnel
-                </button>
-              )}
+              <button onClick={() => setTool('spawn_point')} className={`mc-btn text-xs ${tool === 'spawn_point' ? 'mc-btn-gold' : 'mc-btn-gray'}`}>
+                {mode === 'spawn' ? 'Spawn Point' : 'Spawn Points'}
+              </button>
             </div>
           </div>
 
@@ -567,6 +593,7 @@ export default function AdminMapEditorPage() {
               <div>Creepers: {counts.creepers}</div>
               <div>Ghasts: {counts.ghasts}</div>
               <div>Spiders: {counts.spiders}</div>
+              <div>Spawn Points: {layout.spawnPoints?.length ?? 0}{mode === 'spawn' ? '/1' : '/10'}</div>
             </div>
           </div>
 

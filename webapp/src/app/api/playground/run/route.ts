@@ -97,6 +97,13 @@ export async function POST(req: Request) {
   try {
     const fixedMaps = await getFixedMapsConfig();
     const battleLayout = getLayoutForRound(fixedMaps, roundNumber, 'battle');
+    const battleSpawnPoints = battleLayout.spawnPoints ?? [];
+    const playerSpawnPoint = battleSpawnPoints.length > 0
+      ? battleSpawnPoints[Math.floor(Math.random() * battleSpawnPoints.length)]
+      : battleLayout.tunnelPos;
+    const remainingSpawnPoints = battleSpawnPoints
+      .filter((p) => !(playerSpawnPoint && p.x === playerSpawnPoint.x && p.y === playerSpawnPoint.y))
+      .sort(() => Math.random() - 0.5);
 
     const game = new HeadlessGame({
       ...buildRoundGameConfig(roundNumber, { includeLiveEvents: true }),
@@ -115,8 +122,8 @@ export async function POST(req: Request) {
       liveEventStartDelayTurns: 0,
       liveEventStartLatestTurn: 0,
     });
-    game.addBotFromCode(code, botId);
-    game.addDefaultBots(4);
+    game.addBotFromCode(code, botId, playerSpawnPoint);
+    game.addDefaultBots(4, { spawnPositions: remainingSpawnPoints });
     const result = game.runFull(2);
     return NextResponse.json({ ...result, round_number: roundNumber });
   } catch (e: any) {

@@ -43,6 +43,7 @@ export interface FixedMapLayout {
   creepers: MapEnemyPlacement[];
   ghasts: MapEnemyPlacement[];
   spiders: MapEnemyPlacement[];
+  spawnPoints?: { x: number; y: number }[];
   tunnelPos?: { x: number; y: number };
 }
 

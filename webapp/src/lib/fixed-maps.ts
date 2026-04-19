@@ -71,7 +71,38 @@ function borderWalls(): [number, number][] {
   return uniqueCells(walls);
 }
 
+function defaultSpawnPoints(): { x: number; y: number }[] {
+  const x = MAP_GRID_W - 2;
+  const startY = 3;
+  const endY = MAP_GRID_H - 4;
+  const total = 10;
+  const points: { x: number; y: number }[] = [];
+  for (let i = 0; i < total; i += 1) {
+    const t = total === 1 ? 0 : i / (total - 1);
+    const y = clamp(Math.round(startY + (endY - startY) * t), 1, MAP_GRID_H - 2);
+    points.push({ x, y });
+  }
+  return points;
+}
+
+function defaultSpawnPoint(): { x: number; y: number } {
+  return { x: MAP_GRID_W - 2, y: Math.floor(MAP_GRID_H / 2) };
+}
+
+function uniquePoints(points: { x: number; y: number }[]): { x: number; y: number }[] {
+  const seen = new Set<string>();
+  const out: { x: number; y: number }[] = [];
+  for (const point of points) {
+    const k = `${point.x},${point.y}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(point);
+  }
+  return out;
+}
+
 export function createDefaultLayout(mode: MapMode): FixedMapLayout {
+  const spawnPoints = mode === 'battle' ? defaultSpawnPoints() : [defaultSpawnPoint()];
   const base: FixedMapLayout = {
     width: MAP_GRID_W,
     height: MAP_GRID_H,
@@ -82,7 +113,8 @@ export function createDefaultLayout(mode: MapMode): FixedMapLayout {
     creepers: [],
     ghasts: [],
     spiders: [],
-    tunnelPos: mode === 'spawn' ? { x: MAP_GRID_W - 2, y: Math.floor(MAP_GRID_H / 2) } : undefined,
+    spawnPoints,
+    tunnelPos: spawnPoints?.[0],
   };
   return base;
 }
@@ -156,16 +188,53 @@ function normalizeLayout(input: any, mode: MapMode): FixedMapLayout {
   const ghasts = filterEnemies(toEnemy(input?.ghasts));
   const spiders = filterEnemies(toEnemy(input?.spiders));
 
+  const occupiedCells = new Set<string>([...occupied]);
+  for (const c of creepers) occupiedCells.add(`${c.x},${c.y}`);
+  for (const g of ghasts) occupiedCells.add(`${g.x},${g.y}`);
+  for (const s of spiders) occupiedCells.add(`${s.x},${s.y}`);
+
+  const normalizeSpawnPoints = (): { x: number; y: number }[] => {
+    const hasSpawnPoints = input != null && Object.prototype.hasOwnProperty.call(input, 'spawnPoints') && Array.isArray(input.spawnPoints);
+    const rawPoints = hasSpawnPoints
+      ? input.spawnPoints
+      : input?.tunnelPos
+        ? [input.tunnelPos]
+        : base.spawnPoints ?? [];
+
+    const points: { x: number; y: number }[] = [];
+    for (const raw of rawPoints) {
+      const x = Number(raw?.x);
+      const y = Number(raw?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !inGrid(x, y)) continue;
+      if (x === 0 || x === MAP_GRID_W - 1 || y === 0 || y === MAP_GRID_H - 1) continue;
+      const k = `${x},${y}`;
+      if (occupiedCells.has(k)) continue;
+      points.push({ x, y });
+      if (points.length >= 10) break;
+    }
+
+    const deduped = uniquePoints(points);
+    if (hasSpawnPoints || input?.tunnelPos) return deduped;
+    return deduped.length > 0 ? deduped : base.spawnPoints ?? [];
+  };
+
+  const spawnPoints = mode === 'spawn' ? normalizeSpawnPoints() : undefined;
+  const battleSpawnPoints = mode === 'battle' ? normalizeSpawnPoints() : undefined;
+
   let tunnelPos: { x: number; y: number } | undefined = undefined;
   if (mode === 'spawn') {
-    const tx = Number(input?.tunnelPos?.x);
-    const ty = Number(input?.tunnelPos?.y);
-    const fallback = base.tunnelPos!;
+    const fallback = spawnPoints?.[0] ?? base.tunnelPos!;
+    const tx = Number(input?.tunnelPos?.x ?? fallback.x);
+    const ty = Number(input?.tunnelPos?.y ?? fallback.y);
     tunnelPos = {
       x: Number.isFinite(tx) ? clamp(tx, 1, MAP_GRID_W - 2) : fallback.x,
       y: Number.isFinite(ty) ? clamp(ty, 1, MAP_GRID_H - 2) : fallback.y,
     };
   }
+
+  const finalSpawnPoints = mode === 'battle'
+    ? (battleSpawnPoints && battleSpawnPoints.length > 0 ? battleSpawnPoints : defaultSpawnPoints())
+    : (spawnPoints && spawnPoints.length > 0 ? spawnPoints : [defaultSpawnPoint()]);
 
   return {
     width: MAP_GRID_W,
@@ -177,6 +246,7 @@ function normalizeLayout(input: any, mode: MapMode): FixedMapLayout {
     creepers,
     ghasts,
     spiders,
+    spawnPoints: finalSpawnPoints,
     tunnelPos,
   };
 }

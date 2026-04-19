@@ -493,6 +493,7 @@ export interface SpawnPhaseResult {
   botArmorReduction: number;
   botPushDmgMult: number;
   exitTurn: number;
+  spawnPoint?: { x: number; y: number };
 }
 
 export interface TournamentGameResult {
@@ -1170,10 +1171,11 @@ export class HeadlessGame {
       this.items.set(k, { type: item.type });
     }
 
-    if (this.cfg.spawnMode && layout.tunnelPos) {
+    if (this.cfg.spawnMode && (layout.tunnelPos || (layout.spawnPoints && layout.spawnPoints.length > 0))) {
+      const source = layout.tunnelPos ?? layout.spawnPoints![0];
       this.tunnelPos = {
-        x: Math.max(1, Math.min(layout.tunnelPos.x, GRID_W - 2)),
-        y: Math.max(1, Math.min(layout.tunnelPos.y, GRID_H - 2)),
+        x: Math.max(1, Math.min(source.x, GRID_W - 2)),
+        y: Math.max(1, Math.min(source.y, GRID_H - 2)),
       };
     }
 
@@ -1441,19 +1443,25 @@ export class HeadlessGame {
   }
 
   // ── Add bots ──────────────────────────────────────────────────
-  addBotFromCode(code: string, botId: string) {
+  addBotFromCode(code: string, botId: string, spawnPosition?: { x: number; y: number }) {
     const brain = loadBotFromCode(code, botId);
     const color = BOT_COLORS[this.bots.length % BOT_COLORS.length];
     const bot = new BotWrapper(botId, brain, color);
-    [bot.x, bot.y] = this.findSpawn();
+    if (spawnPosition) {
+      bot.x = spawnPosition.x;
+      bot.y = spawnPosition.y;
+    } else {
+      [bot.x, bot.y] = this.findSpawn();
+    }
     this.bots.push(bot);
   }
 
-  addDefaultBots(count = 4, options?: { includeAggressive?: boolean }) {
+  addDefaultBots(count = 4, options?: { includeAggressive?: boolean; spawnPositions?: { x: number; y: number }[] }) {
     const includeAggressive = options?.includeAggressive ?? true;
+    const spawnPositions = options?.spawnPositions ?? [];
     const names = Object.keys(DEFAULT_BOT_CODES).filter((name) => includeAggressive || name !== 'Aggressive');
     for (let i = 0; i < Math.min(count, names.length); i++) {
-      this.addBotFromCode(DEFAULT_BOT_CODES[names[i]], names[i]);
+      this.addBotFromCode(DEFAULT_BOT_CODES[names[i]], names[i], spawnPositions[i]);
     }
   }
 
@@ -1461,11 +1469,16 @@ export class HeadlessGame {
   addBotFromCodeWithState(code: string, botId: string, state: {
     xp: number; level: number; health: number; shieldHp: number;
     buffs: Record<string, number>; armorReduction: number; pushDmgMult: number;
-  }) {
+  }, spawnPosition?: { x: number; y: number }) {
     const brain = loadBotFromCode(code, botId);
     const color = BOT_COLORS[this.bots.length % BOT_COLORS.length];
     const bot = new BotWrapper(botId, brain, color);
-    [bot.x, bot.y] = this.findSpawn();
+    if (spawnPosition) {
+      bot.x = spawnPosition.x;
+      bot.y = spawnPosition.y;
+    } else {
+      [bot.x, bot.y] = this.findSpawn();
+    }
     bot.xp = state.xp;
     bot.level = state.level;
     bot.health = state.health;
@@ -4240,13 +4253,17 @@ export class TournamentGame {
   } {
     const spawnFrames: Record<string, GameFrame[]> = {};
     const spawnStates: Record<string, SpawnPhaseResult> = {};
+    const spawnPointSource = spawnConfig?.fixedLayout?.spawnPoints?.[0] ?? spawnConfig?.tunnelPos ?? { x: GRID_W - 2, y: Math.floor(GRID_H / 2) };
+    const spawnPoint = {
+      x: Math.max(1, Math.min(spawnPointSource.x, GRID_W - 2)),
+      y: Math.max(1, Math.min(spawnPointSource.y, GRID_H - 2)),
+    };
 
     for (const entry of botEntries) {
-      const tunnelPos = spawnConfig?.tunnelPos ?? { x: GRID_W - 2, y: Math.floor(GRID_H / 2) };
       const spawnGame = new HeadlessGame({
         ...spawnConfig,
         spawnMode: true,
-        tunnelPos,
+        tunnelPos: spawnPoint,
         maxTurns: SPAWN_MAX_TURNS,
         itemCount: SPAWN_ITEM_COUNT,
         treasureCount: SPAWN_TREASURE_COUNT,
@@ -4270,16 +4287,16 @@ export class TournamentGame {
           buffs: {},           // buffs reset between rounds
           armorReduction: carried.armorReduction,
           pushDmgMult: carried.pushDmgMult,
-        });
+        }, spawnPoint);
       } else {
-        spawnGame.addBotFromCode(entry.code, entry.botId);
+        spawnGame.addBotFromCode(entry.code, entry.botId, spawnPoint);
       }
       spawnGame.runFull(2);
 
       const botState = spawnGame.getBotState();
       if (botState) {
         spawnFrames[entry.botId] = compactFrames(botState.frames);
-        spawnStates[entry.botId] = botState;
+        spawnStates[entry.botId] = { ...botState, spawnPoint };
       }
     }
 
@@ -4294,13 +4311,48 @@ export class TournamentGame {
     mainConfig?: Partial<HeadlessGameConfig>,
   ): { mainFrames: GameFrame[]; results: BotResult[]; total_turns: number; eliminations: { turn: number; bot: string; cause: string }[]; liveEventDebug?: LiveEventDebug } {
     const boundedMaxTurns = Math.max(100, Math.min(maxTurns ?? MAIN_MATCH_MAX_TURNS, MAIN_MATCH_MAX_TURNS));
+    const layoutSpawnPoints = shuffled(mainConfig?.fixedLayout?.spawnPoints ?? []);
+    const chosenSpawnPoints: { x: number; y: number }[] = [];
+    const takenKeys = new Set<string>();
+    const reservePoint = (point: { x: number; y: number }) => {
+      const k = `${point.x},${point.y}`;
+      if (takenKeys.has(k)) return false;
+      takenKeys.add(k);
+      chosenSpawnPoints.push(point);
+      return true;
+    };
+
+    for (const point of layoutSpawnPoints) {
+      if (chosenSpawnPoints.length >= botEntries.length) break;
+      reservePoint({
+        x: Math.max(1, Math.min(point.x, GRID_W - 2)),
+        y: Math.max(1, Math.min(point.y, GRID_H - 2)),
+      });
+    }
+
+    while (chosenSpawnPoints.length < botEntries.length) {
+      let candidate: { x: number; y: number } | null = null;
+      for (let attempt = 0; attempt < 500; attempt += 1) {
+        const x = randInt(3, GRID_W - 4);
+        const y = randInt(3, GRID_H - 4);
+        const k = `${x},${y}`;
+        if (takenKeys.has(k)) continue;
+        candidate = { x, y };
+        break;
+      }
+      if (!candidate) {
+        throw new Error('Unable to assign unique spawn points for this match.');
+      }
+      reservePoint(candidate);
+    }
 
     const mainGame = new HeadlessGame({
       ...mainConfig,
       maxTurns: boundedMaxTurns,
     });
 
-    for (const entry of botEntries) {
+    for (const [index, entry] of botEntries.entries()) {
+      const spawnPoint = chosenSpawnPoints[index];
       const state = spawnStates[entry.botId];
       if (state) {
         mainGame.addBotFromCodeWithState(entry.code, entry.botId, {
@@ -4311,9 +4363,9 @@ export class TournamentGame {
           buffs: state.botBuffs,
           armorReduction: state.botArmorReduction,
           pushDmgMult: state.botPushDmgMult,
-        });
+        }, spawnPoint);
       } else {
-        mainGame.addBotFromCode(entry.code, entry.botId);
+        mainGame.addBotFromCode(entry.code, entry.botId, spawnPoint);
       }
     }
 
