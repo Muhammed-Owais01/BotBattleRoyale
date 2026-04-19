@@ -78,7 +78,7 @@ function defaultSpawnPoints(): { x: number; y: number }[] {
   const total = 10;
   const points: { x: number; y: number }[] = [];
   for (let i = 0; i < total; i += 1) {
-    const t = total === 1 ? 0 : i / (total - 1);
+    const t = i / (total - 1);
     const y = clamp(Math.round(startY + (endY - startY) * t), 1, MAP_GRID_H - 2);
     points.push({ x, y });
   }
