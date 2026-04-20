@@ -318,6 +318,13 @@ interface StormZoneState {
   hitStateByBot: Record<string, TempestHitState>;
 }
 
+interface NoiseBeacon {
+  x: number;
+  y: number;
+  strength: number;
+  turnsLeft: number;
+}
+
 // ── Events (for renderer) ───────────────────────────────────────
 export type GameEvent =
   | { type: 'damage'; attacker: string; target: string; amount: number; pos: [number, number] }
@@ -406,6 +413,8 @@ export interface GameFrame {
   lavaEventActive?: boolean;
   // Hot zone (area with most enemy concentration)
   hotZone: { x: number; y: number; radius: number } | null;
+  // Noise fields used for replay visuals and hidden bot hints
+  noiseBeacons?: { x: number; y: number; strength: number; turnsLeft: number }[];
 }
 
 export interface BotResult {
@@ -872,6 +881,7 @@ export class HeadlessGame {
   private burningGround = new Map<string, { turnsLeft: number; owner: string }>();
   private stormZones: StormZoneState[] = [];
   private tempWalls = new Map<string, { turnsLeft: number; owner: string }>();
+  private noiseBeacons: NoiseBeacon[] = [];
 
   // ── Hot Zone state ──
   private hotZone: { x: number; y: number; radius: number } | null = null;
@@ -1572,6 +1582,7 @@ export class HeadlessGame {
         skillPoints: bot.skillPoints,
         skills: skillsObj,
         hasAetherRelic: bot.hasAetherRelic,
+        signal: this.getNoiseSignal(bot),
       },
       otherBots: this.bots
         .filter(b => {
@@ -1606,6 +1617,7 @@ export class HeadlessGame {
         position: [Math.floor(p.x), Math.floor(p.y)],
       })),
       hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
+      noiseBeacons: this.noiseBeacons.map(n => ({ x: n.x, y: n.y, strength: n.strength, turnsLeft: n.turnsLeft })),
     };
   }
 
@@ -1637,7 +1649,7 @@ export class HeadlessGame {
         this.magnetPullTick(bot);
       }
     }
-
+    this.tickNoiseBeacons();
     const channelResolvedThisTurn = new Set<string>();
     for (const bot of this.bots) {
       if (!bot.alive || bot.shadowStrikeChannelTurns <= 0) continue;
@@ -1950,6 +1962,9 @@ export class HeadlessGame {
       }
     }
 
+    // Build noise beacons from this turn's combat/hazard events across all rounds.
+    this.syncNoiseFromEvents();
+
     // Calculate hot zone (area with highest enemy concentration)
     this.updateHotZone();
 
@@ -1990,6 +2005,95 @@ export class HeadlessGame {
   }
 
   // ── Hot Zone Calculation ─────────────────────────────────────
+  private tickNoiseBeacons() {
+    for (const beacon of this.noiseBeacons) {
+      beacon.turnsLeft--;
+    }
+    this.noiseBeacons = this.noiseBeacons.filter(beacon => beacon.turnsLeft > 0 && beacon.strength > 0);
+  }
+
+  private registerNoise(pos: [number, number], strength: number) {
+    const x = pos[0];
+    const y = pos[1];
+    const clampedStrength = Math.max(1, Math.round(strength));
+    const ttl = Math.min(8, 3 + Math.ceil(clampedStrength / 4));
+    const existing = this.noiseBeacons.find(beacon => beacon.x === x && beacon.y === y);
+    if (existing) {
+      existing.strength = Math.max(existing.strength, clampedStrength);
+      existing.turnsLeft = Math.max(existing.turnsLeft, ttl);
+      return;
+    }
+
+    this.noiseBeacons.push({ x, y, strength: clampedStrength, turnsLeft: ttl });
+
+    if (this.noiseBeacons.length > 24) {
+      this.noiseBeacons.sort((a, b) => (b.strength * b.turnsLeft) - (a.strength * a.turnsLeft));
+      this.noiseBeacons = this.noiseBeacons.slice(0, 24);
+    }
+  }
+
+  private getNoiseSignal(bot: BotWrapper): { direction: [number, number]; strength: number } | null {
+    let bestBeacon: NoiseBeacon | null = null;
+    let bestScore = 0;
+
+    for (const beacon of this.noiseBeacons) {
+      if (beacon.turnsLeft <= 0) continue;
+      const dx = beacon.x - bot.x;
+      const dy = beacon.y - bot.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 18) continue;
+      const score = (beacon.strength * (beacon.turnsLeft / Math.max(1, Math.min(8, 3 + Math.ceil(beacon.strength / 4))))) / (1 + dist);
+      if (score > bestScore) {
+        bestScore = score;
+        bestBeacon = beacon;
+      }
+    }
+
+    if (!bestBeacon || bestScore <= 0) return null;
+
+    const dx = bestBeacon.x - bot.x;
+    const dy = bestBeacon.y - bot.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+
+    return {
+      direction: [Math.round((dx / dist) * 100) / 100, Math.round((dy / dist) * 100) / 100],
+      strength: Math.min(1, Math.round(bestScore * 100) / 100),
+    };
+  }
+
+  private syncNoiseFromEvents() {
+    for (const evt of this.events) {
+      if (evt.type === 'damage' && evt.pos) {
+        this.registerNoise(evt.pos, Math.max(1, evt.amount));
+        const attacker = this.bots.find(b => b.id === evt.attacker);
+        if (attacker) {
+          this.registerNoise([attacker.x, attacker.y], Math.max(1, Math.round(evt.amount * 0.6)));
+        }
+        continue;
+      }
+
+      if (evt.type === 'skill_damage' && evt.pos) {
+        this.registerNoise(evt.pos, Math.max(1, evt.amount));
+        const attacker = this.bots.find(b => b.id === evt.attacker);
+        if (attacker) {
+          this.registerNoise([attacker.x, attacker.y], Math.max(1, Math.round(evt.amount * 0.6)));
+        }
+        continue;
+      }
+
+      if (evt.type === 'zone_damage') {
+        const bot = this.bots.find(b => b.id === evt.bot && b.alive);
+        if (bot) this.registerNoise([bot.x, bot.y], Math.max(1, evt.amount));
+        continue;
+      }
+
+      if (evt.type === 'pulse_damage') {
+        const bot = this.bots.find(b => b.id === evt.bot && b.alive);
+        if (bot) this.registerNoise([bot.x, bot.y], Math.max(1, evt.amount));
+      }
+    }
+  }
+
   private updateHotZone() {
     // Collect all entities (bots + NPCs)
     const entities: Array<{ x: number; y: number }> = [];
@@ -2844,9 +2948,9 @@ export class HeadlessGame {
         // Chain push — check if pushed into another bot
         const chainTarget = this.bots.find(b => b.alive && b.id !== target.id && b.x === pushX && b.y === pushY);
         if (chainTarget) {
-          chainTarget.applyDamage(10);
+          const chainActual = chainTarget.applyDamage(10);
           chainTarget.lastDamagedBy = bot.id;
-          bot.damage_dealt += 10;
+          bot.damage_dealt += chainActual;
           this.events.push({ type: 'damage', attacker: bot.id, target: chainTarget.id, amount: 10, pos: [pushX, pushY] });
         }
       }
@@ -4124,6 +4228,7 @@ export class HeadlessGame {
       tempWalls: [...this.tempWalls.keys()].map(k => k.split(',').map(Number) as [number, number]),
       lavaEventActive: this.lavaEventActive,
       hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
+      noiseBeacons: this.noiseBeacons.map(n => ({ x: n.x, y: n.y, strength: n.strength, turnsLeft: n.turnsLeft })),
     };
   }
 
@@ -4454,6 +4559,7 @@ export class TournamentGame {
         stormZones: [],
         tempWalls: [],
         hotZone: templateFrame.hotZone ?? null,
+        noiseBeacons: [],
       });
     }
 

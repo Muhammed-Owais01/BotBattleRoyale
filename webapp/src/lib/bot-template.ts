@@ -9,7 +9,8 @@ function getCommonStateDocs() {
    *   marker: { x, y, radius } | null, // Special coordinate marker (when active)
    *   myBot: {
    *     id, position: [x, y], health, shieldHp, stunned, itemsCollected, xp, level, armor,
-   *     buffs: { speed: turnsRemaining, damage, etc. }
+  *     buffs: { speed: turnsRemaining, damage, etc. },
+  *     signal: { direction: [dx, dy], strength } | null
    *   },
    *   otherBots: [{ id, position, health, shieldHp, buffs }, ...],`;
 }

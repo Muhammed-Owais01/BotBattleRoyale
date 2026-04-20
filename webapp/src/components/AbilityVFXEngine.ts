@@ -45,6 +45,7 @@ export class AbilityVFXEngine {
   private decalPool: PIXI.Graphics[] = [];
   private wispPool: PIXI.Graphics[] = [];
   private arcPool: PIXI.Graphics[] = [];
+  private noiseGraphics = new Map<string, PIXI.Graphics>();
 
   public effectsContainer: PIXI.Container;
   public decalsContainer: PIXI.Container;
@@ -223,6 +224,68 @@ export class AbilityVFXEngine {
         const t = getBotSprite(evt.target);
         if (s && t) this.lifeSapBeam(s, t);
       }
+    }
+  }
+
+  public syncNoise(beacons: { x: number; y: number; strength: number; turnsLeft: number }[]) {
+    const activeKeys = new Set<string>();
+    const pulseTime = this.frameCount / 12;
+
+    for (const beacon of beacons) {
+      const key = `${beacon.x},${beacon.y}`;
+      activeKeys.add(key);
+
+      let gfx: PIXI.Graphics | null = this.noiseGraphics.get(key) ?? null;
+      if (!gfx) {
+        const acquired = this.acquire(this.ringPool);
+        if (!acquired) continue;
+        gfx = acquired;
+        this.noiseGraphics.set(key, gfx);
+      }
+
+      const p = this.t2p(beacon.x, beacon.y);
+      const strength = Math.max(1, beacon.strength);
+      const life = Math.max(1, beacon.turnsLeft);
+      const fade = Math.min(1, life / 8);
+      const pulse = 0.88 + 0.12 * Math.sin(pulseTime * 3 + strength);
+      const outer = CELL * (0.82 + Math.min(1.25, strength * 0.075)) * pulse;
+      const inner = outer * 0.62;
+      const core = outer * 0.14;
+
+      gfx.blendMode = 'add';
+
+      gfx.clear();
+      // High-visibility filled halo so noise remains readable even in busy fights.
+      gfx.circle(p.x, p.y, outer * 1.01).fill({ color: 0x082f49, alpha: 0.06 * fade });
+      gfx.circle(p.x, p.y, inner).fill({ color: 0x0ea5e9, alpha: 0.045 * fade });
+      gfx.circle(p.x, p.y, core).fill({ color: 0xe0f2fe, alpha: 0.1 * fade });
+
+      gfx.circle(p.x, p.y, outer).stroke({ color: 0x67e8f9, width: 2.0, alpha: 0.36 * fade });
+      gfx.circle(p.x, p.y, inner).stroke({ color: 0xffffff, width: 1.1, alpha: 0.28 * fade });
+
+      const rays = 5;
+      for (let i = 0; i < rays; i++) {
+        const angle = (i / rays) * Math.PI * 2 + pulseTime * 0.2;
+        const startR = outer * 0.35;
+        const endR = outer + 7 + Math.sin(pulseTime * 2 + i) * 1.8;
+        gfx.moveTo(p.x + Math.cos(angle) * startR, p.y + Math.sin(angle) * startR);
+        gfx.lineTo(p.x + Math.cos(angle) * endR, p.y + Math.sin(angle) * endR);
+      }
+      gfx.stroke({ color: 0x7dd3fc, width: 1.1, alpha: 0.24 * fade });
+
+      // Rotating arc accents make active noise easy to spot at a glance.
+      const arcR = outer * 1.04;
+      const spinA = pulseTime * 0.26;
+      gfx.arc(p.x, p.y, arcR, spinA, spinA + Math.PI * 0.6);
+      gfx.stroke({ color: 0xffffff, width: 1.3, alpha: 0.2 * fade });
+      gfx.arc(p.x, p.y, arcR * 0.9, spinA + Math.PI, spinA + Math.PI + Math.PI * 0.45);
+      gfx.stroke({ color: 0xa5f3fc, width: 1.0, alpha: 0.18 * fade });
+    }
+
+    for (const [key, gfx] of this.noiseGraphics.entries()) {
+      if (activeKeys.has(key)) continue;
+      this.noiseGraphics.delete(key);
+      this.free(gfx);
     }
   }
 

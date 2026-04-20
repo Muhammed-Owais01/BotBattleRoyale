@@ -56,6 +56,7 @@ interface GameFrame {
   burningGround?: { pos: string; turnsLeft: number }[];
   stormZones?: { cx: number; cy: number; radius: number; turnsLeft: number }[];
   tempWalls?: [number, number][];
+  noiseBeacons?: { x: number; y: number; strength: number; turnsLeft: number }[];
 }
 
 export type ArenaTheme = 'moss_block' | 'end_stone';
@@ -2932,6 +2933,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
               routeAbilitySoundEvent(evt);
             }
+          }
+
+          if (vfxEngine) {
+            vfxEngine.syncNoise(frame.noiseBeacons ?? []);
           }
         }
 
