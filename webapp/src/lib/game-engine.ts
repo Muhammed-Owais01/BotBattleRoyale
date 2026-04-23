@@ -2320,6 +2320,21 @@ export class HeadlessGame {
     this.damageCreeperAt(x, y, amount, attacker);
   }
 
+  /** Helper: deal skill damage to a ghast or spider at an exact cell */
+  private dealSkillDamageEnemyAt(attacker: BotWrapper, x: number, y: number, amount: number): string | null {
+    const ghast = this.ghasts.find((g) => g.alive && g.x === x && g.y === y);
+    if (ghast) {
+      this.damageEnemyAt(x, y, amount, attacker.id);
+      return `ghast_${ghast.id}`;
+    }
+    const spider = this.spiders.find((s) => s.alive && s.x === x && s.y === y);
+    if (spider) {
+      this.damageEnemyAt(x, y, amount, attacker.id);
+      return `spider_${spider.id}`;
+    }
+    return null;
+  }
+
   // ── INFERNO BRANCH ──
 
   private skillEmberToss(bot: BotWrapper, dir: Dir) {
@@ -2346,6 +2361,12 @@ export class HeadlessGame {
       if (creeper) {
         this.dealSkillDamageCreeper(bot, nx, ny, damage);
         hitTarget = `creeper_${creeper.id}`;
+        break;
+      }
+
+      const enemyId = this.dealSkillDamageEnemyAt(bot, nx, ny, damage);
+      if (enemyId) {
+        hitTarget = enemyId;
         break;
       }
     }
@@ -2381,6 +2402,12 @@ export class HeadlessGame {
         hitTarget = `creeper_${creeper.id}`;
         break;
       }
+
+      const enemyId = this.dealSkillDamageEnemyAt(bot, nx, ny, damage);
+      if (enemyId) {
+        hitTarget = enemyId;
+        break;
+      }
     }
 
     // Splash damage at endPos
@@ -2394,6 +2421,34 @@ export class HeadlessGame {
         splashHits.push(b.id);
       }
     }
+
+    for (const c of this.creepers) {
+      if (!c.alive) continue;
+      const d = Math.abs(c.x - endPos[0]) + Math.abs(c.y - endPos[1]);
+      if (d <= splashRadius) {
+        this.dealSkillDamageCreeper(bot, c.x, c.y, splash);
+        splashHits.push(`creeper_${c.id}`);
+      }
+    }
+
+    for (const g of this.ghasts) {
+      if (!g.alive) continue;
+      const d = Math.abs(g.x - endPos[0]) + Math.abs(g.y - endPos[1]);
+      if (d <= splashRadius) {
+        this.damageEnemyAt(g.x, g.y, splash, bot.id);
+        splashHits.push(`ghast_${g.id}`);
+      }
+    }
+
+    for (const s of this.spiders) {
+      if (!s.alive) continue;
+      const d = Math.abs(s.x - endPos[0]) + Math.abs(s.y - endPos[1]);
+      if (d <= splashRadius) {
+        this.damageEnemyAt(s.x, s.y, splash, bot.id);
+        splashHits.push(`spider_${s.id}`);
+      }
+    }
+
     // Break rocks in splash radius
     for (let ox = -splashRadius; ox <= splashRadius; ox++) {
       for (let oy = -splashRadius; oy <= splashRadius; oy++) {
@@ -2450,6 +2505,23 @@ export class HeadlessGame {
       if (!c.alive) continue;
       if (cells.some(([cx, cy]) => c.x === cx && c.y === cy)) {
         this.dealSkillDamageCreeper(bot, c.x, c.y, stats.damage);
+        hits.push(`creeper_${c.id}`);
+      }
+    }
+
+    for (const g of this.ghasts) {
+      if (!g.alive) continue;
+      if (cells.some(([cx, cy]) => g.x === cx && g.y === cy)) {
+        this.damageEnemyAt(g.x, g.y, stats.damage, bot.id);
+        hits.push(`ghast_${g.id}`);
+      }
+    }
+
+    for (const s of this.spiders) {
+      if (!s.alive) continue;
+      if (cells.some(([cx, cy]) => s.x === cx && s.y === cy)) {
+        this.damageEnemyAt(s.x, s.y, stats.damage, bot.id);
+        hits.push(`spider_${s.id}`);
       }
     }
 
@@ -2487,6 +2559,12 @@ export class HeadlessGame {
         hitTarget = `creeper_${creeper.id}`;
         break;
       }
+
+      const enemyId = this.dealSkillDamageEnemyAt(bot, nx, ny, damage);
+      if (enemyId) {
+        hitTarget = enemyId;
+        break;
+      }
     }
     this.events.push({ type: 'skill_bolt', bot: bot.id, skillId: 'shock_bolt', startPos, endPos, hitTarget });
   }
@@ -2494,17 +2572,58 @@ export class HeadlessGame {
   private skillLightningStrike(bot: BotWrapper) {
     const range = SKILL_MAP['lightning_strike'].stats.range;
     const damage = SKILL_MAP['lightning_strike'].stats.damage;
-    let nearest: BotWrapper | null = null;
+    let nearest: { id: string; x: number; y: number; kind: 'bot' | 'creeper' | 'ghast' | 'spider'; botRef?: BotWrapper } | null = null;
     let nearDist = Infinity;
+
     for (const b of this.bots) {
       if (!b.alive || b.id === bot.id) continue;
       const d = Math.abs(b.x - bot.x) + Math.abs(b.y - bot.y);
-      if (d <= range && d < nearDist) { nearDist = d; nearest = b; }
+      if (d <= range && d < nearDist) {
+        nearDist = d;
+        nearest = { id: b.id, x: b.x, y: b.y, kind: 'bot', botRef: b };
+      }
     }
+    for (const c of this.creepers) {
+      if (!c.alive) continue;
+      const d = Math.abs(c.x - bot.x) + Math.abs(c.y - bot.y);
+      if (d <= range && d < nearDist) {
+        nearDist = d;
+        nearest = { id: `creeper_${c.id}`, x: c.x, y: c.y, kind: 'creeper' };
+      }
+    }
+    for (const g of this.ghasts) {
+      if (!g.alive) continue;
+      const d = Math.abs(g.x - bot.x) + Math.abs(g.y - bot.y);
+      if (d <= range && d < nearDist) {
+        nearDist = d;
+        nearest = { id: `ghast_${g.id}`, x: g.x, y: g.y, kind: 'ghast' };
+      }
+    }
+    for (const s of this.spiders) {
+      if (!s.alive) continue;
+      const d = Math.abs(s.x - bot.x) + Math.abs(s.y - bot.y);
+      if (d <= range && d < nearDist) {
+        nearDist = d;
+        nearest = { id: `spider_${s.id}`, x: s.x, y: s.y, kind: 'spider' };
+      }
+    }
+
     if (nearest) {
-      this.dealSkillDamage(bot, nearest, damage, 'lightning_strike');
-      nearest.stunned = true;
-      this.events.push({ type: 'skill_lightning', bot: bot.id, sourcePos: [bot.x, bot.y], targetPos: [nearest.x, nearest.y], target: nearest.id });
+      if (nearest.kind === 'bot' && nearest.botRef) {
+        this.dealSkillDamage(bot, nearest.botRef, damage, 'lightning_strike');
+        nearest.botRef.stunned = true;
+      } else if (nearest.kind === 'creeper') {
+        this.dealSkillDamageCreeper(bot, nearest.x, nearest.y, damage);
+      } else {
+        this.damageEnemyAt(nearest.x, nearest.y, damage, bot.id);
+      }
+      this.events.push({
+        type: 'skill_lightning',
+        bot: bot.id,
+        sourcePos: [bot.x, bot.y],
+        targetPos: [nearest.x, nearest.y],
+        target: nearest.id,
+      });
     }
   }
 
