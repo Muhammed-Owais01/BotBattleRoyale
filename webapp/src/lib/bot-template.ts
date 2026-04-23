@@ -1,3 +1,5 @@
+import { SKILL_TREE_CLIENT } from './skill-tree';
+
 function getCommonStateDocs() {
   // *   visionRadius: number | null,     // FOG OF WAR: Only see enemies within this distance (null = unlimited)
   return `   *   turn: number,                     // Current turn
@@ -15,6 +17,31 @@ function getCommonStateDocs() {
    *   otherBots: [{ id, position, health, shieldHp, buffs }, ...],`;
 }
 
+function getRound3SkillNameToIdDocs() {
+  const lines = SKILL_TREE_CLIENT.map(
+    (skill) => `   *     "${skill.name}": "${skill.id}",`,
+  ).join('\n');
+
+  return `   *   // Reference map (docs only): skill name -> skill id
+   *   // Runtime key to use in code: gameState.skillNameToId
+   *   skillNameToIdReference: {
+${lines}
+   *   }, // Copy-safe canonical mapping for prompts/examples`;
+}
+
+function getRound3SkillIdToActionsDocs() {
+  const lines = SKILL_TREE_CLIENT.map((skill) => {
+    const actions = skill.actions.join(' | ');
+    return `   *     "${skill.id}": "${actions}",`;
+  }).join('\n');
+
+  return `   *   // Reference map (docs only): skill id -> valid action strings
+   *   // Runtime key to check unlocked/ready: gameState.myBot.skills[skillId]
+   *   skillIdToActionsReference: {
+${lines}
+   *   }, // Exact returnable action strings per skill id (syntax only; no strategy bias)`;
+}
+
 const ROUND_DOCS: Record<number, string> = {
   1: `   *   pulse: { active, radius, damage },
    *   creepers: [{ id, position, hp, fuse }], // fuse: -1=idle, 0+=countdown
@@ -27,11 +54,23 @@ const ROUND_DOCS: Record<number, string> = {
   3: `   *   phase: "spawn" | "battle",
    *   tunnel: { x, y },
    *   creepers, spiders, ghasts, bombs, // All enemies active
-   *   skillPoints: number,              // Unspent points (1 per level)
-   *   skills: { "skill_id": { cooldown, ready } }, // Your unlocked skills
+    *   myBot.skillPoints: number,        // Your unspent points (actual field location)
+    *   myBot.skills: { "skill_id": { cooldown, ready } }, // Your unlocked skills + cooldown state
    *   skillTree: [{ id, name, cost, cooldown, description, actions }], // All definitions
-   *   unlockSkill: function(skillId),   // Call to spend points! Returns true/false
+${getRound3SkillNameToIdDocs()}
+${getRound3SkillIdToActionsDocs()}
+    *   // ACTION FORMAT RULE: return action strings (e.g., "LIGHTNING", "FIREBALL_LEFT"), not skill ids.
+  *   // UNLOCK RULE: a skill action only works after that skill is unlocked (and currently ready / off cooldown).
+    *   // Neutral examples: lightning_strike -> "LIGHTNING"; fireball + LEFT dir -> "FIREBALL_LEFT".
+    *   skillNameToId: { "Ember Toss": "ember_toss", ... }, // Name -> id helper map
+    *   unlockSkill: function(skillIdOrName), // Accepts skill id OR name (case/spacing tolerant)
+    *   // Unlock checks: enough points, level >= tier, and prerequisite from prior tier
+    *   // Costs by tier: T1=1 point, T2=1 point, T3=2 points
+    *   // To unlock 1 skill from each tier, budget at least 4 points total
+    *   // Tip: safest pattern is gameState.unlockSkill(gameState.skillNameToId["Skill Name"])
    *   burningGround, stormZones, tempWalls, // Persistent skill effects
+    *   // Economy note: In real matches you start at level 1 with 0 points and gain 1 point per level-up.
+    *   // Round 3 playground practice may start with bonus points so you can test full unlock logic early.
    *   myBot.hasAetherRelic: boolean,       // figure this out from simulations
    *   AETHER_BOLT actions: "AETHER_BOLT_UP|DOWN|LEFT|RIGHT" // Only when hasAetherRelic; ranged pulse with cooldown`,
 };
@@ -50,6 +89,134 @@ class Bot {
   constructor(botId) {
     this.botId = botId;
     this.turnCount = 0;
+    this.lastPosKey = null;
+    this.lastMoveDir = null;
+    this.stuckTurns = 0;
+    this.escapeModeTurns = 0;
+    this.visits = Object.create(null);
+    this.wallSet = new Set();
+    this.botSet = new Set();
+  }
+
+  key(x, y) {
+    return x + "," + y;
+  }
+
+  reverseDir(dir) {
+    const map = { UP: "DOWN", DOWN: "UP", LEFT: "RIGHT", RIGHT: "LEFT" };
+    return map[dir] || null;
+  }
+
+  dirDelta(dir) {
+    const map = {
+      UP: [0, -1],
+      DOWN: [0, 1],
+      LEFT: [-1, 0],
+      RIGHT: [1, 0],
+    };
+    return map[dir] || [0, 0];
+  }
+
+  notePosition(x, y) {
+    const k = this.key(x, y);
+    this.visits[k] = (this.visits[k] || 0) + 1;
+    if (this.lastPosKey === k) {
+      this.stuckTurns += 1;
+    } else {
+      this.stuckTurns = 0;
+      this.lastPosKey = k;
+    }
+    // If we fail to change cell for multiple turns, force exploration behavior.
+    if (this.stuckTurns >= 2) {
+      this.escapeModeTurns = 5;
+    }
+  }
+
+  rebuildBlockSets(gameState) {
+    this.wallSet = new Set((gameState.walls || []).map(([x, y]) => this.key(x, y)));
+    this.botSet = new Set((gameState.otherBots || []).map((b) => this.key(b.position[0], b.position[1])));
+  }
+
+  isPassable(x, y, gameState) {
+    const b = gameState.arenaBounds;
+    if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) return false;
+
+    const k = this.key(x, y);
+    if (this.wallSet.has(k)) return false;
+    if (this.botSet.has(k)) return false;
+
+    const obs = (gameState.obstacles || {})[k];
+    if (!obs) return true;
+
+    // Rocks are hard-blocked; mud/pit are technically traversable but often trap/stun bots.
+    if (obs.type === "rock" || obs.type === "mud" || obs.type === "pit") return false;
+    return true;
+  }
+
+  getMoveOptions(gameState) {
+    const [x, y] = gameState.myBot.position;
+    const dirs = ["UP", "DOWN", "LEFT", "RIGHT"];
+    const out = [];
+
+    for (const dir of dirs) {
+      const [dx, dy] = this.dirDelta(dir);
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!this.isPassable(nx, ny, gameState)) continue;
+      const k = this.key(nx, ny);
+      out.push({ dir, nx, ny, visits: this.visits[k] || 0 });
+    }
+
+    return out;
+  }
+
+  chooseMoveToward(gameState, targetX, targetY) {
+    const me = gameState.myBot;
+    const [x, y] = me.position;
+    const options = this.getMoveOptions(gameState);
+    if (options.length === 0) return "STAY";
+
+    const dx = targetX - x;
+    const dy = targetY - y;
+    const preferred = [];
+
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      if (dx !== 0) preferred.push(dx > 0 ? "RIGHT" : "LEFT");
+      if (dy !== 0) preferred.push(dy > 0 ? "DOWN" : "UP");
+    } else {
+      if (dy !== 0) preferred.push(dy > 0 ? "DOWN" : "UP");
+      if (dx !== 0) preferred.push(dx > 0 ? "RIGHT" : "LEFT");
+    }
+
+    for (const dir of ["UP", "DOWN", "LEFT", "RIGHT"]) {
+      if (!preferred.includes(dir)) preferred.push(dir);
+    }
+
+    const reverse = this.reverseDir(this.lastMoveDir);
+    const escapeMode = this.escapeModeTurns > 0;
+
+    options.sort((a, b) => {
+      const aPref = preferred.indexOf(a.dir);
+      const bPref = preferred.indexOf(b.dir);
+      const aDist = Math.abs(targetX - a.nx) + Math.abs(targetY - a.ny);
+      const bDist = Math.abs(targetX - b.nx) + Math.abs(targetY - b.ny);
+
+      const aReversePenalty = reverse && a.dir === reverse ? 2 : 0;
+      const bReversePenalty = reverse && b.dir === reverse ? 2 : 0;
+
+      // In escape mode, prioritize unseen/less-visited lanes over greedy center movement.
+      const aScore = escapeMode
+        ? (a.visits * 4 + aReversePenalty + aDist)
+        : (aPref * 4 + a.visits * 2 + aDist + aReversePenalty);
+      const bScore = escapeMode
+        ? (b.visits * 4 + bReversePenalty + bDist)
+        : (bPref * 4 + b.visits * 2 + bDist + bReversePenalty);
+
+      if (aScore !== bScore) return aScore - bScore;
+      return Math.random() < 0.5 ? -1 : 1;
+    });
+
+    return "MOVE_" + options[0].dir;
   }
 
   /**
@@ -63,21 +230,22 @@ ${stateDocs}
   takeTurn(gameState) {
     this.turnCount++;
     const me = gameState.myBot;
+    this.notePosition(me.position[0], me.position[1]);
+    this.rebuildBlockSets(gameState);
 
-    // Default strategy: Move toward the center of the safe zone
+    // Default strategy: move toward center, but with anti-stuck escape behavior for maze maps.
     const bounds = gameState.arenaBounds;
     const cx = Math.floor((bounds.minX + bounds.maxX) / 2);
     const cy = Math.floor((bounds.minY + bounds.maxY) / 2);
-    const dx = cx - me.position[0];
-    const dy = cy - me.position[1];
 
-    if (Math.abs(dx) > Math.abs(dy)) {
-      return dx > 0 ? "MOVE_RIGHT" : "MOVE_LEFT";
-    } else if (dy !== 0) {
-      return dy > 0 ? "MOVE_DOWN" : "MOVE_UP";
+    const action = this.chooseMoveToward(gameState, cx, cy);
+    if (action.startsWith("MOVE_")) {
+      this.lastMoveDir = action.replace("MOVE_", "");
     }
 
-    return "STAY";
+    if (this.escapeModeTurns > 0) this.escapeModeTurns--;
+
+    return action;
   }
 }
 

@@ -93,6 +93,43 @@ export const AETHER_BOLT_ACTIONS = [
 ] as const;
 const AETHER_BOLT_ACTION_SET = new Set<string>(AETHER_BOLT_ACTIONS);
 
+// ── Skill lookup helpers (LLM-friendly unlocks) ─────────────────
+function normalizeSkillToken(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+const SKILL_NAME_TO_ID: Record<string, string> = Object.fromEntries(
+  SKILL_TREE_CLIENT.map((skill) => [skill.name, skill.id]),
+);
+
+const SKILL_ALIAS_TO_ID: Record<string, string> = (() => {
+  const aliases: Record<string, string> = {};
+  for (const skill of Object.values(SKILL_MAP)) {
+    const id = skill.id;
+    const name = skill.name;
+    const idLower = id.toLowerCase();
+    const nameLower = name.toLowerCase();
+
+    aliases[id] = id;
+    aliases[idLower] = id;
+    aliases[normalizeSkillToken(id)] = id;
+
+    aliases[name] = id;
+    aliases[nameLower] = id;
+    aliases[normalizeSkillToken(name)] = id;
+  }
+  return aliases;
+})();
+
+function resolveSkillId(input: string): string | null {
+  const raw = String(input ?? '').trim();
+  if (!raw) return null;
+  if (SKILL_MAP[raw]) return raw;
+  const lower = raw.toLowerCase();
+  const normalized = normalizeSkillToken(raw);
+  return SKILL_ALIAS_TO_ID[raw] ?? SKILL_ALIAS_TO_ID[lower] ?? SKILL_ALIAS_TO_ID[normalized] ?? null;
+}
+
 // ── Poisonous Spider System ────────────────────────────────────
 const SPIDER_HP = 30;
 const SPIDER_MELEE_DAMAGE = 3;
@@ -1541,15 +1578,17 @@ export class HeadlessGame {
 
     // unlockSkill closure — captured by the bot's takeTurn call
     const self = this;
-    const unlockSkill = (skillId: string): boolean => {
+    const unlockSkill = (skillIdOrName: string): boolean => {
       if (!self.cfg.allowSkillUnlock) return false;
-      if (canUnlock(skillId, bot.unlockedSkills, bot.skillPoints, bot.level)) {
-        const skill = SKILL_MAP[skillId];
-        bot.unlockedSkills.add(skillId);
+      const resolvedSkillId = resolveSkillId(skillIdOrName);
+      if (!resolvedSkillId) return false;
+      if (canUnlock(resolvedSkillId, bot.unlockedSkills, bot.skillPoints, bot.level)) {
+        const skill = SKILL_MAP[resolvedSkillId];
+        bot.unlockedSkills.add(resolvedSkillId);
         bot.skillPoints -= skill.cost;
-        self.events.push({ type: 'skill_unlock', bot: bot.id, skillId, pos: [bot.x, bot.y] });
+        self.events.push({ type: 'skill_unlock', bot: bot.id, skillId: resolvedSkillId, pos: [bot.x, bot.y] });
         // Update the skills object so subsequent reads in the same turn see it
-        skillsObj[skillId] = { cooldown: 0, ready: true };
+        skillsObj[resolvedSkillId] = { cooldown: 0, ready: true };
         return true;
       }
       return false;
@@ -1566,6 +1605,7 @@ export class HeadlessGame {
       phase: this.cfg.spawnMode ? 'spawn' as const : 'battle' as const,
       tunnel: this.cfg.spawnMode && this.tunnelPos ? { x: this.tunnelPos.x, y: this.tunnelPos.y } : undefined,
       skillTree: this.cfg.allowSkillUnlock ? SKILL_TREE_CLIENT : [],
+      skillNameToId: this.cfg.allowSkillUnlock ? SKILL_NAME_TO_ID : {},
       unlockSkill,
       visionRadius: this.cfg.visionRadius === Infinity ? null : this.cfg.visionRadius,
       myBot: {

@@ -1,12 +1,26 @@
 import { NextResponse } from 'next/server';
 import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
-import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS, playbackSecondsToMaxTurns } from '@/lib/game-engine';
+import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS, playbackSecondsToMaxTurns, getLevelBonuses } from '@/lib/game-engine';
 import { buildRoundGameConfig, normalizeRoundNumber } from '@/lib/round-rules';
 import { getFixedMapsConfig, getLayoutForRound } from '@/lib/fixed-maps';
 
 const PLAYGROUND_MAX_SECONDS = 120;
 const PLAYGROUND_MAX_TURNS = playbackSecondsToMaxTurns(PLAYGROUND_MAX_SECONDS);
+const ROUND3_PRACTICE_START_LEVEL = 3;
+const ROUND3_PRACTICE_START_XP = 120;
+const ROUND3_PRACTICE_START_SKILL_POINTS = 4;
+
+function seedRound3PracticeProgress(game: HeadlessGame) {
+  const levelBonuses = getLevelBonuses(ROUND3_PRACTICE_START_LEVEL);
+  for (const bot of game.getBots() as any[]) {
+    bot.level = ROUND3_PRACTICE_START_LEVEL;
+    bot.xp = ROUND3_PRACTICE_START_XP;
+    bot.skillPoints = ROUND3_PRACTICE_START_SKILL_POINTS;
+    bot.armorReduction = levelBonuses.armorReduction;
+    bot.pushDmgMult = levelBonuses.pushDmgMult;
+  }
+}
 
 export async function POST(req: Request) {
   let botId = 'local_bot';
@@ -124,6 +138,9 @@ export async function POST(req: Request) {
     });
     game.addBotFromCode(code, botId, playerSpawnPoint);
     game.addDefaultBots(4, { spawnPositions: remainingSpawnPoints });
+    if (roundNumber === 3) {
+      seedRound3PracticeProgress(game);
+    }
     const result = game.runFull(2);
     return NextResponse.json({ ...result, round_number: roundNumber });
   } catch (e: any) {

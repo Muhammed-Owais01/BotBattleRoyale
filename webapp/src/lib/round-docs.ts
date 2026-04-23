@@ -1,3 +1,5 @@
+import { SKILL_TREE_CLIENT } from './skill-tree';
+
 export interface RoundDocumentation {
   title: string;
   round: number;
@@ -6,7 +8,12 @@ export interface RoundDocumentation {
   enemies: { type: string; description: string }[];
   liveEvent: { name: string; description: string; strategy: string };
   mechanics?: string[];
+  skillNameToIdMap?: Record<string, string>;
 }
+
+const SKILL_NAME_TO_ID_MAP: Record<string, string> = Object.fromEntries(
+  SKILL_TREE_CLIENT.map((skill) => [skill.name, skill.id]),
+);
 
 export const ROUND_DOCS: Record<number, RoundDocumentation> = {
   1: {
@@ -71,7 +78,8 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
     description: "The ultimate showdown. Full arsenal unlocked. The environment itself turns against you. Master the hidden mechanics to dominate!",
     keyFeatures: [
       "SKILL TREE FULLY ENABLED",
-      "Unlock abilities using Level-up points (gameState.unlockSkill)",
+      "Unlock abilities with gameState.unlockSkill(skillIdOrName) using gameState.myBot.skillPoints",
+      "Use gameState.skillNameToId to map player-facing names to canonical ids",
       "Lava events turn the floor into a hazard",
       "FOG OF WAR: Vision radius 10 — the tightest visibility of all rounds!",
       "Hidden elements provide the greatest strategic advantage here — observation is key!",
@@ -85,11 +93,14 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       strategy: "Stay on safe ground or use mobility skills like DASH or PHASE_SHIFT to survive."
     },
     mechanics: [
-      "SKILLS: 4 branches (Offense, Control, Defense, Mobility).",
+      "SKILLS: 4 branches (Offense, Control, Defense, Mobility). 12 total skills across 3 tiers.",
+      "UNLOCK RULES: Tier 1 costs 1 point, Tier 2 costs 1 point, Tier 3 costs 2 points (4 total for one-per-tier path).",
+      "POINT ECONOMY: Real matches start at level 1 with 0 unspent points; you gain 1 point per level-up.",
       "LEVEL-UP BONUS: If at full health when leveling, you get extra shields and buffs instead of healing.",
       "FOG OF WAR: Limited vision + lava = high-stakes positioning decisions!",
       "MYSTERY: There's a variable called 'marker' in gameState — figure out what it does!",
       "HIDDEN MECHANICS: The arena contains undocumented patterns. Test strategies and observe carefully!",
-    ]
+    ],
+    skillNameToIdMap: SKILL_NAME_TO_ID_MAP,
   }
 };

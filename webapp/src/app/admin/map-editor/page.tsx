@@ -20,6 +20,24 @@ import toast from 'react-hot-toast';
 const ROUND_KEYS: MapRound[] = [1, 2, 3];
 const MODES: MapMode[] = ['battle', 'spawn'];
 const RAMP_DIRS: MapDir[] = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+const MAP_PRESETS_STORAGE_KEY = 'map_editor_presets_v1';
+
+interface SavedMapPreset {
+  id: string;
+  name: string;
+  round: MapRound;
+  mode: MapMode;
+  layout: FixedMapLayout;
+  createdAt: number;
+}
+
+interface BuiltInMapPreset {
+  id: string;
+  name: string;
+  round: MapRound;
+  mode: MapMode;
+  build: () => FixedMapLayout;
+}
 
 const OBSTACLE_TOOLS: { key: Tool; label: string; type: MapObstacleType }[] = [
   { key: 'obstacle_rock', label: 'Rock', type: 'rock' },
@@ -117,6 +135,150 @@ function createClientDefaultConfig(): FixedMapsConfig {
   };
 }
 
+function uniqueCells(cells: [number, number][]): [number, number][] {
+  const seen = new Set<string>();
+  const out: [number, number][] = [];
+  for (const [x, y] of cells) {
+    const k = key(x, y);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push([x, y]);
+  }
+  return out;
+}
+
+function createRound3FairMazeBattleLayout(): FixedMapLayout {
+  const walls: [number, number][] = [...borderWalls()];
+
+  const addH = (y: number, x1: number, x2: number) => {
+    for (let x = x1; x <= x2; x += 1) walls.push([x, y]);
+  };
+  const addV = (x: number, y1: number, y2: number) => {
+    for (let y = y1; y <= y2; y += 1) walls.push([x, y]);
+  };
+
+  // Outer ring with 4 broad gates to avoid hard-locking maze paths.
+  addH(7, 8, 22);
+  addH(7, 36, 50);
+  addH(31, 8, 22);
+  addH(31, 36, 50);
+  addV(8, 8, 14);
+  addV(8, 24, 30);
+  addV(50, 8, 14);
+  addV(50, 24, 30);
+
+  // Mid ring with mirrored side lanes.
+  addH(12, 16, 24);
+  addH(12, 34, 42);
+  addH(26, 16, 24);
+  addH(26, 34, 42);
+  addV(16, 13, 16);
+  addV(16, 22, 25);
+  addV(42, 13, 16);
+  addV(42, 22, 25);
+
+  // Inner contest ring around center, keeping center tile open.
+  addH(16, 24, 27);
+  addH(16, 31, 34);
+  addH(22, 24, 27);
+  addH(22, 31, 34);
+  addV(24, 17, 18);
+  addV(24, 20, 21);
+  addV(34, 17, 18);
+  addV(34, 20, 21);
+
+  // Corridor teeth to encourage center collisions while preserving loop exits.
+  addH(19, 10, 13);
+  addH(19, 45, 48);
+  addV(29, 9, 11);
+  addV(29, 27, 29);
+
+  // Ring-distributed spawns avoid giving mid-top/mid-bottom a center-lane advantage.
+  const spawnPoints = [
+    { x: 9, y: 8 },
+    { x: 20, y: 5 },
+    { x: 38, y: 5 },
+    { x: 49, y: 8 },
+    { x: 53, y: 19 },
+    { x: 49, y: 30 },
+    { x: 38, y: 33 },
+    { x: 20, y: 33 },
+    { x: 9, y: 30 },
+    { x: 5, y: 19 },
+  ];
+
+  // Center micro-cover rocks
+  const obstacles = [
+    { x: 27, y: 19, type: 'rock' as const, hp: 40 },
+    { x: 31, y: 19, type: 'rock' as const, hp: 40 },
+    { x: 29, y: 17, type: 'rock' as const, hp: 40 },
+    { x: 29, y: 21, type: 'rock' as const, hp: 40 },
+    // Mid-ring mud obstacles (symmetric): slows movement, distributed fairly
+    { x: 16, y: 12, type: 'mud' as const },
+    { x: 42, y: 12, type: 'mud' as const },
+    { x: 16, y: 26, type: 'mud' as const },
+    { x: 42, y: 26, type: 'mud' as const },
+    // Corridor pit obstacles (symmetric, 4-way): dangerous terrain
+    { x: 10, y: 19, type: 'pit' as const },
+    { x: 48, y: 19, type: 'pit' as const },
+    { x: 29, y: 7, type: 'pit' as const },
+    { x: 29, y: 31, type: 'pit' as const },
+    // Outer lane ice obstacles (symmetric, diagonal): slippery terrain
+    { x: 12, y: 10, type: 'ice' as const },
+    { x: 46, y: 10, type: 'ice' as const },
+    { x: 12, y: 28, type: 'ice' as const },
+    { x: 46, y: 28, type: 'ice' as const },
+  ];
+
+  const items = [
+    { x: 29, y: 19, type: 'treasure' as const },
+    { x: 28, y: 19, type: 'damage' as const },
+    { x: 30, y: 19, type: 'speed' as const },
+    { x: 20, y: 19, type: 'health' as const },
+    { x: 38, y: 19, type: 'shield' as const },
+    { x: 29, y: 14, type: 'magnet' as const },
+    { x: 29, y: 24, type: 'exp_bottle' as const },
+  ];
+
+  // Creepers at cardinal lane intersections: equidistant from all spawns
+  const creepers = [
+    { x: 21, y: 19 },  // West lane
+    { x: 37, y: 19 },  // East lane
+    { x: 29, y: 9 },   // North lane
+    { x: 29, y: 29 },  // South lane
+  ];
+
+  // Spiders at 4 quadrant intersections: symmetric threat zones
+  const spiders = [
+    { x: 18, y: 15 },  // NW quadrant
+    { x: 40, y: 15 },  // NE quadrant
+    { x: 18, y: 23 },  // SW quadrant
+    { x: 40, y: 23 },  // SE quadrant
+  ];
+
+  // Ghasts at all 4 cardinal edges: equitable danger, no lucky/unlucky spawns
+  const ghasts = [
+    { x: 29, y: 5 },   // North edge (symmetric with south)
+    { x: 29, y: 33 },  // South edge
+    { x: 5, y: 19 },   // West edge
+    { x: 53, y: 19 },  // East edge
+  ];
+
+  return {
+    width: MAP_GRID_W,
+    height: MAP_GRID_H,
+    bounds: { minX: 1, maxX: MAP_GRID_W - 2, minY: 1, maxY: MAP_GRID_H - 2 },
+    walls: uniqueCells(walls),
+    obstacles,
+    items,
+    creepers,
+    ghasts,
+    spiders,
+    spawnPoints,
+    tunnelPos: spawnPoints[0],
+  };
+}
+
 export default function AdminMapEditorPage() {
   const { user, token, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -131,6 +293,18 @@ export default function AdminMapEditorPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isPainting, setIsPainting] = useState(false);
+  const [savedPresets, setSavedPresets] = useState<SavedMapPreset[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState('');
+
+  const builtInPresets: BuiltInMapPreset[] = useMemo(() => ([
+    {
+      id: 'builtin_round3_fair_maze',
+      name: 'Round 3 Fair Maze',
+      round: 3,
+      mode: 'battle',
+      build: createRound3FairMazeBattleLayout,
+    },
+  ]), []);
 
   const headers = useCallback(() => ({ Authorization: `Bearer ${token}` }), [token]);
 
@@ -166,8 +340,54 @@ export default function AdminMapEditorPage() {
     return () => window.removeEventListener('mouseup', onUp);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(MAP_PRESETS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      const normalized = parsed
+        .filter((p: any) => p && typeof p === 'object' && p.layout)
+        .map((p: any) => ({
+          id: String(p.id ?? `preset_${Date.now()}`),
+          name: String(p.name ?? 'Unnamed Preset'),
+          round: (Number(p.round) === 2 ? 2 : Number(p.round) === 3 ? 3 : 1) as MapRound,
+          mode: p.mode === 'spawn' ? 'spawn' : 'battle',
+          layout: p.layout as FixedMapLayout,
+          createdAt: Number(p.createdAt ?? Date.now()),
+        })) as SavedMapPreset[];
+      setSavedPresets(normalized);
+    } catch {
+      // Ignore malformed local preset payloads.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(MAP_PRESETS_STORAGE_KEY, JSON.stringify(savedPresets));
+  }, [savedPresets]);
+
   const roundKey = String(round) as '1' | '2' | '3';
   const layout = config?.rounds[roundKey][mode];
+
+  const availablePresets = useMemo(() => {
+    const builtIn = builtInPresets.map((p) => ({
+      id: p.id,
+      label: `${p.name} (built-in)`,
+      round: p.round,
+      mode: p.mode,
+      source: 'builtin' as const,
+    }));
+    const custom = savedPresets.map((p) => ({
+      id: p.id,
+      label: `${p.name} (saved)`,
+      round: p.round,
+      mode: p.mode,
+      source: 'saved' as const,
+    }));
+    return [...builtIn, ...custom].filter((p) => p.round === round && p.mode === mode);
+  }, [builtInPresets, savedPresets, round, mode]);
 
   const updateLayout = useCallback((updater: (layout: FixedMapLayout) => FixedMapLayout) => {
     setConfig(prev => {
@@ -393,6 +613,68 @@ export default function AdminMapEditorPage() {
     toast.success(`Copied round ${copySourceRound} ${copySourceMode} map into current editor.`);
   };
 
+  const applyRound3FairMazePreset = () => {
+    if (round !== 3 || mode !== 'battle') {
+      toast.error('Switch to Round 3 + BATTLE mode before applying this preset.');
+      return;
+    }
+
+    updateLayout(() => createRound3FairMazeBattleLayout());
+    toast.success('Applied Round 3 Fair Maze preset. Review, then click Save All Maps.');
+  };
+
+  const applySelectedPreset = () => {
+    if (!selectedPresetId) {
+      toast.error('Select a preset first.');
+      return;
+    }
+
+    const builtIn = builtInPresets.find((p) => p.id === selectedPresetId);
+    if (builtIn) {
+      if (builtIn.round !== round || builtIn.mode !== mode) {
+        toast.error('Preset round/mode does not match current selection.');
+        return;
+      }
+      updateLayout(() => builtIn.build());
+      toast.success(`Applied preset: ${builtIn.name}`);
+      return;
+    }
+
+    const saved = savedPresets.find((p) => p.id === selectedPresetId);
+    if (!saved) {
+      toast.error('Preset not found.');
+      return;
+    }
+    if (saved.round !== round || saved.mode !== mode) {
+      toast.error('Preset round/mode does not match current selection.');
+      return;
+    }
+
+    const cloned = JSON.parse(JSON.stringify(saved.layout)) as FixedMapLayout;
+    updateLayout(() => cloned);
+    toast.success(`Applied preset: ${saved.name}`);
+  };
+
+  const saveCurrentAsPreset = () => {
+    if (!layout) return;
+    const input = window.prompt('Preset name for current layout:');
+    const name = input?.trim();
+    if (!name) return;
+
+    const cloned = JSON.parse(JSON.stringify(layout)) as FixedMapLayout;
+    const next: SavedMapPreset = {
+      id: `preset_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
+      name,
+      round,
+      mode,
+      layout: cloned,
+      createdAt: Date.now(),
+    };
+    setSavedPresets((prev) => [next, ...prev]);
+    setSelectedPresetId(next.id);
+    toast.success(`Saved preset: ${name}`);
+  };
+
   if (authLoading || !user?.is_admin || loading || !layout) {
     return (
       <div className="min-h-[calc(100vh-64px)] flex items-center justify-center">
@@ -443,6 +725,32 @@ export default function AdminMapEditorPage() {
         <button onClick={resetCurrent} className="mc-btn mc-btn-gray flex items-center gap-2 text-xs">
           <Eraser className="w-4 h-4" /> Reset Current Layout
         </button>
+
+        <button onClick={applyRound3FairMazePreset} className="mc-btn mc-btn-gold text-xs">
+          Apply Round 3 Fair Maze Preset
+        </button>
+
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <label className="block text-xs text-mc-textMuted mb-1">Presets ({mode.toUpperCase()} R{round})</label>
+            <select
+              value={selectedPresetId}
+              onChange={(e) => setSelectedPresetId(e.target.value)}
+              className="mc-input bg-green-500 text-black text-sm min-w-[220px]"
+            >
+              <option value="">Select preset...</option>
+              {availablePresets.map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+          <button onClick={applySelectedPreset} className="mc-btn mc-btn-gray text-xs">
+            Apply Selected Preset
+          </button>
+          <button onClick={saveCurrentAsPreset} className="mc-btn mc-btn-gray text-xs">
+            Save Current As Preset
+          </button>
+        </div>
 
         <div className="ml-auto flex flex-wrap items-end gap-2">
           <div>
