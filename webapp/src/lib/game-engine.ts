@@ -3,7 +3,7 @@
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 
 import {
-  SKILL_MAP, ALL_SKILL_ACTIONS, getSkillForAction, canUnlock,
+  SKILL_MAP, ALL_SKILL_ACTIONS, getSkillForAction, canUnlock, getUnlockDenyReason,
   parseSkillAction, SKILL_TREE_CLIENT, SKILL_POINTS_PER_LEVEL,
   type SkillDefinition,
 } from './skill-tree';
@@ -390,6 +390,7 @@ export type GameEvent =
   | { type: 'poison_applied'; spiderId: number; target: string; pos: [number, number] }
   // Skill system events
   | { type: 'skill_unlock'; bot: string; skillId: string; pos: [number, number] }
+  | { type: 'skill_unlock_denied'; bot: string; attemptedSkill: string; reason: string; message: string; pos: [number, number] }
   | { type: 'skill_projectile'; bot: string; skillId: string; startPos: [number, number]; endPos: [number, number]; hitTarget?: string }
   | { type: 'skill_explosion'; pos: [number, number]; radius: number; skillId: string; hits: string[] }
   | { type: 'skill_bolt'; bot: string; skillId: string; startPos: [number, number]; endPos: [number, number]; hitTarget?: string }
@@ -1578,23 +1579,79 @@ export class HeadlessGame {
 
     // unlockSkill closure — captured by the bot's takeTurn call
     const self = this;
+    let gameStateRef: any = null;
+    const setUnlockError = (message: string) => {
+      if (gameStateRef?.myBot) {
+        gameStateRef.myBot.lastUnlockError = message;
+      }
+    };
     const unlockSkill = (skillIdOrName: string): boolean => {
-      if (!self.cfg.allowSkillUnlock) return false;
+      if (!self.cfg.allowSkillUnlock) {
+        const message = 'Skill unlocking is disabled in this round.';
+        setUnlockError(message);
+        self.events.push({
+          type: 'skill_unlock_denied',
+          bot: bot.id,
+          attemptedSkill: String(skillIdOrName),
+          reason: 'unlock_disabled',
+          message,
+          pos: [bot.x, bot.y],
+        });
+        return false;
+      }
       const resolvedSkillId = resolveSkillId(skillIdOrName);
-      if (!resolvedSkillId) return false;
-      if (canUnlock(resolvedSkillId, bot.unlockedSkills, bot.skillPoints, bot.level)) {
+      if (!resolvedSkillId) {
+        const message = `Unknown skill "${skillIdOrName}". Use gameState.skillNameToId["Skill Name"] or a canonical skill id.`;
+        setUnlockError(message);
+        self.events.push({
+          type: 'skill_unlock_denied',
+          bot: bot.id,
+          attemptedSkill: String(skillIdOrName),
+          reason: 'unknown_skill',
+          message,
+          pos: [bot.x, bot.y],
+        });
+        return false;
+      }
+
+      const denyReason = getUnlockDenyReason(resolvedSkillId, bot.unlockedSkills, bot.skillPoints, bot.level);
+      if (!denyReason && canUnlock(resolvedSkillId, bot.unlockedSkills, bot.skillPoints, bot.level)) {
         const skill = SKILL_MAP[resolvedSkillId];
         bot.unlockedSkills.add(resolvedSkillId);
         bot.skillPoints -= skill.cost;
+        setUnlockError('');
         self.events.push({ type: 'skill_unlock', bot: bot.id, skillId: resolvedSkillId, pos: [bot.x, bot.y] });
         // Update the skills object so subsequent reads in the same turn see it
         skillsObj[resolvedSkillId] = { cooldown: 0, ready: true };
         return true;
       }
+
+      const attemptedSkill = SKILL_MAP[resolvedSkillId];
+      const sameTierSkillId = Array.from(bot.unlockedSkills).find((id) => SKILL_MAP[id]?.tier === attemptedSkill?.tier);
+      const sameTierSkillName = sameTierSkillId ? SKILL_MAP[sameTierSkillId]?.name ?? sameTierSkillId : null;
+      const tier = attemptedSkill?.tier ?? '?';
+      const messageByReason: Record<string, string> = {
+        already_unlocked: `${attemptedSkill?.name ?? resolvedSkillId} is already unlocked.`,
+        tier_locked: `Only one skill per tier is allowed. Tier ${tier} already has ${sameTierSkillName ?? 'an unlocked skill'}.`,
+        level_too_low: `Level too low for ${attemptedSkill?.name ?? resolvedSkillId}. Requires level ${tier}.`,
+        missing_prerequisite: `${attemptedSkill?.name ?? resolvedSkillId} needs a prerequisite from tier ${Math.max(1, Number(tier) - 1)}.`,
+        not_enough_points: `Not enough skill points for ${attemptedSkill?.name ?? resolvedSkillId}.`,
+      };
+      const reason = denyReason ?? 'unlock_failed';
+      const message = messageByReason[reason] ?? `Cannot unlock ${attemptedSkill?.name ?? resolvedSkillId}.`;
+      setUnlockError(message);
+      self.events.push({
+        type: 'skill_unlock_denied',
+        bot: bot.id,
+        attemptedSkill: resolvedSkillId,
+        reason,
+        message,
+        pos: [bot.x, bot.y],
+      });
       return false;
     };
 
-    return {
+    const gameState = {
       turn: this.turn,
       arenaSize: [GRID_W, GRID_H],
       arenaBounds: { minX: this.bounds.minX, maxX: this.bounds.maxX, minY: this.bounds.minY, maxY: this.bounds.maxY },
@@ -1621,6 +1678,7 @@ export class HeadlessGame {
         armor: bot.armorReduction,
         skillPoints: bot.skillPoints,
         skills: skillsObj,
+        lastUnlockError: '',
         hasAetherRelic: bot.hasAetherRelic,
         signal: this.getNoiseSignal(bot),
       },
@@ -1659,6 +1717,8 @@ export class HeadlessGame {
       hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
       noiseBeacons: this.noiseBeacons.map(n => ({ x: n.x, y: n.y, strength: n.strength, turnsLeft: n.turnsLeft })),
     };
+    gameStateRef = gameState;
+    return gameState;
   }
 
   public getBots() { return this.bots; }

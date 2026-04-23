@@ -22,6 +22,13 @@ export interface SkillDefinition {
 }
 
 export type SkillPrerequisitesMap = Record<string, string[]>;
+export type UnlockDenyReason =
+  | 'unknown_skill'
+  | 'already_unlocked'
+  | 'tier_locked'
+  | 'level_too_low'
+  | 'missing_prerequisite'
+  | 'not_enough_points';
 
 // ── Branch Colors ────────────────────────────────────────────────
 
@@ -267,30 +274,46 @@ export function getSkillForAction(action: string): SkillDefinition | undefined {
  * Rules:
  *  1. Skill must exist.
  *  2. Skill must not already be unlocked.
- *  3. Skill must satisfy branching prerequisites (ANY-of list, if present).
- *  4. Player level must meet the tier requirement (if provided).
- *  4. Player must have enough skill points to cover the cost.
+ *  3. Only one skill per tier may be unlocked.
+ *  4. Skill must satisfy branching prerequisites (ANY-of list, if present).
+ *  5. Player level must meet the tier requirement (if provided).
+ *  6. Player must have enough skill points to cover the cost.
  */
+export function getUnlockDenyReason(
+  skillId: string,
+  unlockedSkills: Set<string>,
+  skillPoints: number,
+  playerLevel?: number,
+): UnlockDenyReason | null {
+  const skill = SKILL_MAP[skillId];
+  if (!skill) return 'unknown_skill';
+  if (unlockedSkills.has(skillId)) return 'already_unlocked';
+
+  const hasTierSkill = Array.from(unlockedSkills).some((id) => {
+    const unlockedSkill = SKILL_MAP[id];
+    return unlockedSkill?.tier === skill.tier;
+  });
+  if (hasTierSkill) return 'tier_locked';
+
+  if (typeof playerLevel === 'number' && playerLevel < skill.tier) return 'level_too_low';
+
+  const prerequisites = SKILL_PREREQUISITES_ANY[skillId] ?? [];
+  if (prerequisites.length > 0) {
+    const hasAnyPrerequisite = prerequisites.some((id) => unlockedSkills.has(id));
+    if (!hasAnyPrerequisite) return 'missing_prerequisite';
+  }
+
+  if (skillPoints < skill.cost) return 'not_enough_points';
+  return null;
+}
+
 export function canUnlock(
   skillId: string,
   unlockedSkills: Set<string>,
   skillPoints: number,
   playerLevel?: number,
 ): boolean {
-  const skill = SKILL_MAP[skillId];
-  if (!skill) return false;
-  if (unlockedSkills.has(skillId)) return false;
-
-  if (typeof playerLevel === 'number' && playerLevel < skill.tier) return false;
-
-  const prerequisites = SKILL_PREREQUISITES_ANY[skillId] ?? [];
-  if (prerequisites.length > 0) {
-    const hasAnyPrerequisite = prerequisites.some((id) => unlockedSkills.has(id));
-    if (!hasAnyPrerequisite) return false;
-  }
-
-  if (skillPoints < skill.cost) return false;
-  return true;
+  return getUnlockDenyReason(skillId, unlockedSkills, skillPoints, playerLevel) === null;
 }
 
 // ── Skill Point Economy ─────────────────────────────────────────

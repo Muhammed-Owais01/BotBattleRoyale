@@ -94,7 +94,8 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
     },
     mechanics: [
       "SKILLS: 4 branches (Offense, Control, Defense, Mobility). 12 total skills across 3 tiers.",
-      "UNLOCK RULES: Tier 1 costs 1 point, Tier 2 costs 1 point, Tier 3 costs 2 points (4 total for one-per-tier path).",
+      "UNLOCK RULES: Hard limit of ONE skill per tier. Tier 1 costs 1 point, Tier 2 costs 1 point, Tier 3 costs 2 points (4 total for the full path).",
+      "UNLOCK FEEDBACK: unlockSkill(skill) returns false when denied; gameState.myBot.lastUnlockError explains why.",
       "POINT ECONOMY: Real matches start at level 1 with 0 unspent points; you gain 1 point per level-up.",
       "LEVEL-UP BONUS: If at full health when leveling, you get extra shields and buffs instead of healing.",
       "FOG OF WAR: Limited vision + lava = high-stakes positioning decisions!",

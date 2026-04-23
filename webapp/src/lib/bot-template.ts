@@ -61,9 +61,11 @@ ${getRound3SkillNameToIdDocs()}
 ${getRound3SkillIdToActionsDocs()}
     *   // ACTION FORMAT RULE: return action strings (e.g., "LIGHTNING", "FIREBALL_LEFT"), not skill ids.
   *   // UNLOCK RULE: a skill action only works after that skill is unlocked (and currently ready / off cooldown).
+    *   // HARD GUARDRAIL: only ONE skill per tier can be unlocked. Attempting a second skill in that tier will fail.
     *   // Neutral examples: lightning_strike -> "LIGHTNING"; fireball + LEFT dir -> "FIREBALL_LEFT".
     *   skillNameToId: { "Ember Toss": "ember_toss", ... }, // Name -> id helper map
-    *   unlockSkill: function(skillIdOrName), // Accepts skill id OR name (case/spacing tolerant)
+    *   unlockSkill: function(skillIdOrName) -> boolean, // false when denied by rules
+    *   myBot.lastUnlockError: string, // If unlockSkill returned false, this explains the denial reason
     *   // Unlock checks: enough points, level >= tier, and prerequisite from prior tier
     *   // Costs by tier: T1=1 point, T2=1 point, T3=2 points
     *   // To unlock 1 skill from each tier, budget at least 4 points total
