@@ -44,6 +44,11 @@ const XP_BOTTLE_BUFF_DURATION = 10;
 const XP_BOTTLE_MULTIPLIER = 2.0;
 const TREASURE_SPAWN_INTERVAL = 30;
 const EXP_BOTTLE_SPAWN_INTERVAL = 25;
+const ITEM_SPAWN_INTERVAL = 24;
+const ITEM_SPAWN_BATCH = 2;
+const ITEM_DANGER_BASE_BIAS = 0.58;
+const ITEM_DANGER_MAX_BIAS = 0.86;
+const ITEM_MIN_SAFE_SIDE = 5;
 const SHADOW_STRIKE_CHANNEL_TURNS = 4;
 const SHADOW_STRIKE_CHANNEL_SECONDS = 2;
 const SHADOW_STRIKE_INVULN_TURNS = 4;
@@ -434,6 +439,7 @@ export interface GameFrame {
   items: Record<string, { type: string }>;
   walls: [number, number][];
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  dangerZone: { cx: number; cy: number; safeRadius: number };
   pulse: { active: boolean; radius: number };
   events: GameEvent[];
   creepers: CreeperFrame[];
@@ -923,6 +929,7 @@ export class HeadlessGame {
 
   // ── Hot Zone state ──
   private hotZone: { x: number; y: number; radius: number } | null = null;
+  private dangerSafeRadius = Number.POSITIVE_INFINITY;
 
   constructor(config?: Partial<HeadlessGameConfig>) {
     this.cfg = {
@@ -1109,29 +1116,87 @@ export class HeadlessGame {
   private spawnItems(count: number) {
     const types: ItemType[] = ['speed', 'damage', 'health', 'health', 'shield', 'shield', 'magnet'];
     for (let i = 0; i < count; i++) {
-      let x: number, y: number;
-      do { x = randInt(2, GRID_W - 3); y = randInt(2, GRID_H - 3); }
-      while (this.walls.has(this.key(x, y)) || this.obstacles.has(this.key(x, y)) || this.items.has(this.key(x, y)));
-      this.items.set(this.key(x, y), { type: pick(types) });
+      const preferDanger = Math.random() < this.currentDangerItemSpawnBias();
+      const pos = this.findItemSpawnCell(preferDanger);
+      if (!pos) continue;
+      this.items.set(this.key(pos[0], pos[1]), { type: pick(types) });
     }
   }
 
   private spawnTreasures(count: number) {
     for (let i = 0; i < count; i++) {
-      let x: number, y: number;
-      do { x = randInt(2, GRID_W - 3); y = randInt(2, GRID_H - 3); }
-      while (this.walls.has(this.key(x, y)) || this.obstacles.has(this.key(x, y)) || this.items.has(this.key(x, y)));
-      this.items.set(this.key(x, y), { type: 'treasure' });
+      const preferDanger = Math.random() < this.currentDangerItemSpawnBias();
+      const pos = this.findItemSpawnCell(preferDanger);
+      if (!pos) continue;
+      this.items.set(this.key(pos[0], pos[1]), { type: 'treasure' });
     }
   }
 
   private spawnExpBottles(count: number) {
     for (let i = 0; i < count; i++) {
-      let x: number, y: number;
-      do { x = randInt(2, GRID_W - 3); y = randInt(2, GRID_H - 3); }
-      while (this.walls.has(this.key(x, y)) || this.obstacles.has(this.key(x, y)) || this.items.has(this.key(x, y)));
-      this.items.set(this.key(x, y), { type: 'exp_bottle' });
+      const preferDanger = Math.random() < this.currentDangerItemSpawnBias();
+      const pos = this.findItemSpawnCell(preferDanger);
+      if (!pos) continue;
+      this.items.set(this.key(pos[0], pos[1]), { type: 'exp_bottle' });
     }
+  }
+
+  private canSpawnItemAt(x: number, y: number): boolean {
+    const k = this.key(x, y);
+    return !this.walls.has(k) && !this.obstacles.has(k) && !this.items.has(k);
+  }
+
+  private isInDangerCircle(x: number, y: number): boolean {
+    const { x: centerX, y: centerY } = this.getDangerZoneCenter();
+    const radius = this.getDangerSafeRadius();
+    const dx = x - centerX;
+    const dy = y - centerY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    return dist > radius;
+  }
+
+  private getDangerZoneCenter(): { x: number; y: number } {
+    // Keep center stable so danger never appears to "move" like a drifting donut.
+    if (this.cfg.spawnMode && this.tunnelPos) {
+      return { x: this.tunnelPos.x, y: this.tunnelPos.y };
+    }
+    return { x: (GRID_W - 1) / 2, y: (GRID_H - 1) / 2 };
+  }
+
+  private getDangerSafeRadius(): number {
+    const side = this.bounds.maxX - this.bounds.minX + 1;
+    const currentRadius = side / 2;
+    if (currentRadius < this.dangerSafeRadius) {
+      this.dangerSafeRadius = currentRadius;
+    }
+    return this.dangerSafeRadius;
+  }
+
+  private currentDangerItemSpawnBias(): number {
+    const side = this.bounds.maxX - this.bounds.minX + 1;
+    const shrinkProgress = Math.max(0, Math.min(1, (GRID_W - side) / (GRID_W - ITEM_MIN_SAFE_SIDE)));
+    const startBoost = this.turn >= this.cfg.shrinkStart ? 0.1 : 0;
+    return Math.max(
+      ITEM_DANGER_BASE_BIAS,
+      Math.min(ITEM_DANGER_MAX_BIAS, ITEM_DANGER_BASE_BIAS + shrinkProgress * 0.6 + startBoost),
+    );
+  }
+
+  private findItemSpawnCell(preferDanger: boolean): [number, number] | null {
+    for (let attempts = 0; attempts < 260; attempts++) {
+      const x = randInt(2, GRID_W - 3);
+      const y = randInt(2, GRID_H - 3);
+      if (!this.canSpawnItemAt(x, y)) continue;
+
+      const inDanger = this.isInDangerCircle(x, y);
+      if (preferDanger && !inDanger) continue;
+
+      // Keep center spawns possible but noticeably rarer when targeting safe area.
+      if (!preferDanger && inDanger && Math.random() < 0.8) continue;
+
+      return [x, y];
+    }
+    return null;
   }
 
   private canPlaceChestCell(x: number, y: number): boolean {
@@ -1981,11 +2046,9 @@ export class HeadlessGame {
     }
 
     // Zone damage (Circular)
-    const centerX = (this.bounds.minX + this.bounds.maxX) / 2;
-    const centerY = (this.bounds.minY + this.bounds.maxY) / 2;
-    // Radius matches the current side length for exact square-equivalent timing
-    const side = this.bounds.maxX - this.bounds.minX + 1;
-    const radius = side / 2;
+    const { x: centerX, y: centerY } = this.getDangerZoneCenter();
+    // Monotonic safe radius: once danger covers an area, it never reverts.
+    const radius = this.getDangerSafeRadius();
 
     for (const bot of this.bots) {
       if (!bot.alive) continue;
@@ -2036,8 +2099,8 @@ export class HeadlessGame {
       }
     }
 
-    // Spawn items occasionally
-    if (this.turn % 18 === 0) this.spawnItems(3);
+    // Spawn items less frequently; as arena shrinks, spawn bias shifts toward the danger ring.
+    if (this.turn % ITEM_SPAWN_INTERVAL === 0) this.spawnItems(ITEM_SPAWN_BATCH);
 
     // Spawn treasure boxes periodically
     if (this.turn % TREASURE_SPAWN_INTERVAL === 0) this.spawnTreasures(1);
@@ -4413,8 +4476,15 @@ export class HeadlessGame {
     });
     const itemsObj: Record<string, { type: string }> = {};
     this.items.forEach((v, k) => { itemsObj[k] = { type: v.type }; });
+    const { x: centerX, y: centerY } = this.getDangerZoneCenter();
+    const radius = this.getDangerSafeRadius();
 
     return {
+      dangerZone: {
+        cx: centerX,
+        cy: centerY,
+        safeRadius: radius,
+      },
       turn: this.turn,
       bots: this.bots.map(b => b.frame()),
       obstacles: obsObj,
@@ -4766,6 +4836,7 @@ export class TournamentGame {
         items: { ...templateFrame.items },
         walls: [...templateFrame.walls],
         bounds: { ...templateFrame.bounds },
+        dangerZone: { ...templateFrame.dangerZone },
         pulse: { active: false, radius: 0 },
         events,
         creepers: [...templateFrame.creepers],

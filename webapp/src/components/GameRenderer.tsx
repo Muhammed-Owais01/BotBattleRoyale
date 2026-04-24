@@ -43,6 +43,7 @@ interface GameFrame {
   items?: Record<string, any>;
   walls?: [number, number][];
   bounds?: { minX: number; maxX: number; minY: number; maxY: number };
+  dangerZone?: { cx: number; cy: number; safeRadius: number };
   events?: any[];
   pulse?: { active: boolean; radius: number; cx?: number; cy?: number };
   creepers?: { id: number; x: number; y: number; hp: number; fuse: number; alive: boolean; state: 'idle' | 'aggro' }[];
@@ -111,11 +112,15 @@ interface Props {
 /* ───────── constants ───────── */
 const CELL = 48;
 const ITEM_PICKUP_SIZE = CELL * 1.25; // 60px baseline pickup size (non-damage items)
-const BOT_SPRITE_SIZE = CELL * 2; // ~101px, clearly larger on-field bots
+const BOT_SPRITE_SIZE = CELL * 3; // ~101px, clearly larger on-field bots
 const BOT_FOOT_Y = CELL - 2; // visual foot contact point within a tile
 const BOT_SPRITE_TOP_Y = BOT_FOOT_Y - BOT_SPRITE_SIZE;
 const BOT_NAMEPLATE_Y = BOT_SPRITE_TOP_Y - 8;
 const BOT_LEVEL_LABEL_Y = BOT_NAMEPLATE_Y - 20;
+const BOT_BAR_WIDTH = Math.round(CELL * 1.7);
+const BOT_BAR_HEIGHT = 7;
+const BOT_HP_BAR_Y = -22;
+const BOT_SHIELD_BAR_Y = BOT_HP_BAR_Y + BOT_BAR_HEIGHT + 2;
 const GRID_W = 59;
 const GRID_H = 39;
 const BG = 0x1a0505;
@@ -579,6 +584,73 @@ interface Particle {
   life: number; maxLife: number; color: number; size: number; gfx: Graphics;
 }
 
+interface FloatingCombatText {
+  gfx: Text;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+}
+
+const FLOATING_TEXT_STYLES = {
+  damage: new TextStyle({
+    fontSize: 22,
+    fill: [0xfff1f2, 0xff4d4d, 0xdc2626],
+    fontWeight: 'bold',
+    fontFamily: '"Press Start 2P", monospace',
+    stroke: { color: 0x2a0000, width: 5 },
+    dropShadow: { alpha: 0.9, blur: 2, color: 0x000000, distance: 2 },
+    align: 'center',
+  }),
+  skillDamage: new TextStyle({
+    fontSize: 20,
+    fill: [0xfff7ed, 0xffa45b, 0xea580c],
+    fontWeight: 'bold',
+    fontFamily: '"Press Start 2P", monospace',
+    stroke: { color: 0x3a1400, width: 5 },
+    dropShadow: { alpha: 0.86, blur: 2, color: 0x000000, distance: 2 },
+    align: 'center',
+  }),
+  heal: new TextStyle({
+    fontSize: 20,
+    fill: [0xecfdf5, 0x4ade80, 0x16a34a],
+    fontWeight: 'bold',
+    fontFamily: '"Press Start 2P", monospace',
+    stroke: { color: 0x052e16, width: 5 },
+    dropShadow: { alpha: 0.86, blur: 2, color: 0x000000, distance: 2 },
+    align: 'center',
+  }),
+  shield: new TextStyle({
+    fontSize: 20,
+    fill: [0xf5f3ff, 0xc084fc, 0x9333ea],
+    fontWeight: 'bold',
+    fontFamily: '"Press Start 2P", monospace',
+    stroke: { color: 0x2e1065, width: 5 },
+    dropShadow: { alpha: 0.86, blur: 2, color: 0x000000, distance: 2 },
+    align: 'center',
+  }),
+  buff: new TextStyle({
+    fontSize: 18,
+    fill: [0xecfeff, 0x67e8f9, 0x0ea5e9],
+    fontWeight: 'bold',
+    fontFamily: '"Press Start 2P", monospace',
+    stroke: { color: 0x082f49, width: 4 },
+    dropShadow: { alpha: 0.82, blur: 2, color: 0x000000, distance: 2 },
+    align: 'center',
+  }),
+  xp: new TextStyle({
+    fontSize: 20,
+    fill: [0xfef9c3, 0xfacc15, 0xeab308],
+    fontWeight: 'bold',
+    fontFamily: '"Press Start 2P", monospace',
+    stroke: { color: 0x422006, width: 5 },
+    dropShadow: { alpha: 0.86, blur: 2, color: 0x000000, distance: 2 },
+    align: 'center',
+  }),
+};
+
 function createParticles(
   container: Container, x: number, y: number, color: number,
   count: number, speed = 3, lifetime = 30,
@@ -663,6 +735,12 @@ function formatEvent(evt: any): { text: string; cls: string } {
     case 'kill':
       return { text: `${cleanCombatantName(evt.killer)} -> ${cleanCombatantName(evt.victim)}`, cls: 'text-yellow-400 font-bold' };
     case 'item_collect':
+      if (evt.itemType === 'chest') {
+        return { text: `⚡ ${evt.bot} found the Aether Relic!`, cls: 'text-cyan-300 font-bold' };
+      }
+      if (evt.itemType === 'chest_empty') {
+        return { text: `📦 ${evt.bot} opened an empty chest`, cls: 'text-amber-200' };
+      }
       return { text: `✦ ${evt.bot} got ${evt.itemType}`, cls: 'text-emerald-400' };
     case 'push':
       return { text: `→ ${evt.pusher} pushed ${evt.target}`, cls: 'text-orange-400' };
@@ -766,6 +844,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     speed: 0.5,
     elapsed: 0,
     particles: [] as Particle[],
+    floatingCombatTexts: [] as FloatingCombatText[],
     blastMarks: [] as {
       x: number; y: number; gfx: Container | Graphics; life: number; maxLife: number;
       followBotId?: string; followOffsetX?: number; followOffsetY?: number;
@@ -774,12 +853,14 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       container: Container; sprite: Sprite; hpBar: Graphics; auraBack: Graphics;
       hpBg: Graphics; nameplate: Text; levelLabel: Text; shadow: Graphics;
       trail: Graphics; baseScaleX: number; baseScaleY: number;
+      hpValueLabel: Text; shieldValueLabel: Text; statusLabel: Text;
       relicSword?: Sprite;
     }>(),
     botDisplayPos: new Map<string, { x: number; y: number }>(),
     botFacing: new Map<string, 1 | -1>(),
     phaseShiftVisualUntil: new Map<string, number>(),
     lastBotLevel: new Map<string, number>(),
+    lastAetherRelic: new Map<string, boolean>(),
     deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     hitFlashTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     shakeX: 0,
@@ -1344,6 +1425,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const projectileLayer = new Container();
       const botLayer = new Container();
       const particleLayer = new Container();
+      const combatTextLayer = new Container();
       const pulseLayer = new Container();
       const dangerLayer = new Container();
       const skillVfxLayer = new Container();
@@ -1368,6 +1450,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         projectileLayer,
         pulseLayer,
         particleLayer,
+        combatTextLayer,
       );
       // AbilityVFXEngine already added its containers to worldContainer in its constructor.
       // We might want to fix the order specifically for some.
@@ -1534,6 +1617,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       /* ── render frame ── */
       let globalTime = 0;
       const renderFrame = (frame: GameFrame, prevFrame: GameFrame | null, t: number, deltaMS: number) => {
+        const relicGainQueue = new Set<string>();
 
         /* Only re-render static layers (danger, obstacles, items, pulse) when the frame changes */
         const frameChanged = state.frameIndex !== state.lastStaticFrame;
@@ -1542,15 +1626,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
           /* ── danger zone overlay (CIRCULAR) ── */
           destroyContainerChildren(dangerLayer);
-          if (frame.bounds) {
-            const b = frame.bounds;
-            const centerX = ((b.minX + b.maxX + 1) / 2) * CELL;
-            const centerY = ((b.minY + b.maxY + 1) / 2) * CELL;
-            const side = b.maxX - b.minX + 1;
-            // Snappy arrival matches original square logic (safe until turn 50, then tight fit)
-            const isShrinkActive = frame.turn >= 50;
-            const radiusMultiplier = isShrinkActive ? 1.0 : 1.45;
-            const radius = (side * radiusMultiplier / 2) * CELL;
+          if (frame.dangerZone || frame.bounds) {
+            const fallbackSide = frame.bounds ? (frame.bounds.maxX - frame.bounds.minX + 1) : GRID_W;
+            const safeRadiusCells = frame.dangerZone?.safeRadius ?? fallbackSide / 2;
+            const centerX = frame.dangerZone ? (frame.dangerZone.cx + 0.5) * CELL : (GRID_W * CELL) / 2;
+            const centerY = frame.dangerZone ? (frame.dangerZone.cy + 0.5) * CELL : (GRID_H * CELL) / 2;
+            const radius = safeRadiusCells * CELL;
 
             const dg = new Graphics();
             
@@ -2242,6 +2323,13 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           if (!bot.alive) continue;
           activeBots.add(bot.id);
 
+          const hadRelic = state.lastAetherRelic.get(bot.id) ?? false;
+          const hasRelicNow = !!bot.hasAetherRelic;
+          if (hasRelicNow && !hadRelic) {
+            relicGainQueue.add(bot.id);
+          }
+          state.lastAetherRelic.set(bot.id, hasRelicNow);
+
           let entry = state.botGfx.get(bot.id);
           if (!entry) {
             const c = new Container();
@@ -2257,8 +2345,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             c.addChild(sprite);
 
             const hpBg = new Graphics();
-            hpBg.roundRect(0, -6, CELL, 3, 1);
-            hpBg.fill({ color: 0x000000, alpha: 0.6 });
             c.addChild(hpBg);
 
             const auraBack = new Graphics();
@@ -2266,6 +2352,49 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
             const hpBar = new Graphics();
             c.addChild(hpBar);
+
+            const hpValueLabel = new Text({
+              text: '',
+              style: new TextStyle({
+                fontSize: 11,
+                fill: [0xf0fdf4, 0x86efac, 0x22c55e],
+                fontWeight: 'bold',
+                fontFamily: '"Press Start 2P", monospace',
+                stroke: { color: 0x052e16, width: 4 },
+                dropShadow: { alpha: 0.9, blur: 2, color: 0x000000, distance: 1 },
+                align: 'center',
+              })
+            });
+            hpValueLabel.anchor.set(0.5, 0.5);
+            c.addChild(hpValueLabel);
+
+            const shieldValueLabel = new Text({
+              text: '',
+              style: new TextStyle({
+                fontSize: 10,
+                fill: [0xf5f3ff, 0xd8b4fe, 0xa855f7],
+                fontWeight: 'bold',
+                fontFamily: '"Press Start 2P", monospace',
+                stroke: { color: 0x2e1065, width: 4 },
+                dropShadow: { alpha: 0.82, blur: 2, color: 0x000000, distance: 1 },
+                align: 'center',
+              })
+            });
+            shieldValueLabel.anchor.set(0.5, 0.5);
+            c.addChild(shieldValueLabel);
+
+            const statusLabel = new Text({
+              text: '',
+              style: new TextStyle({
+                fontSize: 9,
+                fill: 0xcbd5e1,
+                fontWeight: 'bold',
+                fontFamily: '"Press Start 2P", monospace',
+                stroke: { color: 0x000000, width: 2 },
+              }),
+            });
+            statusLabel.anchor.set(0.5, 1);
+            c.addChild(statusLabel);
 
             const nameplate = createBotNameplate(safeName.slice(0, 12), isHighlighted);
             nameplate.x = CELL / 2;
@@ -2300,7 +2429,22 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             const baseScaleY = sprite.scale.y;
 
             botLayer.addChild(c);
-            entry = { container: c, sprite, hpBar, auraBack, hpBg, nameplate, levelLabel, shadow, trail, baseScaleX, baseScaleY };
+            entry = {
+              container: c,
+              sprite,
+              hpBar,
+              auraBack,
+              hpBg,
+              nameplate,
+              levelLabel,
+              shadow,
+              trail,
+              baseScaleX,
+              baseScaleY,
+              hpValueLabel,
+              shieldValueLabel,
+              statusLabel,
+            };
             state.botGfx.set(bot.id, entry);
           }
 
@@ -2428,21 +2572,46 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             botEntry.sprite.rotation *= 0.85;
           }
 
-          // HP bar - Show actual health from game engine frames
-          const totalHp = bot.health + (bot.shieldHp || 0);
-          const hpRatio = Math.max(0, Math.min(1, totalHp / 100));
-          const hpColor = hpRatio > 0.6 ? 0x10b981 : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
+          // HP/shield bars + readable values
+          const hpRatio = Math.max(0, Math.min(1, bot.health / 100));
+          const shieldRatio = Math.max(0, Math.min(1, (bot.shieldHp || 0) / 100));
+          const hpColor = hpRatio > 0.6 ? 0x22c55e : hpRatio > 0.3 ? 0xf59e0b : 0xef4444;
           botEntry.hpBar.clear();
+          botEntry.hpBg.clear();
           botEntry.auraBack.clear();
-          botEntry.hpBar.roundRect(0, -6, CELL * hpRatio, 3, 1);
-          botEntry.hpBar.fill(hpColor);
+          const barLeft = (CELL - BOT_BAR_WIDTH) / 2;
+          const hpText = Math.max(0, Math.round(bot.health));
+          const shieldText = Math.max(0, Math.round(bot.shieldHp || 0));
 
-          // Shield indicator on HP bar
-          if (bot.shieldHp && bot.shieldHp > 0) {
-            const shieldRatio = Math.min(1, bot.shieldHp / 30);
-            botEntry.hpBar.roundRect(0, -6, CELL * shieldRatio, 3, 1);
-            botEntry.hpBar.fill({ color: 0x8b5cf6, alpha: 0.6 });
+          botEntry.hpBg.roundRect(barLeft, BOT_HP_BAR_Y, BOT_BAR_WIDTH, BOT_BAR_HEIGHT, 2);
+          botEntry.hpBg.fill({ color: 0x020617, alpha: 0.9 });
+          botEntry.hpBg.stroke({ color: 0x334155, width: 1.4, alpha: 1 });
+          botEntry.hpBg.roundRect(barLeft, BOT_SHIELD_BAR_Y, BOT_BAR_WIDTH, BOT_BAR_HEIGHT, 2);
+          botEntry.hpBg.fill({ color: 0x020617, alpha: 0.9 });
+          botEntry.hpBg.stroke({ color: 0x334155, width: 1.4, alpha: 1 });
+
+          if (hpRatio > 0) {
+            botEntry.hpBar.roundRect(barLeft, BOT_HP_BAR_Y, BOT_BAR_WIDTH * hpRatio, BOT_BAR_HEIGHT, 2);
+            botEntry.hpBar.fill(hpColor);
+            botEntry.hpBar.stroke({ color: 0xdcfce7, width: 1.2, alpha: 0.9 });
+            botEntry.hpBar.roundRect(barLeft, BOT_HP_BAR_Y + 1, BOT_BAR_WIDTH * hpRatio, Math.max(1, BOT_BAR_HEIGHT * 0.35), 1);
+            botEntry.hpBar.fill({ color: 0xffffff, alpha: 0.24 });
           }
+          if (shieldRatio > 0) {
+            botEntry.hpBar.roundRect(barLeft, BOT_SHIELD_BAR_Y, BOT_BAR_WIDTH * shieldRatio, BOT_BAR_HEIGHT, 2);
+            botEntry.hpBar.fill({ color: 0xa855f7, alpha: 0.95 });
+            botEntry.hpBar.stroke({ color: 0xf3e8ff, width: 1, alpha: 0.78 });
+          }
+
+          botEntry.hpValueLabel.text = `${hpText} HP`;
+          botEntry.hpValueLabel.x = CELL / 2;
+          botEntry.hpValueLabel.y = BOT_HP_BAR_Y + BOT_BAR_HEIGHT * 0.52;
+          botEntry.hpValueLabel.visible = true;
+
+          botEntry.shieldValueLabel.text = `${shieldText} SHD`;
+          botEntry.shieldValueLabel.x = CELL / 2;
+          botEntry.shieldValueLabel.y = BOT_SHIELD_BAR_Y + BOT_BAR_HEIGHT * 0.52;
+          botEntry.shieldValueLabel.visible = shieldText > 0;
 
           // Check TNT immunity from game engine buffs OR persistent visual map
           const hasTntImmunity = (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) || 
@@ -2460,6 +2629,24 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               botEntry.hpBar.stroke({ color: auraColor, width: 2, alpha: 0.4 });
             }
           }
+
+          const statusTokens: string[] = [];
+          if (bot.buffs?.damage && bot.buffs.damage > 0) statusTokens.push(`DMG ${bot.buffs.damage}`);
+          if ((bot.buffs?.speed && bot.buffs.speed > 0) || bot.hasNoDamageSpeedBuff) {
+            const speedTurns = bot.hasNoDamageSpeedBuff ? 'INF' : `${bot.buffs?.speed ?? 0}`;
+            statusTokens.push(`SPD ${speedTurns}`);
+          }
+          if (bot.buffs?.shield && bot.buffs.shield > 0) statusTokens.push(`SHD ${bot.buffs.shield}`);
+          if (bot.buffs?.magnet && bot.buffs.magnet > 0) statusTokens.push(`MAG ${bot.buffs.magnet}`);
+          if (hasTntImmunity) statusTokens.push('TNT IMMUNE');
+          if (bot.phaseShift) statusTokens.push('PHASE');
+          if (bot.ironGolem) statusTokens.push('GOLEM');
+          if (bot.stoneSkin) statusTokens.push('STONE');
+          if (bot.stunned) statusTokens.push('STUN');
+          botEntry.statusLabel.text = statusTokens.slice(0, 3).join('  ');
+          botEntry.statusLabel.x = CELL / 2;
+          botEntry.statusLabel.y = BOT_HP_BAR_Y - 2;
+          botEntry.statusLabel.visible = statusTokens.length > 0;
 
           // Speed buff visual: fiery aura (draw for both no-damage speed buff and regular speed buff)
           if (bot.hasNoDamageSpeedBuff || (bot.buffs?.speed && bot.buffs.speed > 0)) {
@@ -2627,6 +2814,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               if (latest.relicSword) latest.relicSword.destroy();
               latest.nameplate.destroy();
               latest.levelLabel.destroy();
+              latest.hpValueLabel.destroy();
+              latest.shieldValueLabel.destroy();
+              latest.statusLabel.destroy();
               latest.hpBar.destroy();
               latest.hpBg.destroy();
               latest.shadow.destroy();
@@ -2636,6 +2826,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               state.botFacing.delete(id);
               state.phaseShiftVisualUntil.delete(id);
               state.lastBotLevel.delete(id);
+              state.lastAetherRelic.delete(id);
               state.deathCleanupTimers.delete(id);
             }, 150);
             state.deathCleanupTimers.set(id, deathTimer);
@@ -2654,6 +2845,59 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             state.hitFlashTimers.delete(botId);
           }, 100);
           state.hitFlashTimers.set(botId, timer);
+        };
+
+        const spawnFloatingCombatText = (
+          text: string,
+          x: number,
+          y: number,
+          style: keyof typeof FLOATING_TEXT_STYLES,
+          driftX = (Math.random() - 0.5) * 0.9,
+        ) => {
+          const gfx = new Text({ text, style: FLOATING_TEXT_STYLES[style] });
+          gfx.anchor.set(0.5, 1);
+          gfx.x = x;
+          gfx.y = y - 10;
+          combatTextLayer.addChild(gfx);
+          state.floatingCombatTexts.push({
+            gfx,
+            x: gfx.x,
+            y: gfx.y,
+            vx: driftX,
+            vy: -2.2 - Math.random() * 0.6,
+            life: 45,
+            maxLife: 45,
+          });
+        };
+
+        const spawnFloatingTextForBot = (
+          botId: string,
+          text: string,
+          style: keyof typeof FLOATING_TEXT_STYLES,
+          yOffset = 0,
+          driftX?: number,
+        ) => {
+          const botEntry = state.botGfx.get(botId);
+          if (botEntry) {
+            spawnFloatingCombatText(
+              text,
+              botEntry.container.x + CELL / 2,
+              botEntry.container.y + BOT_HP_BAR_Y + yOffset,
+              style,
+              driftX,
+            );
+            return;
+          }
+          const botState = frame.bots.find((b) => b.id === botId);
+          if (botState) {
+            spawnFloatingCombatText(
+              text,
+              botState.x * CELL + CELL / 2,
+              botState.y * CELL + BOT_HP_BAR_Y + yOffset,
+              style,
+              driftX,
+            );
+          }
         };
 
         const playLevelUpSound = async () => {
@@ -2766,6 +3010,37 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
         const levelUpShineTriggered = new Set<string>();
 
+        if (relicGainQueue.size > 0) {
+          for (const botId of relicGainQueue) {
+            spawnFloatingTextForBot(botId, 'AETHER BOLT!', 'buff', -18, 0);
+            spawnFloatingTextForBot(botId, 'RELIC FOUND', 'xp', -34, 0.2);
+
+            const botEntry = state.botGfx.get(botId);
+            const fallback = frame.bots.find((b) => b.id === botId);
+            const px = botEntry
+              ? (botEntry.container.x + CELL / 2)
+              : (fallback ? fallback.x * CELL + CELL / 2 : null);
+            const py = botEntry
+              ? (botEntry.container.y + BOT_FOOT_Y - BOT_SPRITE_SIZE * 0.4)
+              : (fallback ? fallback.y * CELL + BOT_FOOT_Y - BOT_SPRITE_SIZE * 0.4 : null);
+
+            if (px != null && py != null) {
+              state.particles.push(
+                ...createParticles(particleLayer, px, py, 0x67e8f9, 20, 2.8, 34),
+                ...createParticles(particleLayer, px, py, 0xfde68a, 12, 2.1, 28),
+              );
+
+              const relicPulse = new Graphics();
+              relicPulse.circle(px, py, CELL * 0.7);
+              relicPulse.stroke({ color: 0x67e8f9, width: 4, alpha: 0.72 });
+              relicPulse.circle(px, py, CELL * 1.1);
+              relicPulse.stroke({ color: 0xfde68a, width: 2, alpha: 0.55 });
+              particleLayer.addChild(relicPulse);
+              state.blastMarks.push({ x: px, y: py, gfx: relicPulse, life: 48, maxLife: 48 });
+            }
+          }
+        }
+
         /* ── events → particles (capped to prevent unbounded growth) ── */
         /* ── ONE-TIME EVENT PROCESSING (prevents particle spam) ── */
         if (t > 0.5 && state.lastVfxFrame !== state.frameIndex) {
@@ -2807,6 +3082,21 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
               if (evt.type === 'damage' && evt.pos) {
                 if (typeof evt.target === 'string') flashBotHit(evt.target);
+                if (typeof evt.amount === 'number') {
+                  if (typeof evt.target === 'string') {
+                    spawnFloatingTextForBot(evt.target, `-${Math.round(evt.amount)}`, 'damage');
+                  } else {
+                    spawnFloatingCombatText(
+                      `-${Math.round(evt.amount)}`,
+                      evt.pos[0] * CELL + CELL / 2,
+                      evt.pos[1] * CELL + BOT_HP_BAR_Y,
+                      'damage',
+                    );
+                  }
+                  if (typeof evt.attacker === 'string') {
+                    spawnFloatingTextForBot(evt.attacker, `+${Math.round(evt.amount)}`, 'skillDamage', -8, -0.4);
+                  }
+                }
                 state.particles.push(
                   ...createParticles(particleLayer,
                     evt.pos[0] * CELL + CELL / 2,
@@ -2855,6 +3145,25 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               }
               if (evt.type === 'item_collect' && evt.pos) {
                 const c = ITEM_COLORS[evt.itemType] ?? 0xffffff;
+                if (typeof evt.bot === 'string') {
+                  if (evt.itemType === 'health') spawnFloatingTextForBot(evt.bot, '+HP', 'heal');
+                  else if (evt.itemType === 'shield') spawnFloatingTextForBot(evt.bot, '+SHD', 'shield');
+                  else if (evt.itemType === 'damage') spawnFloatingTextForBot(evt.bot, '+DMG', 'buff');
+                  else if (evt.itemType === 'speed') spawnFloatingTextForBot(evt.bot, '+SPD', 'buff');
+                  else if (evt.itemType === 'magnet') spawnFloatingTextForBot(evt.bot, '+MAG', 'buff');
+                  else if (evt.itemType === 'exp_bottle') spawnFloatingTextForBot(evt.bot, 'XP x2', 'xp');
+                  else if (evt.itemType === 'treasure') spawnFloatingTextForBot(evt.bot, 'TREASURE!', 'heal');
+                  else if (evt.itemType === 'chest') {
+                    const chestBot = frame.bots.find((b) => b.id === evt.bot);
+                    if (chestBot?.hasAetherRelic) {
+                      spawnFloatingTextForBot(evt.bot, 'AETHER RELIC!', 'buff', -8);
+                    } else {
+                      spawnFloatingTextForBot(evt.bot, 'CHEST OPENED', 'xp', -8);
+                    }
+                  } else if (evt.itemType === 'chest_empty') {
+                    spawnFloatingTextForBot(evt.bot, 'EMPTY CHEST', 'damage', -8);
+                  }
+                }
                 state.particles.push(
                   ...createParticles(particleLayer,
                     evt.pos[0] * CELL + CELL / 2,
@@ -2913,6 +3222,21 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               }
               if (evt.type === 'skill_damage' && evt.pos) {
                 if (typeof evt.target === 'string') flashBotHit(evt.target);
+                if (typeof evt.amount === 'number') {
+                  if (typeof evt.target === 'string') {
+                    spawnFloatingTextForBot(evt.target, `-${Math.round(evt.amount)}`, 'skillDamage');
+                  } else {
+                    spawnFloatingCombatText(
+                      `-${Math.round(evt.amount)}`,
+                      evt.pos[0] * CELL + CELL / 2,
+                      evt.pos[1] * CELL + BOT_HP_BAR_Y,
+                      'skillDamage',
+                    );
+                  }
+                  if (typeof evt.attacker === 'string') {
+                    spawnFloatingTextForBot(evt.attacker, `+${Math.round(evt.amount)}`, 'buff', -8, 0.35);
+                  }
+                }
                 const dx = evt.pos[0] * CELL + CELL / 2;
                 const dy = evt.pos[1] * CELL + CELL / 2;
                 state.particles.push(...createParticles(particleLayer, dx, dy, 0xFF6B35, 6, 2, 20));
@@ -2920,7 +3244,28 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 state.shakeY = (Math.random() - 0.5) * 2;
               }
 
+              if (evt.type === 'zone_damage' && typeof evt.bot === 'string' && typeof evt.amount === 'number') {
+                spawnFloatingTextForBot(evt.bot, `-${Math.round(evt.amount)}`, 'damage');
+              }
+
+              if (evt.type === 'pulse_damage' && typeof evt.bot === 'string' && typeof evt.amount === 'number') {
+                spawnFloatingTextForBot(evt.bot, `-${Math.round(evt.amount)}`, 'skillDamage');
+              }
+
+              if (evt.type === 'xp_gain' && typeof evt.bot === 'string') {
+                if (typeof evt.amount === 'number' && evt.amount > 0) {
+                  spawnFloatingTextForBot(evt.bot, `+${Math.round(evt.amount)} XP`, 'xp', -12);
+                } else if (evt.source === 'exp_bottle_buff') {
+                  spawnFloatingTextForBot(evt.bot, 'XP x2 BUFF', 'xp', -12);
+                }
+              }
+
+              if (evt.type === 'treasure_collect' && typeof evt.bot === 'string' && typeof evt.xp === 'number' && evt.xp > 0) {
+                spawnFloatingTextForBot(evt.bot, `+${Math.round(evt.xp)} XP`, 'xp', -16);
+              }
+
               if (evt.type === 'no_damage_speed_buff_gained' && evt.pos) {
+                if (typeof evt.bot === 'string') spawnFloatingTextForBot(evt.bot, 'SPEED UP', 'buff', -4);
                 const centerX = evt.pos[0] * CELL + CELL / 2;
                 const centerY = evt.pos[1] * CELL + BOT_FOOT_Y - BOT_SPRITE_SIZE * 0.42;
                 state.particles.push(
@@ -3041,6 +3386,26 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             particleLayer.removeChild(p.gfx);
             p.gfx.destroy();
             state.particles.splice(i, 1);
+          }
+        }
+
+        // Floating combat text
+        for (let i = state.floatingCombatTexts.length - 1; i >= 0; i--) {
+          const ft = state.floatingCombatTexts[i];
+          ft.x += ft.vx;
+          ft.y += ft.vy;
+          ft.vy += 0.03;
+          ft.life--;
+          ft.gfx.x = ft.x;
+          ft.gfx.y = ft.y;
+          const lifeRatio = Math.max(0, ft.life / ft.maxLife);
+          ft.gfx.alpha = lifeRatio;
+          const scale = 0.8 + (1 - lifeRatio) * 0.4;
+          ft.gfx.scale.set(scale);
+          if (ft.life <= 0) {
+            combatTextLayer.removeChild(ft.gfx);
+            ft.gfx.destroy();
+            state.floatingCombatTexts.splice(i, 1);
           }
         }
 
@@ -3518,6 +3883,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.botFacing.clear();
       stateRef.current.lastBotLevel.clear();
       stateRef.current.particles = [];
+      stateRef.current.floatingCombatTexts = [];
       stateRef.current.blastMarks = [];
       stateRef.current.lastStaticFrame = -1;
       stateRef.current.lastVfxFrame = -1;
@@ -3691,14 +4057,47 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   const mm = String(Math.floor(matchSeconds / 60)).padStart(2, '0');
   const ss = String(matchSeconds % 60).padStart(2, '0');
 
-  // Live rankings sort: active bots by score/kills first, eliminated bots pinned to bottom.
-  const rankedBots = [...(currentFrame?.bots ?? [])].sort((a, b) => {
-    if (a.alive !== b.alive) return a.alive ? -1 : 1;
-    const scoreDiff = (b.xp ?? 0) - (a.xp ?? 0);
+  // Live ranking formula (most to least impact): alive state > xp > kills > level > effective health.
+  const LIVE_RANK_WEIGHTS = {
+    aliveBonus: 1000,
+    xp: 300,
+    kills: 220,
+    level: 140,
+    health: 60,
+  } as const;
+
+  const botsForRanking = currentFrame?.bots ?? [];
+  const maxXp = Math.max(1, ...botsForRanking.map((bot) => bot.xp ?? 0));
+  const maxKills = Math.max(1, ...botsForRanking.map((bot) => bot.kills ?? 0));
+  const maxLevel = Math.max(1, ...botsForRanking.map((bot) => bot.level ?? 1));
+  const maxEffectiveHealth = Math.max(
+    1,
+    ...botsForRanking.map((bot) => (bot.health ?? 0) + (bot.shieldHp ?? 0)),
+  );
+
+  const getLiveRankingScore = (bot: BotFrame): number => {
+    const xpNorm = Math.max(0, (bot.xp ?? 0) / maxXp);
+    const killsNorm = Math.max(0, (bot.kills ?? 0) / maxKills);
+    const levelNorm = Math.max(0, (bot.level ?? 1) / maxLevel);
+    const effectiveHealth = (bot.health ?? 0) + (bot.shieldHp ?? 0);
+    const healthNorm = Math.max(0, effectiveHealth / maxEffectiveHealth);
+
+    return (bot.alive ? LIVE_RANK_WEIGHTS.aliveBonus : 0)
+      + xpNorm * LIVE_RANK_WEIGHTS.xp
+      + killsNorm * LIVE_RANK_WEIGHTS.kills
+      + levelNorm * LIVE_RANK_WEIGHTS.level
+      + healthNorm * LIVE_RANK_WEIGHTS.health;
+  };
+
+  const rankedBots = [...botsForRanking].sort((a, b) => {
+    const scoreDiff = getLiveRankingScore(b) - getLiveRankingScore(a);
     if (scoreDiff !== 0) return scoreDiff;
-    const killDiff = (b.kills ?? 0) - (a.kills ?? 0);
-    if (killDiff !== 0) return killDiff;
-    return b.health - a.health;
+
+    // Deterministic tie-breakers for stable UI ranking.
+    const effectiveA = (a.health ?? 0) + (a.shieldHp ?? 0);
+    const effectiveB = (b.health ?? 0) + (b.shieldHp ?? 0);
+    if (effectiveB !== effectiveA) return effectiveB - effectiveA;
+    return a.id.localeCompare(b.id);
   });
 
   // Scoreboard rows: keep current match order and merge available lifetime aggregates.
@@ -3714,7 +4113,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
   });
 
   // Announcements: prioritize current frame, then backfill recent history.
-  const isAnnouncementEvent = (evt: any) => evt?.type === 'kill' || evt?.type === 'level_up' || evt?.type === 'levelup';
+  const isAnnouncementEvent = (evt: any) =>
+    evt?.type === 'kill' ||
+    evt?.type === 'level_up' ||
+    evt?.type === 'levelup' ||
+    (evt?.type === 'item_collect' && (evt?.itemType === 'chest' || evt?.itemType === 'chest_empty'));
   const displayEvents: any[] = [];
   const seenAnnouncementIds = new Set<string>();
   for (let i = frameIndex; i >= Math.max(0, frameIndex - 40); i--) {
@@ -3722,7 +4125,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     for (let j = evts.length - 1; j >= 0; j--) {
       const evt = evts[j];
       if (!isAnnouncementEvent(evt)) continue;
-      const key = `${i}-${j}-${evt.type}-${evt.killer ?? ''}-${evt.victim ?? ''}-${evt.bot ?? ''}-${evt.newLevel ?? ''}`;
+      const key = `${i}-${j}-${evt.type}-${evt.killer ?? ''}-${evt.victim ?? ''}-${evt.bot ?? ''}-${evt.newLevel ?? ''}-${evt.itemType ?? ''}`;
       if (seenAnnouncementIds.has(key)) continue;
       seenAnnouncementIds.add(key);
       displayEvents.unshift(evt);
@@ -3969,13 +4372,29 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   const isUser = !!userBotId && bot.id === userBotId;
                   const isEliminated = !bot.alive;
                   const rankAnim = rankAnimations[bot.id];
-                  const hpPct = Math.max(0, Math.min(100, bot.health ?? 0));
+                  const hpValue = Math.max(0, Math.round(bot.health ?? 0));
+                  const shieldValue = Math.max(0, Math.round(bot.shieldHp ?? 0));
+                  const hpPct = Math.max(0, Math.min(100, hpValue));
+                  const shieldPct = Math.max(0, Math.min(100, shieldValue));
                   const botLevel = Math.max(1, bot.level ?? 1);
                   const botXP = Math.max(0, bot.xp ?? 0);
                   const xpTarget = botLevel < 10
                     ? ([50, 120, 200, 300, 420, 560, 720, 900, 1100][botLevel - 1] ?? 1100)
                     : 1100;
                   const xpPct = Math.max(0, Math.min(100, (botXP / Math.max(1, xpTarget)) * 100));
+                  const activeEffects: string[] = [];
+                  if (bot.buffs?.damage && bot.buffs.damage > 0) activeEffects.push(`DMG ${bot.buffs.damage}`);
+                  if (bot.buffs?.speed && bot.buffs.speed > 0) activeEffects.push(`SPD ${bot.buffs.speed}`);
+                  if (bot.hasNoDamageSpeedBuff) activeEffects.push('SPD INF');
+                  if (bot.buffs?.shield && bot.buffs.shield > 0) activeEffects.push(`SHD ${bot.buffs.shield}`);
+                  if (bot.buffs?.magnet && bot.buffs.magnet > 0) activeEffects.push(`MAG ${bot.buffs.magnet}`);
+                  if (bot.buffs?.xp_boost && bot.buffs.xp_boost > 0) activeEffects.push(`XPx2 ${bot.buffs.xp_boost}`);
+                  if (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) activeEffects.push('TNT IMMUNE');
+                  if (bot.hasAetherRelic) activeEffects.push('AETHER BOLT');
+                  if (bot.phaseShift) activeEffects.push('PHASE');
+                  if (bot.ironGolem) activeEffects.push('GOLEM');
+                  if (bot.stoneSkin) activeEffects.push('STONE');
+                  if (bot.stunned) activeEffects.push('STUN');
 
                   let rowBorder = '#555555';
                   let rowBg = '#2d2d2d';
@@ -4051,6 +4470,20 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {bot.id}
                           </span>
+                          {bot.hasAetherRelic && (
+                            <span
+                              title="Aether Relic Collected"
+                              style={{
+                                fontSize: '0.78rem',
+                                color: '#a5f3fc',
+                                textShadow: '0 0 6px rgba(34,211,238,0.9), 0 0 10px rgba(125,211,252,0.7)',
+                                animation: 'pulse 1.15s ease-in-out infinite',
+                                flexShrink: 0,
+                              }}
+                            >
+                              ⚡
+                            </span>
+                          )}
                           {permanentBlessedBots.has(bot.id) && (
                             <span
                               title="Blue TNT Blessed (Permanent until death)"
@@ -4066,13 +4499,24 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                             </span>
                           )}
                         </div>
-                        <div style={{ marginTop: 3, height: 4, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
+                        <div style={{ marginTop: 3, height: 6, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
                           <div
                             style={{
                               height: '100%',
                               width: `${hpPct}%`,
                               background: hpPct > 60 ? '#00ff88' : hpPct > 30 ? '#FFD700' : '#ff4444',
-                              transition: 'width 180ms linear',
+                              boxShadow: '0 0 6px rgba(0,255,136,0.45)',
+                              transition: 'width 70ms linear',
+                            }}
+                          />
+                        </div>
+                        <div style={{ marginTop: 2, height: 4, background: '#1a1a1a', border: '1px solid #555555', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              height: '100%',
+                              width: `${shieldPct}%`,
+                              background: '#a855f7',
+                              transition: 'width 70ms linear',
                             }}
                           />
                         </div>
@@ -4082,23 +4526,44 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                               height: '100%',
                               width: `${xpPct}%`,
                               background: '#8ccc50',
-                              transition: 'width 180ms linear',
+                              transition: 'width 70ms linear',
                             }}
                           />
                         </div>
-                      </div>
-
-                      <div
-                        style={{
-                          fontFamily: '"VT323", monospace',
-                          fontSize: '1.5rem',
-                          color: '#00ff88',
-                          textShadow: '0 0 8px #00ff8866',
-                          minWidth: 36,
-                          textAlign: 'right',
-                        }}
-                      >
-                        {bot.xp ?? 0}
+                        <div
+                          style={{
+                            marginTop: 3,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            fontFamily: '"VT323", monospace',
+                            fontSize: '1rem',
+                          }}
+                        >
+                          <span style={{ color: '#86efac' }}>HP {hpValue}</span>
+                          <span style={{ color: '#d8b4fe' }}>SHD {shieldValue}</span>
+                        </div>
+                        {activeEffects.length > 0 && (
+                          <div style={{ marginTop: 3, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {activeEffects.slice(0, 4).map((effect) => (
+                              <span
+                                key={`${bot.id}-${effect}`}
+                                style={{
+                                  fontFamily: '"Press Start 2P", monospace',
+                                  fontSize: '0.42rem',
+                                  color: '#d1fae5',
+                                  background: '#1f2937',
+                                  border: '1px solid #4b5563',
+                                  padding: '2px 3px',
+                                  lineHeight: 1.25,
+                                }}
+                              >
+                                {effect}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div
