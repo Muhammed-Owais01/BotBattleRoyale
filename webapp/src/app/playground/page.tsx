@@ -44,8 +44,11 @@ interface GameResult {
   results: any[];
   total_turns: number;
   round_number?: number;
+  map_mode?: 'battle' | 'spawn';
   botErrors?: { bot: string; turn: number; message: string }[];
 }
+
+type PlaygroundMapMode = 'battle' | 'spawn';
 
 export default function PlaygroundPage() {
   const { user, token, loading: authLoading } = useAuth();
@@ -62,6 +65,7 @@ export default function PlaygroundPage() {
   const [submissionsLocked, setSubmissionsLocked] = useState(false);
   const [currentFrameIndex, setCurrentFrameIndex] = useState(0);
   const [practiceRound, setPracticeRound] = useState<1 | 2 | 3>(1);
+  const [mapMode, setMapMode] = useState<PlaygroundMapMode>('battle');
   const [showDocs, setShowDocs] = useState(false);
   const [editorHeightPx, setEditorHeightPx] = useState<number | null>(null);
   const arenaTopSectionRef = useRef<HTMLDivElement | null>(null);
@@ -167,7 +171,7 @@ export default function PlaygroundPage() {
     measureEditorHeight();
     window.addEventListener('resize', measureEditorHeight);
     return () => window.removeEventListener('resize', measureEditorHeight);
-  }, [gameResult, practiceRound, showEditor]);
+  }, [gameResult, practiceRound, showEditor, mapMode]);
 
   const runGame = async () => {
     if (running) return;
@@ -181,7 +185,7 @@ export default function PlaygroundPage() {
       const res = await fetch('/api/playground/run', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ code, round_number: practiceRound }),
+        body: JSON.stringify({ code, round_number: practiceRound, map_mode: mapMode }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -287,6 +291,17 @@ export default function PlaygroundPage() {
     <div className="max-w-[1800px] mx-auto px-6 py-6 font-mono">
       {/* Top Toolbar */}
       <div className="flex items-center gap-4 flex-wrap mb-6 bg-mc-stone mc-block-border px-4 py-3">
+        <div className="flex items-center gap-2">
+          <label className="font-pixel text-xs text-mc-textMuted">Map Mode</label>
+          <select
+            value={mapMode}
+            onChange={(e) => setMapMode(e.target.value as PlaygroundMapMode)}
+            className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-sm px-2 py-2 focus:outline-none"
+          >
+            <option value="battle">BATTLE</option>
+            <option value="spawn">SPAWN</option>
+          </select>
+        </div>
         {testingPhaseEnabled && (
           <div className="flex items-center gap-2">
             <label className="font-pixel text-xs text-mc-textMuted">Practice Round</label>
@@ -322,7 +337,7 @@ export default function PlaygroundPage() {
           <button onClick={runGame} disabled={running}
             className="mc-btn mc-btn-gold !text-xs disabled:opacity-50">
             {running ? <RefreshCw className="w-4 h-4 animate-spin inline mr-1" /> : <Play className="w-4 h-4 inline mr-1" />}
-            {running ? 'Simulating...' : 'Simulate Battle'}
+            {running ? 'Simulating...' : mapMode === 'spawn' ? 'Simulate Spawn' : 'Simulate Battle'}
           </button>
 
           <button onClick={submitBot} disabled={submitting || submissionsLocked}

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
-import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS, playbackSecondsToMaxTurns, getLevelBonuses } from '@/lib/game-engine';
+import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS, playbackSecondsToMaxTurns, getLevelBonuses, SPAWN_MAX_TURNS } from '@/lib/game-engine';
 import { buildRoundGameConfig, normalizeRoundNumber } from '@/lib/round-rules';
 import { getFixedMapsConfig, getLayoutForRound } from '@/lib/fixed-maps';
 
@@ -10,6 +10,13 @@ const PLAYGROUND_MAX_TURNS = playbackSecondsToMaxTurns(PLAYGROUND_MAX_SECONDS);
 const ROUND3_PRACTICE_START_LEVEL = 3;
 const ROUND3_PRACTICE_START_XP = 120;
 const ROUND3_PRACTICE_START_SKILL_POINTS = 4;
+
+type PlaygroundMapMode = 'battle' | 'spawn';
+
+function normalizeMapMode(mode: unknown): PlaygroundMapMode {
+  if (typeof mode === 'string' && mode.toLowerCase() === 'spawn') return 'spawn';
+  return 'battle';
+}
 
 function seedRound3PracticeProgress(game: HeadlessGame) {
   const levelBonuses = getLevelBonuses(ROUND3_PRACTICE_START_LEVEL);
@@ -41,10 +48,11 @@ export async function POST(req: Request) {
     }
   }
 
-  const { code, round_number, tnt_event_active, lava_event_active } = await req.json();
+  const { code, round_number, map_mode, tnt_event_active, lava_event_active } = await req.json();
   if (!code) return NextResponse.json({ error: 'Missing code' }, { status: 400 });
 
   const roundNumber = normalizeRoundNumber(round_number);
+  const mapMode = normalizeMapMode(map_mode);
 
   // Step 1: Validate bot code compiles and can be instantiated
   try {
@@ -64,8 +72,8 @@ export async function POST(req: Request) {
       obstacles: {}, items: {},
       arenaBounds: { minX: 0, maxX: 59, minY: 0, maxY: 39 },
       pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
-      phase: 'battle' as const,
-      tunnel: undefined,
+      phase: mapMode,
+      tunnel: mapMode === 'spawn' ? { x: 57, y: 19 } : undefined,
       myBot: {
         id: botId, position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0, skillPoints: 1, skills: {},
         hasAetherRelic: false,
@@ -110,6 +118,21 @@ export async function POST(req: Request) {
   // Step 3: Run the full simulation
   try {
     const fixedMaps = await getFixedMapsConfig();
+    if (mapMode === 'spawn') {
+      const spawnLayout = getLayoutForRound(fixedMaps, roundNumber, 'spawn');
+      const spawnPoint = spawnLayout.tunnelPos ?? spawnLayout.spawnPoints?.[0];
+      const game = new HeadlessGame({
+        ...buildRoundGameConfig(roundNumber, { includeLiveEvents: false }),
+        spawnMode: true,
+        tunnelPos: spawnPoint,
+        maxTurns: SPAWN_MAX_TURNS,
+        fixedLayout: spawnLayout,
+      });
+      game.addBotFromCode(code, botId, spawnPoint);
+      const result = game.runFull(2);
+      return NextResponse.json({ ...result, round_number: roundNumber, map_mode: mapMode });
+    }
+
     const battleLayout = getLayoutForRound(fixedMaps, roundNumber, 'battle');
     const battleSpawnPoints = battleLayout.spawnPoints ?? [];
     const playerSpawnPoint = battleSpawnPoints.length > 0
@@ -142,7 +165,7 @@ export async function POST(req: Request) {
       seedRound3PracticeProgress(game);
     }
     const result = game.runFull(2);
-    return NextResponse.json({ ...result, round_number: roundNumber });
+    return NextResponse.json({ ...result, round_number: roundNumber, map_mode: mapMode });
   } catch (e: any) {
     return NextResponse.json({
       error: `Simulation crashed: ${e.message}`,
