@@ -147,6 +147,468 @@ function uniqueCells(cells: [number, number][]): [number, number][] {
   return out;
 }
 
+function createRound1FairBattleLayout(): FixedMapLayout {
+  const walls: [number, number][] = [...borderWalls()];
+
+  const addH = (y: number, x1: number, x2: number) => {
+    for (let x = x1; x <= x2; x += 1) walls.push([x, y]);
+  };
+  const addV = (x: number, y1: number, y2: number) => {
+    for (let y = y1; y <= y2; y += 1) walls.push([x, y]);
+  };
+
+  // Round 1: distributed chunk map (not concentric / not maze).
+  // Top-left chunk
+  addH(10, 12, 15);
+  addH(13, 12, 15);
+  addV(12, 10, 13);
+  addV(15, 10, 13);
+  // Top-right chunk
+  addH(10, 43, 46);
+  addH(13, 43, 46);
+  addV(43, 10, 13);
+  addV(46, 10, 13);
+  // Bottom-left chunk
+  addH(25, 12, 15);
+  addH(28, 12, 15);
+  addV(12, 25, 28);
+  addV(15, 25, 28);
+  // Bottom-right chunk
+  addH(25, 43, 46);
+  addH(28, 43, 46);
+  addV(43, 25, 28);
+  addV(46, 25, 28);
+
+  // Mid-side chunks
+  addH(17, 10, 13);
+  addH(21, 10, 13);
+  addV(10, 17, 21);
+  addH(17, 45, 48);
+  addH(21, 45, 48);
+  addV(48, 17, 21);
+
+  // Top and bottom center chunks
+  addH(8, 26, 32);
+  addV(26, 8, 10);
+  addV(32, 8, 10);
+  addH(30, 26, 32);
+  addV(26, 28, 30);
+  addV(32, 28, 30);
+
+  // Small staggered center blockers to create interesting skirmish paths.
+  addV(24, 16, 18);
+  addV(34, 20, 22);
+  addH(18, 27, 29);
+  addH(20, 29, 31);
+
+  const spawnPoints = [
+    { x: 9, y: 8 },
+    { x: 20, y: 5 },
+    { x: 38, y: 5 },
+    { x: 49, y: 8 },
+    { x: 53, y: 19 },
+    { x: 49, y: 30 },
+    { x: 38, y: 33 },
+    { x: 20, y: 33 },
+    { x: 9, y: 30 },
+    { x: 5, y: 19 },
+  ];
+
+  const obstacles = [
+    // Quadrant anchors
+    { x: 19, y: 12, type: 'rock' as const, hp: 40 },
+    { x: 39, y: 12, type: 'rock' as const, hp: 40 },
+    { x: 19, y: 26, type: 'rock' as const, hp: 40 },
+    { x: 39, y: 26, type: 'rock' as const, hp: 40 },
+    // Side friction bands
+    { x: 14, y: 19, type: 'mud' as const },
+    { x: 44, y: 19, type: 'mud' as const },
+    { x: 29, y: 10, type: 'mud' as const },
+    { x: 29, y: 28, type: 'mud' as const },
+    // Center mobility hazards
+    { x: 24, y: 20, type: 'ice' as const },
+    { x: 34, y: 18, type: 'ice' as const },
+    { x: 26, y: 16, type: 'pit' as const },
+    { x: 32, y: 22, type: 'pit' as const },
+    // Outer tactical hazards
+    { x: 22, y: 8, type: 'ice' as const },
+    { x: 36, y: 8, type: 'ice' as const },
+    { x: 22, y: 30, type: 'pit' as const },
+    { x: 36, y: 30, type: 'pit' as const },
+  ];
+
+  const items = [
+    // Spread-out loot hotspots across the full map.
+    { x: 17, y: 10, type: 'treasure' as const },
+    { x: 41, y: 10, type: 'treasure' as const },
+    { x: 17, y: 28, type: 'treasure' as const },
+    { x: 41, y: 28, type: 'treasure' as const },
+    { x: 29, y: 19, type: 'damage' as const },
+    { x: 27, y: 12, type: 'speed' as const },
+    { x: 31, y: 26, type: 'speed' as const },
+    { x: 12, y: 23, type: 'health' as const },
+    { x: 46, y: 15, type: 'health' as const },
+    { x: 12, y: 15, type: 'shield' as const },
+    { x: 46, y: 23, type: 'shield' as const },
+    { x: 24, y: 24, type: 'magnet' as const },
+    { x: 34, y: 14, type: 'magnet' as const },
+    { x: 21, y: 19, type: 'exp_bottle' as const },
+    { x: 37, y: 19, type: 'exp_bottle' as const },
+  ];
+
+  const creepers = [
+    { x: 23, y: 17 },
+    { x: 35, y: 17 },
+    { x: 23, y: 21 },
+    { x: 35, y: 21 },
+  ];
+
+  const spiders = [
+    { x: 14, y: 19 },
+    { x: 44, y: 19 },
+    { x: 29, y: 10 },
+    { x: 29, y: 28 },
+  ];
+
+  return {
+    width: MAP_GRID_W,
+    height: MAP_GRID_H,
+    bounds: { minX: 1, maxX: MAP_GRID_W - 2, minY: 1, maxY: MAP_GRID_H - 2 },
+    walls: uniqueCells(walls),
+    obstacles,
+    items,
+    creepers,
+    ghasts: [],
+    spiders,
+    spawnPoints,
+    tunnelPos: spawnPoints[0],
+  };
+}
+
+function createRound2FairBattleLayout(): FixedMapLayout {
+  const walls: [number, number][] = [...borderWalls()];
+
+  const addH = (y: number, x1: number, x2: number) => {
+    for (let x = x1; x <= x2; x += 1) walls.push([x, y]);
+  };
+
+  // Round 2: terrace-style open lanes, very different from Round 1 and not maze-like.
+  // Only horizontal bands, so movement reads like layered pressure zones.
+  addH(8, 12, 24);
+  addH(8, 34, 46);
+  addH(14, 18, 24);
+  addH(14, 34, 40);
+  addH(20, 12, 18);
+  addH(20, 40, 46);
+  addH(26, 18, 24);
+  addH(26, 34, 40);
+
+  const spawnPoints = [
+    { x: 8, y: 8 },
+    { x: 20, y: 4 },
+    { x: 38, y: 4 },
+    { x: 50, y: 8 },
+    { x: 54, y: 19 },
+    { x: 50, y: 30 },
+    { x: 38, y: 34 },
+    { x: 20, y: 34 },
+    { x: 8, y: 30 },
+    { x: 4, y: 19 },
+  ];
+
+  const obstacles = [
+    // Terrace anchors with mirrored hazard fields.
+    { x: 17, y: 12, type: 'rock' as const, hp: 40 },
+    { x: 41, y: 12, type: 'rock' as const, hp: 40 },
+    { x: 17, y: 24, type: 'rock' as const, hp: 40 },
+    { x: 41, y: 24, type: 'rock' as const, hp: 40 },
+    { x: 29, y: 15, type: 'mud' as const },
+    { x: 29, y: 23, type: 'mud' as const },
+    { x: 25, y: 19, type: 'pit' as const },
+    { x: 33, y: 19, type: 'pit' as const },
+    { x: 21, y: 19, type: 'ice' as const },
+    { x: 37, y: 19, type: 'ice' as const },
+  ];
+
+  const items = [
+    { x: 29, y: 19, type: 'treasure' as const },
+    { x: 26, y: 12, type: 'damage' as const },
+    { x: 32, y: 12, type: 'speed' as const },
+    { x: 18, y: 18, type: 'health' as const },
+    { x: 40, y: 18, type: 'health' as const },
+    { x: 18, y: 20, type: 'shield' as const },
+    { x: 40, y: 20, type: 'shield' as const },
+    { x: 26, y: 26, type: 'magnet' as const },
+    { x: 32, y: 26, type: 'exp_bottle' as const },
+  ];
+
+  const creepers = [
+    { x: 21, y: 19 },
+    { x: 37, y: 19 },
+    { x: 29, y: 9 },
+    { x: 29, y: 29 },
+  ];
+
+  // Round 2 fairness: ghasts on the long axis and the vertical axis.
+  const ghasts = [
+    { x: 8, y: 19 },
+    { x: 50, y: 19 },
+    { x: 29, y: 7 },
+    { x: 29, y: 31 },
+  ];
+
+  return {
+    width: MAP_GRID_W,
+    height: MAP_GRID_H,
+    bounds: { minX: 1, maxX: MAP_GRID_W - 2, minY: 1, maxY: MAP_GRID_H - 2 },
+    walls: uniqueCells(walls),
+    obstacles,
+    items,
+    creepers,
+    ghasts,
+    spiders: [],
+    spawnPoints,
+    tunnelPos: spawnPoints[0],
+  };
+}
+
+function createRound1FairBattleLayoutV2(): FixedMapLayout {
+  const walls: [number, number][] = [...borderWalls()];
+  const addH = (y: number, x1: number, x2: number) => {
+    for (let x = x1; x <= x2; x += 1) walls.push([x, y]);
+  };
+  const addV = (x: number, y1: number, y2: number) => {
+    for (let y = y1; y <= y2; y += 1) walls.push([x, y]);
+  };
+
+  // V2 redesign: open "crosswind lanes" that use most of map,
+  // with no enclosed rooms and broad rotations toward shrinking-circle center.
+  addV(14, 7, 13);
+  addV(14, 25, 31);
+  addV(44, 7, 13);
+  addV(44, 25, 31);
+  addH(8, 18, 25);
+  addH(8, 33, 40);
+  addH(30, 18, 25);
+  addH(30, 33, 40);
+
+  // Broken center cross (keeps all quadrants connected).
+  addV(29, 11, 15);
+  addV(29, 23, 27);
+  addH(19, 12, 17);
+  addH(19, 41, 46);
+
+  const spawnPoints = [
+    { x: 8, y: 8 },
+    { x: 19, y: 5 },
+    { x: 39, y: 5 },
+    { x: 50, y: 8 },
+    { x: 54, y: 19 },
+    { x: 50, y: 30 },
+    { x: 39, y: 33 },
+    { x: 19, y: 33 },
+    { x: 8, y: 30 },
+    { x: 4, y: 19 },
+  ];
+
+  const obstacles = [
+    // Heavy obstacle usage across whole map (pits + terrain + cover).
+    { x: 10, y: 11, type: 'pit' as const },
+    { x: 48, y: 11, type: 'pit' as const },
+    { x: 10, y: 27, type: 'pit' as const },
+    { x: 48, y: 27, type: 'pit' as const },
+    { x: 20, y: 14, type: 'pit' as const },
+    { x: 38, y: 14, type: 'pit' as const },
+    { x: 20, y: 24, type: 'pit' as const },
+    { x: 38, y: 24, type: 'pit' as const },
+    { x: 16, y: 19, type: 'mud' as const },
+    { x: 42, y: 19, type: 'mud' as const },
+    { x: 29, y: 10, type: 'mud' as const },
+    { x: 29, y: 28, type: 'mud' as const },
+    { x: 18, y: 9, type: 'ice' as const },
+    { x: 40, y: 9, type: 'ice' as const },
+    { x: 18, y: 29, type: 'ice' as const },
+    { x: 40, y: 29, type: 'ice' as const },
+    { x: 26, y: 19, type: 'rock' as const, hp: 40 },
+    { x: 32, y: 19, type: 'rock' as const, hp: 40 },
+    { x: 29, y: 16, type: 'rock' as const, hp: 40 },
+    { x: 29, y: 22, type: 'rock' as const, hp: 40 },
+  ];
+
+  const items = [
+    // Center contest + wide-map incentives.
+    { x: 29, y: 19, type: 'treasure' as const },
+    { x: 24, y: 19, type: 'damage' as const },
+    { x: 34, y: 19, type: 'speed' as const },
+    { x: 14, y: 9, type: 'health' as const },
+    { x: 44, y: 9, type: 'health' as const },
+    { x: 14, y: 29, type: 'health' as const },
+    { x: 44, y: 29, type: 'health' as const },
+    { x: 9, y: 19, type: 'shield' as const },
+    { x: 49, y: 19, type: 'shield' as const },
+    { x: 24, y: 9, type: 'magnet' as const },
+    { x: 34, y: 29, type: 'magnet' as const },
+    { x: 24, y: 29, type: 'exp_bottle' as const },
+    { x: 34, y: 9, type: 'exp_bottle' as const },
+  ];
+
+  const creepers = [
+    { x: 21, y: 19 },
+    { x: 37, y: 19 },
+    { x: 29, y: 11 },
+    { x: 29, y: 27 },
+  ];
+
+  const spiders = [
+    { x: 14, y: 14 },
+    { x: 44, y: 14 },
+    { x: 14, y: 24 },
+    { x: 44, y: 24 },
+  ];
+
+  return {
+    width: MAP_GRID_W,
+    height: MAP_GRID_H,
+    bounds: { minX: 1, maxX: MAP_GRID_W - 2, minY: 1, maxY: MAP_GRID_H - 2 },
+    walls: uniqueCells(walls),
+    obstacles,
+    items,
+    creepers,
+    ghasts: [],
+    spiders,
+    spawnPoints,
+    tunnelPos: spawnPoints[0],
+  };
+}
+
+function createRound2FairBattleLayoutV2(): FixedMapLayout {
+  const walls: [number, number][] = [...borderWalls()];
+  const addH = (y: number, x1: number, x2: number) => {
+    for (let x = x1; x <= x2; x += 1) walls.push([x, y]);
+  };
+  const addV = (x: number, y1: number, y2: number) => {
+    for (let y = y1; y <= y2; y += 1) walls.push([x, y]);
+  };
+
+  // V2 redesign: "radial spokes + arc stubs" (no closed boxes anywhere).
+  // Arc stubs near corners to pull fights out of center.
+  addH(7, 10, 16);
+  addH(7, 42, 48);
+  addH(31, 10, 16);
+  addH(31, 42, 48);
+  addV(10, 8, 12);
+  addV(48, 8, 12);
+  addV(10, 26, 30);
+  addV(48, 26, 30);
+
+  // Radial spokes with deliberate gaps.
+  addV(29, 8, 11);
+  addV(29, 14, 17);
+  addV(29, 21, 24);
+  addV(29, 27, 30);
+  addH(19, 12, 17);
+  addH(19, 21, 26);
+  addH(19, 32, 37);
+  addH(19, 41, 46);
+
+  // Offset stubs for side-lane duels.
+  addV(20, 12, 15);
+  addV(20, 23, 26);
+  addV(38, 12, 15);
+  addV(38, 23, 26);
+
+  const spawnPoints = [
+    { x: 8, y: 8 },
+    { x: 20, y: 4 },
+    { x: 38, y: 4 },
+    { x: 50, y: 8 },
+    { x: 54, y: 19 },
+    { x: 50, y: 30 },
+    { x: 38, y: 34 },
+    { x: 20, y: 34 },
+    { x: 8, y: 30 },
+    { x: 4, y: 19 },
+  ];
+
+  const obstacles = [
+    // More non-wall hazards and full-map pressure.
+    { x: 12, y: 10, type: 'pit' as const },
+    { x: 46, y: 10, type: 'pit' as const },
+    { x: 12, y: 28, type: 'pit' as const },
+    { x: 46, y: 28, type: 'pit' as const },
+    { x: 22, y: 13, type: 'pit' as const },
+    { x: 36, y: 13, type: 'pit' as const },
+    { x: 22, y: 25, type: 'pit' as const },
+    { x: 36, y: 25, type: 'pit' as const },
+    { x: 16, y: 19, type: 'mud' as const },
+    { x: 42, y: 19, type: 'mud' as const },
+    { x: 29, y: 9, type: 'mud' as const },
+    { x: 29, y: 29, type: 'mud' as const },
+    { x: 18, y: 11, type: 'ice' as const },
+    { x: 40, y: 11, type: 'ice' as const },
+    { x: 18, y: 27, type: 'ice' as const },
+    { x: 40, y: 27, type: 'ice' as const },
+    { x: 26, y: 19, type: 'rock' as const, hp: 40 },
+    { x: 32, y: 19, type: 'rock' as const, hp: 40 },
+    { x: 29, y: 15, type: 'rock' as const, hp: 40 },
+    { x: 29, y: 23, type: 'rock' as const, hp: 40 },
+  ];
+
+  const items = [
+    // Wide-map reward pattern + center objective.
+    { x: 29, y: 19, type: 'treasure' as const },
+    { x: 24, y: 19, type: 'damage' as const },
+    { x: 34, y: 19, type: 'speed' as const },
+    { x: 14, y: 11, type: 'health' as const },
+    { x: 44, y: 11, type: 'health' as const },
+    { x: 14, y: 27, type: 'health' as const },
+    { x: 44, y: 27, type: 'health' as const },
+    { x: 9, y: 19, type: 'shield' as const },
+    { x: 49, y: 19, type: 'shield' as const },
+    { x: 29, y: 6, type: 'shield' as const },
+    { x: 29, y: 32, type: 'shield' as const },
+    { x: 20, y: 9, type: 'magnet' as const },
+    { x: 38, y: 29, type: 'magnet' as const },
+    { x: 20, y: 29, type: 'exp_bottle' as const },
+    { x: 38, y: 9, type: 'exp_bottle' as const },
+  ];
+
+  const creepers = [
+    { x: 21, y: 19 },
+    { x: 37, y: 19 },
+    { x: 29, y: 11 },
+    { x: 29, y: 27 },
+  ];
+
+  const ghasts = [
+    { x: 8, y: 19 },
+    { x: 50, y: 19 },
+    { x: 29, y: 6 },
+    { x: 29, y: 32 },
+  ];
+
+  const spiders = [
+    { x: 16, y: 16 },
+    { x: 42, y: 16 },
+    { x: 16, y: 22 },
+    { x: 42, y: 22 },
+  ];
+
+  return {
+    width: MAP_GRID_W,
+    height: MAP_GRID_H,
+    bounds: { minX: 1, maxX: MAP_GRID_W - 2, minY: 1, maxY: MAP_GRID_H - 2 },
+    walls: uniqueCells(walls),
+    obstacles,
+    items,
+    creepers,
+    ghasts,
+    spiders,
+    spawnPoints,
+    tunnelPos: spawnPoints[0],
+  };
+}
+
 function createRound3FairMazeBattleLayout(): FixedMapLayout {
   const walls: [number, number][] = [...borderWalls()];
 
@@ -297,6 +759,34 @@ export default function AdminMapEditorPage() {
   const [selectedPresetId, setSelectedPresetId] = useState('');
 
   const builtInPresets: BuiltInMapPreset[] = useMemo(() => ([
+    {
+      id: 'builtin_round1_fair_battle',
+      name: 'Round 1 Fair Battle',
+      round: 1,
+      mode: 'battle',
+      build: createRound1FairBattleLayout,
+    },
+    {
+      id: 'builtin_round1_fair_battle_v2',
+      name: 'Round 1 Fair Battle V2',
+      round: 1,
+      mode: 'battle',
+      build: createRound1FairBattleLayoutV2,
+    },
+    {
+      id: 'builtin_round2_fair_battle',
+      name: 'Round 2 Fair Battle',
+      round: 2,
+      mode: 'battle',
+      build: createRound2FairBattleLayout,
+    },
+    {
+      id: 'builtin_round2_fair_battle_v2',
+      name: 'Round 2 Fair Battle V2',
+      round: 2,
+      mode: 'battle',
+      build: createRound2FairBattleLayoutV2,
+    },
     {
       id: 'builtin_round3_fair_maze',
       name: 'Round 3 Fair Maze',
@@ -613,16 +1103,6 @@ export default function AdminMapEditorPage() {
     toast.success(`Copied round ${copySourceRound} ${copySourceMode} map into current editor.`);
   };
 
-  const applyRound3FairMazePreset = () => {
-    if (round !== 3 || mode !== 'battle') {
-      toast.error('Switch to Round 3 + BATTLE mode before applying this preset.');
-      return;
-    }
-
-    updateLayout(() => createRound3FairMazeBattleLayout());
-    toast.success('Applied Round 3 Fair Maze preset. Review, then click Save All Maps.');
-  };
-
   const applySelectedPreset = () => {
     if (!selectedPresetId) {
       toast.error('Select a preset first.');
@@ -726,11 +1206,25 @@ export default function AdminMapEditorPage() {
           <Eraser className="w-4 h-4" /> Reset Current Layout
         </button>
 
-        <button onClick={applyRound3FairMazePreset} className="mc-btn mc-btn-gold text-xs">
-          Apply Round 3 Fair Maze Preset
-        </button>
+        <div className="ml-auto flex flex-wrap items-end gap-2">
+          <div>
+            <label className="block text-xs text-mc-textMuted mb-1">Copy from Round</label>
+            <select value={copySourceRound} onChange={(e) => setCopySourceRound(Number(e.target.value) as MapRound)} className="mc-input bg-green-500 text-black text-sm">
+              {ROUND_KEYS.map((r) => <option key={r} value={r}>Round {r}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-mc-textMuted mb-1">Copy from Mode</label>
+            <select value={copySourceMode} onChange={(e) => setCopySourceMode(e.target.value as MapMode)} className="mc-input bg-green-500 text-black text-sm">
+              {MODES.map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}
+            </select>
+          </div>
+          <button onClick={copyFromSource} className="mc-btn mc-btn-gray flex items-center gap-2 text-xs">
+            <Copy className="w-4 h-4" /> Copy Into Current
+          </button>
+        </div>
 
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="w-full flex flex-wrap items-end gap-2">
           <div>
             <label className="block text-xs text-mc-textMuted mb-1">Presets ({mode.toUpperCase()} R{round})</label>
             <select
@@ -749,24 +1243,6 @@ export default function AdminMapEditorPage() {
           </button>
           <button onClick={saveCurrentAsPreset} className="mc-btn mc-btn-gray text-xs">
             Save Current As Preset
-          </button>
-        </div>
-
-        <div className="ml-auto flex flex-wrap items-end gap-2">
-          <div>
-            <label className="block text-xs text-mc-textMuted mb-1">Copy from Round</label>
-            <select value={copySourceRound} onChange={(e) => setCopySourceRound(Number(e.target.value) as MapRound)} className="mc-input bg-green-500 text-black text-sm">
-              {ROUND_KEYS.map((r) => <option key={r} value={r}>Round {r}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-mc-textMuted mb-1">Copy from Mode</label>
-            <select value={copySourceMode} onChange={(e) => setCopySourceMode(e.target.value as MapMode)} className="mc-input bg-green-500 text-black text-sm">
-              {MODES.map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}
-            </select>
-          </div>
-          <button onClick={copyFromSource} className="mc-btn mc-btn-gray flex items-center gap-2 text-xs">
-            <Copy className="w-4 h-4" /> Copy Into Current
           </button>
         </div>
       </div>
