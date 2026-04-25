@@ -908,8 +908,7 @@ export class HeadlessGame {
 
   private bombSpawnsTriggered = 0;
   private lastBombExplodeTurn: number | null = null;
-  private blessedBombsSpawned = 0;  // Track how many blessed TNTs have been spawned (max 2)
-  private blessedBombPositions: [number, number][] = [];  // Track positions for spacing
+  private blessedBombSpawnIndices = new Set<number>();  // Random spawn slots that will be blessed this round
   private lavaEventConsumed = false;
   private lavaEventTurnsLeft = 0;
   private lavaActivatedTurn: number | null = null;
@@ -989,6 +988,11 @@ export class HeadlessGame {
         Math.max(0, this.cfg.maxBombSpawns - 1) * this.cfg.bombSpawnIntervalTurns + BOMB_FUSE_TURNS;
       const latestForBombWindow = Math.max(startMinTurn, this.cfg.maxTurns - requiredBombWindow);
       startMaxTurn = Math.min(startMaxTurn, latestForBombWindow);
+
+      const blessedCount = Math.min(BLESSED_BOMB_COUNT, this.cfg.maxBombSpawns);
+      while (this.blessedBombSpawnIndices.size < blessedCount) {
+        this.blessedBombSpawnIndices.add(randInt(0, this.cfg.maxBombSpawns - 1));
+      }
     }
 
     this.scheduledLiveEventStartTurn = randInt(startMinTurn, startMaxTurn);
@@ -3382,18 +3386,9 @@ export class HeadlessGame {
     };
 
     const buildBomb = (x: number, y: number): Bomb => {
-      // Determine if this bomb should be blessed (max 2 per round, with spacing)
-      let isBlessed = false;
-      if (this.blessedBombsSpawned < BLESSED_BOMB_COUNT) {
-        const tooClose = this.blessedBombPositions.some(([bx, by]) =>
-          Math.abs(x - bx) + Math.abs(y - by) < BLESSED_BOMB_MIN_SPACING
-        );
-        if (!tooClose) {
-          isBlessed = true;
-          this.blessedBombsSpawned++;
-          this.blessedBombPositions.push([x, y]);
-        }
-      }
+      // Bless exactly two random spawn slots per TNT round.
+      const spawnIndex = this.bombSpawnsTriggered;
+      const isBlessed = this.blessedBombSpawnIndices.has(spawnIndex);
 
       const bomb: Bomb = { id: this.nextBombId++, x, y, fuse: BOMB_FUSE_TURNS, isBlessed };
       this.bombs.push(bomb);

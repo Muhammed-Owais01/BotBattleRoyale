@@ -1430,7 +1430,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const dangerLayer = new Container();
       const skillVfxLayer = new Container();
       const lavaEventLayer = new Container();
-      const tntEventLayer = new Container();
       vfxEngine = new AbilityVFXEngine(worldContainer, CELL);
 
       // Re-order layers to ensure correct depth: 
@@ -1442,7 +1441,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         lavaEventLayer,
         skillVfxLayer,
         itemLayer,
-        tntEventLayer,
         creeperLayer,
         ghastLayer,
         spiderLayer,
@@ -1464,23 +1462,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       /* ── Live Event State ── */
       let tntTexture: Texture | null = null;
       let lavaEventRendered = false;
-      let tntEventRendered = false;
-      interface TntBlock {
-        x: number; y: number; gfx: Container; overlay: Graphics; fuse: number; alive: boolean; triggerSoundPlayed: boolean; isBlessed: boolean;
-      }
-      const tntBlocks: TntBlock[] = [];
-      const TNT_EXPLOSION_RADIUS = 2;
-      const TNT_EXPLOSION_DMG = 20;
-      const TNT_FUSE_TICKS = 30;  // Faster fuse - explodes after ~0.5 seconds near a bot
-      const TNT_PROXIMITY = 3;    // Trigger proximity increased for easier activation
-      const TNT_PLAYER_SAFE_RADIUS = 4;
-      const BLESSED_TNT_COUNT = 2;
-      const BLESSED_TNT_MIN_SPACING = 10;
-      const TNT_IMMUNITY_DURATION = 500;  // ~20 seconds at 25fps
-
-      // Per-bot TNT damage and immunity tracking (persists across renders)
-      const botTntDamage = new Map<string, number>();  // bot.id -> accumulated TNT damage
-      const botTntImmunity = new Map<string, number>(); // bot.id -> immunity timer remaining
 
       // Load TNT texture
       Assets.load('/sprites/tnt_side.png').then((tex: Texture) => {
@@ -2614,8 +2595,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           botEntry.shieldValueLabel.visible = shieldText > 0;
 
           // Check TNT immunity from game engine buffs OR persistent visual map
-          const hasTntImmunity = (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) || 
-                                 (botTntImmunity.has(bot.id) && botTntImmunity.get(bot.id)! > 0);
+          const hasTntImmunity = !!(bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0);
 
           // Buff aura
           if (bot.buffs || hasTntImmunity) {
@@ -3420,7 +3400,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         // Use frame's lavaEventActive state if available (accurate to game state), fallback to prop
         const frameLavaActive = (liveEventFrame as any)?.lavaEventActive ?? lavaEventActive;
         const lavaEnabledNow = (frameLavaActive || (lavaEventActive && liveEventWindowOpen));
-        const tntEnabledNow = tntEventActive && liveEventWindowOpen;
 
         /* ── Live Event: Floor is Lava ── */
         if (lavaEnabledNow && !lavaEventRendered) {
@@ -3488,302 +3467,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   );
                 }
               }
-            }
-          }
-        }
-
-        /* ── Live Event: TNT Rain ── */
-        if (tntEnabledNow && !tntEventRendered) {
-          tntEventRendered = true;
-          // Spawn initial TNT blocks
-          const currentFrame = framesRef.current[state.frameIndex];
-          const wallSetLocal = new Set<string>();
-          if (currentFrame?.walls) {
-            for (const [wx, wy] of currentFrame.walls) wallSetLocal.add(`${wx},${wy}`);
-          }
-          for (let x = 0; x < GRID_W; x++) { wallSetLocal.add(`${x},0`); wallSetLocal.add(`${x},${GRID_H - 1}`); }
-          for (let y = 0; y < GRID_H; y++) { wallSetLocal.add(`0,${y}`); wallSetLocal.add(`${GRID_W - 1},${y}`); }
-
-          const tntCount = 35;
-          const aliveBotsAtSpawn = currentFrame?.bots?.filter((b) => b.alive) ?? [];
-          
-          // Track blessed TNT positions for spawn
-          const spawnedPositions: { x: number; y: number }[] = [];
-          
-          // First pass: spawn all TNTs and collect positions
-          for (let i = 0; i < tntCount; i++) {
-            let tx: number, ty: number, attempts = 0;
-            do {
-              tx = 2 + Math.floor(Math.random() * (GRID_W - 4));
-              ty = 2 + Math.floor(Math.random() * (GRID_H - 4));
-              attempts++;
-            } while (
-              (
-                wallSetLocal.has(`${tx},${ty}`) ||
-                aliveBotsAtSpawn.some((b) => b.x === tx && b.y === ty) ||
-                aliveBotsAtSpawn.some((b) => Math.abs(b.x - tx) + Math.abs(b.y - ty) <= TNT_PLAYER_SAFE_RADIUS) ||
-                spawnedPositions.some(p => p.x === tx && p.y === ty)
-              ) &&
-              attempts < 80
-            );
-            
-            spawnedPositions.push({ x: tx, y: ty });
-          }
-          
-          // Select 2 blessed TNT indices with minimum spacing
-          const blessedIndices: number[] = [];
-          const shuffled = [...spawnedPositions.keys()].sort(() => Math.random() - 0.5);
-          
-          for (const idx of shuffled) {
-            if (blessedIndices.length >= BLESSED_TNT_COUNT) break;
-            const pos = spawnedPositions[idx];
-            // Check spacing from already selected blessed TNTs
-            const tooClose = blessedIndices.some(bi => {
-              const blessedPos = spawnedPositions[bi];
-              return Math.abs(pos.x - blessedPos.x) + Math.abs(pos.y - blessedPos.y) < BLESSED_TNT_MIN_SPACING;
-            });
-            if (!tooClose) {
-              blessedIndices.push(idx);
-            }
-          }
-          
-          // Create TNT blocks with blessed flag
-          for (let i = 0; i < spawnedPositions.length; i++) {
-            const { x: tx, y: ty } = spawnedPositions[i];
-            const isBlessed = blessedIndices.includes(i);
-
-            const tntContainer = new Container();
-            // Center pivot for clean scaling
-            tntContainer.x = tx * CELL + CELL / 2;
-            tntContainer.y = ty * CELL + CELL / 2;
-            tntContainer.pivot.set(CELL / 2, CELL / 2);
-
-            if (tntTexture) {
-              const sp = new Sprite(tntTexture);
-              sp.width = CELL;
-              sp.height = CELL;
-              sp.texture.source.scaleMode = 'nearest';
-              // Apply blue tint for blessed TNTs
-              if (isBlessed) {
-                sp.tint = 0x66aaff;  // Blue tint for blessed TNT
-              }
-              tntContainer.addChild(sp);
-            } else {
-              // Fallback: draw a block with TNT label
-              const g = new Graphics();
-              g.rect(0, 0, CELL, CELL);
-              g.fill(isBlessed ? 0x2266cc : 0xcc2222);  // Blue for blessed, red for regular
-              g.rect(4, CELL * 0.3, CELL - 8, CELL * 0.4);
-              g.fill(0xffffff);
-              tntContainer.addChild(g);
-              const label = new Text({
-                text: 'TNT',
-                style: new TextStyle({
-                  fontSize: 10, fill: isBlessed ? 0x2266cc : 0xcc2222, fontWeight: 'bold', fontFamily: 'monospace',
-                })
-              });
-              label.anchor.set(0.5, 0.5);
-              label.x = CELL / 2;
-              label.y = CELL / 2;
-              tntContainer.addChild(label);
-            }
-
-            // White overlay for classic Minecraft TNT flashing
-            const flashOverlay = new Graphics();
-            flashOverlay.rect(0, 0, CELL, CELL);
-            flashOverlay.fill({ color: 0xffffff, alpha: 1 });
-            flashOverlay.alpha = 0; // hide initially
-            tntContainer.addChild(flashOverlay);
-
-            tntEventLayer.addChild(tntContainer);
-            tntBlocks.push({ x: tx, y: ty, gfx: tntContainer, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false, isBlessed });
-          }
-        } else if (!tntEnabledNow && tntEventRendered) {
-          tntEventRendered = false;
-          destroyContainerChildren(tntEventLayer);
-          tntBlocks.length = 0;
-        }
-
-        // TNT proximity check and explosion logic
-        if (tntEnabledNow) {
-          const currentFrame = framesRef.current[state.frameIndex];
-          const aliveBots = currentFrame?.bots?.filter(b => b.alive) ?? [];
-
-          // Decrement TNT immunity timers for each bot (per-bot countdown using persistent map)
-          for (const [botId, timer] of botTntImmunity) {
-            const newTimer = timer - 1;
-            if (newTimer <= 0) {
-              botTntImmunity.delete(botId);  // Immunity expired
-            } else {
-              botTntImmunity.set(botId, newTimer);
-            }
-          }
-
-          for (let i = tntBlocks.length - 1; i >= 0; i--) {
-            const tnt = tntBlocks[i];
-            if (!tnt.alive) continue;
-
-            // Check if any bot is nearby
-            let botNear = false;
-            for (const bot of aliveBots) {
-              const d = Math.abs(bot.x - tnt.x) + Math.abs(bot.y - tnt.y);
-              if (d <= TNT_PROXIMITY) {
-                botNear = true;
-                break;
-              }
-            }
-
-            if (botNear) {
-              // Play trigger sound when TNT first starts flickering
-              if (!tnt.triggerSoundPlayed) {
-                tnt.triggerSoundPlayed = true;
-                void playEventOneShot('tnt_trigger');
-              }
-              
-              tnt.fuse--;
-              
-              // Escalating flash and scale as fuse runs out
-              const fuseProgress = 1 - (tnt.fuse / TNT_FUSE_TICKS); // 0.0 to 1.0
-              
-              // Flash rate gets faster as it approaches explosion
-              const flashSpeed = 8 + (fuseProgress * 25);
-              
-              // Sharp on/off white overlay for classic TNT flicker
-              const flashVal = Math.sin(globalTime * flashSpeed);
-              tnt.overlay.alpha = flashVal > 0 ? 0.75 : 0;
-              
-              // Scale pushes outward more as it gets closer to zero
-              const pulseScale = 1.0 + Math.max(0, flashVal) * (0.1 + fuseProgress * 0.25);
-              tnt.gfx.scale.set(pulseScale, pulseScale);
-
-              if (tnt.fuse <= 0) {
-                // EXPLODE!
-                tnt.alive = false;
-                void playEventOneShot('tnt_explosion');
-                const bx = tnt.x * CELL + CELL / 2;
-                const by = tnt.y * CELL + CELL / 2;
-
-                // Explosion particles
-                if (state.particles.length < MAX_PARTICLES) {
-                  state.particles.push(...createParticles(particleLayer, bx, by, 0xff4444, 20, 5, 45));
-                  state.particles.push(...createParticles(particleLayer, bx, by, 0xffaa00, 14, 3.5, 35));
-                  state.particles.push(...createParticles(particleLayer, bx, by, 0xffffff, 8, 2, 25));
-                }
-
-                // Screen shake
-                state.shakeX = (Math.random() - 0.5) * 10;
-                state.shakeY = (Math.random() - 0.5) * 10;
-
-                // Explosion blast mark
-                const blastGfx = new Graphics();
-                blastGfx.circle(bx, by, CELL * 2).fill({ color: 0xff4400, alpha: 0.45 });
-                blastGfx.circle(bx, by, CELL * 1.3).fill({ color: 0xff6600, alpha: 0.55 });
-                blastGfx.circle(bx, by, CELL * 0.6).fill({ color: 0xffcc00, alpha: 0.7 });
-                // Explosion rays
-                for (let r = 0; r < 10; r++) {
-                  const a = (r / 10) * Math.PI * 2;
-                  const len = CELL * (0.8 + Math.random() * 0.6);
-                  blastGfx.moveTo(bx, by).lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len)
-                    .stroke({ color: 0xff8800, width: 2.5, alpha: 0.65 });
-                }
-                particleLayer.addChild(blastGfx);
-                state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 80, maxLife: 80 });
-
-                // Visual feedback for nearby bots (no damage - game engine handles that)
-                for (const bot of aliveBots) {
-                  const d = Math.abs(bot.x - tnt.x) + Math.abs(bot.y - tnt.y);
-                  if (d <= TNT_EXPLOSION_RADIUS) {
-                    // Check if bot has immunity from persistent map
-                    const hasImmunity = botTntImmunity.has(bot.id) && botTntImmunity.get(bot.id)! > 0;
-                    
-                    // Show visual feedback only
-                    const botEntry = state.botGfx.get(bot.id);
-                    if (botEntry) {
-                      botEntry.sprite.tint = hasImmunity ? 0x66aaff : 0xff4444;
-                      setTimeout(() => {
-                        const latest = state.botGfx.get(bot.id);
-                        if (latest) latest.sprite.tint = 0xffffff;
-                      }, 200);
-                    }
-                    
-                    // Track blessed TNT hits for immunity (visual only - game engine handles actual buff)
-                    if (tnt.isBlessed && !hasImmunity) {
-                      botTntImmunity.set(bot.id, TNT_IMMUNITY_DURATION);
-                    }
-                  }
-                }
-
-                // Track if this was a blessed TNT before removing
-                const wasBlessed = tnt.isBlessed;
-
-                // Remove TNT visual
-                tntEventLayer.removeChild(tnt.gfx);
-                tnt.gfx.destroy();
-                tntBlocks.splice(i, 1);
-
-                // Respawn a new TNT after explosion (preserve blessed status)
-                setTimeout(() => {
-                  if (!tntEnabledNow) return;
-                  const wallSetLocal = new Set<string>();
-                  const frame = framesRef.current[state.frameIndex];
-                  const aliveBotsAtRespawn = frame?.bots?.filter((b) => b.alive) ?? [];
-                  if (frame?.walls) {
-                    for (const [wx, wy] of frame.walls) wallSetLocal.add(`${wx},${wy}`);
-                  }
-                  let nx: number, ny: number, attempts = 0;
-                  do {
-                    nx = 2 + Math.floor(Math.random() * (GRID_W - 4));
-                    ny = 2 + Math.floor(Math.random() * (GRID_H - 4));
-                    attempts++;
-                  } while (
-                    (
-                      wallSetLocal.has(`${nx},${ny}`) ||
-                      aliveBotsAtRespawn.some((b) => b.x === nx && b.y === ny) ||
-                      aliveBotsAtRespawn.some((b) => Math.abs(b.x - nx) + Math.abs(b.y - ny) <= TNT_PLAYER_SAFE_RADIUS)
-                    ) &&
-                    attempts < 80
-                  );
-
-                  const tntC = new Container();
-                  // Center pivot
-                  tntC.x = nx * CELL + CELL / 2;
-                  tntC.y = ny * CELL + CELL / 2;
-                  tntC.pivot.set(CELL / 2, CELL / 2);
-
-                  if (tntTexture) {
-                    const sp = new Sprite(tntTexture);
-                    sp.width = CELL;
-                    sp.height = CELL;
-                    sp.texture.source.scaleMode = 'nearest';
-                    // Apply blue tint for blessed TNTs
-                    if (wasBlessed) {
-                      sp.tint = 0x66aaff;
-                    }
-                    tntC.addChild(sp);
-                  } else {
-                    const g = new Graphics();
-                    g.rect(0, 0, CELL, CELL);
-                    g.fill(wasBlessed ? 0x2266cc : 0xcc2222);
-                    tntC.addChild(g);
-                  }
-
-                  const flashOverlay = new Graphics();
-                  flashOverlay.rect(0, 0, CELL, CELL);
-                  flashOverlay.fill({ color: 0xffffff, alpha: 1 });
-                  flashOverlay.alpha = 0;
-                  tntC.addChild(flashOverlay);
-
-                  tntEventLayer.addChild(tntC);
-                  tntBlocks.push({ x: nx, y: ny, gfx: tntC, overlay: flashOverlay, fuse: TNT_FUSE_TICKS, alive: true, triggerSoundPlayed: false, isBlessed: wasBlessed });
-                }, 2000 + Math.random() * 3000);
-              }
-            } else {
-              // Reset fuse & appearance when no bot nearby
-              tnt.fuse = TNT_FUSE_TICKS;
-              tnt.triggerSoundPlayed = false;  // Reset so sound plays again next time
-              tnt.gfx.alpha = 1;
-              tnt.gfx.scale.set(1, 1);
-              if (tnt.overlay) tnt.overlay.alpha = 0;
             }
           }
         }
