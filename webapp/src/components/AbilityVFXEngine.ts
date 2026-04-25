@@ -9,6 +9,7 @@ export interface VfxEvent {
   startPos?: [number, number];
   endPos?: [number, number];
   targetPos?: [number, number];
+  centerPos?: [number, number];
   positions?: [number, number][];
   cells?: [number, number][];
   radius?: number;
@@ -59,6 +60,24 @@ export class AbilityVFXEngine {
   private decalsQueue: PIXI.Graphics[] = [];
 
   private frameCount = 0;
+  private activeSpiritBombSounds: HTMLAudioElement[] = [];
+
+  private playSfx(path: string, loop = false, volume = 1.0): HTMLAudioElement {
+    const audio = new Audio(path);
+    audio.loop = loop;
+    audio.volume = volume;
+    audio.play().catch(e => console.warn('SFX play failed:', path, e));
+    this.activeSpiritBombSounds.push(audio);
+    return audio;
+  }
+
+  private stopSpiritBombSounds() {
+    this.activeSpiritBombSounds.forEach(a => {
+      a.pause();
+      a.currentTime = 0;
+    });
+    this.activeSpiritBombSounds = [];
+  }
 
   constructor(stage: PIXI.Container, cellSize: number) {
     CELL = cellSize;
@@ -128,6 +147,16 @@ export class AbilityVFXEngine {
     }
   }
 
+  public cancelEffect(type: string) {
+    for (let i = this.activeEffects.length - 1; i >= 0; i--) {
+      const effect = this.activeEffects[i];
+      if (effect.type === type) {
+        if (effect.cleanup) effect.cleanup();
+        this.activeEffects.splice(i, 1);
+      }
+    }
+  }
+
   public processEvents(events: VfxEvent[], getBotSprite: (botId: string) => PIXI.Sprite | undefined) {
     for (const evt of events) {
       // 1. Fireball
@@ -135,45 +164,45 @@ export class AbilityVFXEngine {
         if (evt.startPos && evt.endPos) this.fireball(evt.startPos, evt.endPos);
       } else if (evt.type === 'skill_explosion' && evt.skillId === 'fireball' && evt.pos) {
         this.fireballExplosion(evt.pos);
-      } 
+      }
       // 2. Ember Toss
       else if (evt.type === 'skill_projectile' && evt.skillId === 'ember_toss') {
         if (evt.startPos && evt.endPos) this.emberToss(evt.startPos, evt.endPos);
       } else if (evt.type === 'skill_explosion' && evt.skillId === 'ember_toss' && evt.pos) {
         this.emberTossExplosion(evt.pos);
-      } 
+      }
       // 3. Inferno Wave
       else if (evt.type === 'skill_cone' && evt.skillId === 'inferno_wave' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
         if (sprite) this.infernoWave(sprite.x, sprite.y, evt.cells || []);
-      } 
+      }
       // 4. Shock Bolt
       else if (evt.type === 'skill_bolt' && evt.skillId === 'shock_bolt') {
         if (evt.startPos && evt.endPos) this.shockBolt(evt.startPos, evt.endPos);
-      } 
+      }
       // 5. Lightning Strike
       else if (evt.type === 'skill_lightning' && evt.targetPos) {
         this.lightningStrike(evt.targetPos);
-      } 
+      }
       // 6. Tempest
       else if (evt.type === 'skill_zone' && evt.skillId === 'tempest' && evt.pos) {
         this.tempestZone(evt.pos, evt.duration || 5);
       } else if (evt.type === 'skill_damage' && evt.skillId === 'tempest' && evt.target) {
         const targetSprite = getBotSprite(evt.target);
         if (targetSprite) this.tempestTriggerStrike(targetSprite);
-      } 
+      }
       // 7. Shadow Strike
       else if (evt.type === 'skill_channel' && evt.skillId === 'shadow_strike' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
         if (sprite) this.shadowStrikeChannel(sprite, evt.duration || 2, evt.radius || 1);
       } else if (evt.type === 'skill_teleport' && evt.skillId === 'shadow_strike' && evt.fromPos && evt.toPos) {
         this.shadowStrikeTeleport(evt.fromPos, evt.toPos, evt.target ? getBotSprite(evt.target) : undefined);
-      } 
+      }
       // 8. Dash
       else if (evt.type === 'skill_dash' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
         if (sprite && evt.startPos && evt.endPos) this.dash(evt.startPos, evt.endPos, sprite);
-      } 
+      }
       // 8.5 Phase Shift
       else if (evt.type === 'skill_buff' && evt.skillId === 'phase_shift' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
@@ -183,46 +212,56 @@ export class AbilityVFXEngine {
       else if (evt.type === 'skill_buff' && evt.skillId === 'stone_skin' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
         if (sprite) this.stoneSkin(sprite, evt.duration || 6);
-      } 
+      }
       // 10. Barrier Wall
       else if (evt.type === 'skill_barrier' && evt.bot && evt.positions) {
         const sprite = getBotSprite(evt.bot);
         if (sprite) this.barrierWall(sprite, evt.positions, evt.duration || 5);
-      } 
+      }
       // 11. Rock Slide
       else if (evt.type === 'skill' && (evt.skillId === 'rock_slide' || evt.skillId === 'rockslide') && evt.targetPos) {
         this.rockSlide(evt.targetPos);
-      } 
+      }
       // 12. Earthquake
       else if (evt.type === 'skill' && (evt.skillId === 'earthquake' || evt.skillId === 'earth_quake') && evt.pos) {
         this.earthQuake(evt.pos);
-      } 
+      }
       // 13. Water Pulse
       else if (evt.type === 'skill' && (evt.skillId === 'water_pulse' || evt.skillId === 'waterpulse') && evt.pos) {
         this.waterPulse(evt.pos);
-      } 
+      }
       // 14. Frost Nova
       else if (evt.type === 'skill' && (evt.skillId === 'frost_nova' || evt.skillId === 'frostnova') && evt.pos) {
         this.frostNova(evt.pos);
-      } 
+      }
       // 15. Magic Missile
       else if (evt.type === 'skill' && (evt.skillId === 'magic_missile' || evt.skillId === 'magicmissile') && evt.startPos && evt.targetPos) {
         this.magicMissile(evt.startPos, evt.targetPos);
-      } 
+      }
       // 16. Arcane Blast
       else if (evt.type === 'skill' && (evt.skillId === 'arcane_blast' || evt.skillId === 'arcaneblast') && evt.pos) {
         this.arcaneBlast(evt.pos);
-      } 
+      }
       // 17. Meditation
       else if (evt.type === 'skill_buff' && evt.skillId === 'meditation' && evt.bot) {
         const sprite = getBotSprite(evt.bot);
         if (sprite) this.meditation(sprite, evt.duration || 3);
-      } 
+      }
       // 18. Life Sap
       else if (evt.type === 'skill_damage' && evt.skillId === 'life_sap' && evt.bot && evt.target) {
         const s = getBotSprite(evt.bot);
         const t = getBotSprite(evt.target);
         if (s && t) this.lifeSapBeam(s, t);
+      }
+      // 19. Spirit Bomb
+      else if (evt.type === 'spirit_bomb_charge' && evt.centerPos) {
+        this.spiritBombCharge(evt.centerPos);
+      } else if (evt.type === 'spirit_bomb_throw' && evt.startPos && evt.targetPos) {
+        this.cancelEffect('spirit_bomb_charge');
+        this.spiritBombThrow(evt.startPos, evt.targetPos);
+      } else if (evt.type === 'spirit_bomb_explode' && evt.centerPos) {
+        this.cancelEffect('spirit_bomb_throw');
+        this.spiritBombExplode(evt.centerPos);
       }
     }
   }
@@ -867,7 +906,7 @@ export class AbilityVFXEngine {
     bolt.blendMode = 'add';
     const life = 0.15;
     this.addEffect({
-      type:'shock', life, maxLife: life,
+      type: 'shock', life, maxLife: life,
       update: (dt, el) => {
         bolt.clear();
         this.drawChaoticLightningStrike(bolt, s, d, el, life, 3, 0.85);
@@ -883,7 +922,7 @@ export class AbilityVFXEngine {
     if (!bolt) return;
     bolt.blendMode = 'add';
     this.addEffect({
-      type:'ls', life:0.15, maxLife:0.15,
+      type: 'ls', life: 0.15, maxLife: 0.15,
       update: (dt, el) => {
         bolt.clear();
         const top = { x: d.x + (Math.random() - 0.5) * CELL * 0.9, y: -CELL * 0.6 };
@@ -1004,7 +1043,7 @@ export class AbilityVFXEngine {
     if (!bolt) return;
     bolt.blendMode = 'add';
     this.addEffect({
-      type:'t_strike', life:0.2, maxLife:0.2,
+      type: 't_strike', life: 0.2, maxLife: 0.2,
       update: (dt, el) => {
         bolt.clear();
         const top = { x: tx + (Math.random() - 0.5) * CELL * 0.9, y: -CELL * 0.6 };
@@ -1207,17 +1246,17 @@ export class AbilityVFXEngine {
   }
 
   private poof(x: number, y: number, color: number) {
-    for(let i=0; i<8; i++) {
-       const p = this.acquire(this.particlePool);
-       if (!p) break;
-       const a = Math.random()*Math.PI*2, s = 30+Math.random()*40;
-       let px = x, py = y;
-       this.addEffect({ type:'poof', life:0.3, maxLife:0.3, update:(dt,el)=>{ px+=Math.cos(a)*s*dt; py+=Math.sin(a)*s*dt; p.clear().circle(px, py, 4*(1-el/0.3)).fill({color, alpha:1-el/0.3}); }, cleanup:()=>this.free(p)});
+    for (let i = 0; i < 8; i++) {
+      const p = this.acquire(this.particlePool);
+      if (!p) break;
+      const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 40;
+      let px = x, py = y;
+      this.addEffect({ type: 'poof', life: 0.3, maxLife: 0.3, update: (dt, el) => { px += Math.cos(a) * s * dt; py += Math.sin(a) * s * dt; p.clear().circle(px, py, 4 * (1 - el / 0.3)).fill({ color, alpha: 1 - el / 0.3 }); }, cleanup: () => this.free(p) });
     }
   }
 
   // --- 8. Dash ---
-  private dash(start:[number,number], end:[number,number], bot: PIXI.Sprite) {
+  private dash(start: [number, number], end: [number, number], bot: PIXI.Sprite) {
     const s = this.t2p(start[0], start[1]);
     const e = this.t2p(end[0], end[1]);
     const dx = e.x - s.x;
@@ -1505,8 +1544,8 @@ export class AbilityVFXEngine {
   // --- 9. Stone Skin ---
   private stoneSkin(bot: PIXI.Sprite, duration: number) {
     this.addEffect({
-      type:'stone', life:duration, maxLife:duration,
-      update:(dt,el)=> {
+      type: 'stone', life: duration, maxLife: duration,
+      update: (dt, el) => {
         if (!bot.parent) return;
 
         if (this.frameCount % 5 === 0) {
@@ -1530,7 +1569,7 @@ export class AbilityVFXEngine {
           }
         }
       },
-      cleanup:()=> {}
+      cleanup: () => { }
     });
   }
 
@@ -1653,45 +1692,271 @@ export class AbilityVFXEngine {
   }
 
   // --- 11-16: Elemental/Arcane ---
-  private rockSlide(p:[number,number]) { const d=this.t2p(p[0],p[1]); this.poof(d.x, d.y, 0x554433); }
-  private earthQuake(p:[number,number]) { const d=this.t2p(p[0],p[1]); this.poof(d.x, d.y, 0x443322); }
-  private waterPulse(p:[number,number]) { const d=this.t2p(p[0],p[1]); this.poof(d.x, d.y, 0x00AAFF); }
-  private frostNova(p:[number,number]) { const d=this.t2p(p[0],p[1]); this.poof(d.x, d.y, 0xAAEEFF); }
-  private magicMissile(s:[number,number], d:[number,number]) { const sp=this.t2p(s[0],s[1]), dp=this.t2p(d[0],d[1]); this.poof(dp.x, dp.y, 0xAA44FF); }
-  private arcaneBlast(p:[number,number]) { const d=this.t2p(p[0],p[1]); this.poof(d.x, d.y, 0xCC44FF); }
+  private rockSlide(p: [number, number]) { const d = this.t2p(p[0], p[1]); this.poof(d.x, d.y, 0x554433); }
+  private earthQuake(p: [number, number]) { const d = this.t2p(p[0], p[1]); this.poof(d.x, d.y, 0x443322); }
+  private waterPulse(p: [number, number]) { const d = this.t2p(p[0], p[1]); this.poof(d.x, d.y, 0x00AAFF); }
+  private frostNova(p: [number, number]) { const d = this.t2p(p[0], p[1]); this.poof(d.x, d.y, 0xAAEEFF); }
+  private magicMissile(s: [number, number], d: [number, number]) { const sp = this.t2p(s[0], s[1]), dp = this.t2p(d[0], d[1]); this.poof(dp.x, dp.y, 0xAA44FF); }
+  private arcaneBlast(p: [number, number]) { const d = this.t2p(p[0], p[1]); this.poof(d.x, d.y, 0xCC44FF); }
 
   // --- 17. Meditation ---
   private meditation(bot: PIXI.Sprite, duration: number) {
     const ring = this.acquire(this.ringPool);
     if (!ring) return;
-    this.addEffect({ type:'med', life:duration, maxLife:duration, update:()=> { if(bot.parent) ring.clear().circle(bot.x, bot.y, 25).stroke({color:0x00FF88, width:2}); }, cleanup:()=>this.free(ring)});
+    this.addEffect({ type: 'med', life: duration, maxLife: duration, update: () => { if (bot.parent) ring.clear().circle(bot.x, bot.y, 25).stroke({ color: 0x00FF88, width: 2 }); }, cleanup: () => this.free(ring) });
   }
 
   // --- 18. Life Sap ---
   private lifeSapBeam(s: PIXI.Sprite, t: PIXI.Sprite) {
     const bolt = this.acquire(this.boltPool);
     if (!bolt) return;
-    this.addEffect({ type:'sap', life:0.5, maxLife:0.5, update:()=> { if(s.parent && t.parent) { bolt.clear().moveTo(s.x, s.y).lineTo(t.x, t.y).stroke({color:0xFF0044, width:3}); } }, cleanup:()=>this.free(bolt)});
+    this.addEffect({ type: 'sap', life: 0.5, maxLife: 0.5, update: () => { if (s.parent && t.parent) { bolt.clear().moveTo(s.x, s.y).lineTo(t.x, t.y).stroke({ color: 0xFF0044, width: 3 }); } }, cleanup: () => this.free(bolt) });
+  }
+
+  // --- 19. Spirit Bomb ---
+  private spiritBombCharge(centerPos: [number, number]) {
+    this.stopSpiritBombSounds();
+    this.playSfx('/sounds/vanish.mp3');
+
+    let chargingAudio: HTMLAudioElement | null = null;
+    let particlesStarted = false;
+
+    // Slight delay for the other sounds to let vanish feel "instant" and distinct
+    setTimeout(() => {
+      // Check if we are still in the charging phase (or if sounds were stopped)
+      if (this.activeSpiritBombSounds.length > 0) {
+        chargingAudio = this.playSfx('/sounds/charging.mp3', false, 1.0);
+        this.playSfx('/sounds/give_energy.mp3', false, 1.0);
+      }
+    }, 200);
+
+    const p = this.t2p(centerPos[0], centerPos[1]);
+    const chargeOrb = this.acquire(this.ringPool);
+    const aura = this.acquire(this.ringPool);
+    const duration = 999; // Stays active until cancelled
+
+    // Goku Sprite setup
+    const gokuSprite = new PIXI.Sprite();
+    gokuSprite.anchor.set(0.22, 0.1); // Anchor slightly below top so hands overlap
+    gokuSprite.scale.set(2); // Make Goku larger
+    gokuSprite.x = p.x;
+    gokuSprite.y = p.y;
+    this.overlayContainer.addChild(gokuSprite);
+
+    if (chargeOrb && aura) {
+      chargeOrb.blendMode = 'add';
+      aura.blendMode = 'add';
+
+      this.addEffect({
+        type: 'spirit_bomb_charge', life: duration, maxLife: duration,
+        update: (dt, el) => {
+          // Trigger charging_particles towards the end of charging.mp3
+          if (chargingAudio && !particlesStarted && chargingAudio.duration > 0 && chargingAudio.currentTime > chargingAudio.duration - 2.0) {
+            particlesStarted = true;
+            this.playSfx('/sounds/charging_particles.mp3', true, 1.0);
+          }
+
+          // Force a smooth loop by resetting slightly before the true end (avoids browser gap)
+          this.activeSpiritBombSounds.forEach(s => {
+            if (s.src.includes('charging_particles.mp3')) {
+              if (s.duration > 0 && s.currentTime > s.duration - 0.1) {
+                s.currentTime = 0;
+              }
+            }
+          });
+          // Goku Animation Update
+          let frame = 5;
+          if (el < 0.2) frame = 1;
+          else if (el < 0.4) frame = 2;
+          else if (el < 0.6) frame = 3;
+          else if (el < 1.5) frame = 4;
+
+          PIXI.Assets.load(`/sprites/goku/spirit_bomb_${frame}_no_bg.png`)
+            .then(tex => {
+              if (!gokuSprite.destroyed) gokuSprite.texture = tex;
+            }).catch(() => { });
+
+          // Visuals max out at 3.0s (requested: exactly 3 seconds)
+          const t = Math.min(1, el / 3.0);
+          const radius = t * 450; // DBZ spirit bomb grows HUGE
+          const pulse = 1 + 0.05 * Math.sin(el * 25);
+          const r = radius * pulse;
+
+          // Goku follows the bottom of the bomb
+          gokuSprite.y = p.y + r * 0.9;
+
+          chargeOrb.clear();
+          chargeOrb.x = p.x;
+          chargeOrb.y = p.y;
+          chargeOrb.scale.set(1.1, 1.0); // Make it slightly wider
+
+          // Draw only the bottom half of the circle
+          chargeOrb.moveTo(-r, 0);
+          chargeOrb.arc(0, 0, r, Math.PI, 0, true); // Math.PI to 0 anti-clockwise is bottom half
+          chargeOrb.lineTo(0, 0);
+          chargeOrb.fill({ color: 0x00D9FF, alpha: 0.85 });
+
+          chargeOrb.moveTo(-r * 0.7, 0);
+          chargeOrb.arc(0, 0, r * 0.7, Math.PI, 0, true);
+          chargeOrb.lineTo(0, 0);
+          chargeOrb.fill({ color: 0xFFFFFF, alpha: 1.0 });
+
+          aura.clear();
+          aura.x = p.x;
+          aura.y = p.y;
+          aura.scale.set(1.1, 1.0);
+          aura.moveTo(-r * 1.5, 0);
+          aura.arc(0, 0, r * 1.5, Math.PI, 0, true);
+          aura.lineTo(0, 0);
+          aura.fill({ color: 0x0066FF, alpha: 0.3 * (1 - t * 0.5) });
+
+          // Energy particles flying inwards to power it up (only from bottom half)
+          if (this.frameCount % 2 === 0 && t < 1) { // Stop spawning new particles once fully charged
+            const part = this.acquire(this.particlePool);
+            if (part) {
+              const ang = Math.random() * Math.PI; // 0 to PI is bottom half
+              const dist = radius + 150 + Math.random() * 200;
+              let px = p.x + Math.cos(ang) * dist;
+              let py = p.y + Math.sin(ang) * dist;
+              const pLife = 0.5 + Math.random() * 0.3;
+              this.addEffect({
+                type: 'sb_part', life: pLife, maxLife: pLife,
+                update: (pdt, pel) => {
+                  const pt = pel / pLife;
+                  const curDist = dist * (1 - Math.pow(pt, 1.5));
+                  px = p.x + Math.cos(ang) * curDist;
+                  py = p.y + Math.sin(ang) * curDist;
+                  part.clear().circle(px, py, 4).fill({ color: 0xAADDFF, alpha: 1 - pt });
+                },
+                cleanup: () => this.free(part)
+              });
+            }
+          }
+        },
+        cleanup: () => {
+          this.stopSpiritBombSounds();
+          if (gokuSprite.parent) gokuSprite.parent.removeChild(gokuSprite);
+          gokuSprite.destroy();
+          this.free(chargeOrb);
+          this.free(aura);
+        }
+      });
+    }
+  }
+
+  private spiritBombThrow(startPos: [number, number], targetPos: [number, number]) {
+    this.stopSpiritBombSounds();
+    this.playSfx('/sounds/throwing.mp3');
+
+    const sp = this.t2p(startPos[0], startPos[1]);
+    const tp = this.t2p(targetPos[0], targetPos[1]);
+    const orb = this.acquire(this.ringPool);
+    const duration = 999; // Stays active until cancelled
+
+    // Goku Sprite setup
+    const gokuSprite = new PIXI.Sprite();
+    gokuSprite.anchor.set(0.5, 0.1);
+    gokuSprite.scale.set(2);
+    gokuSprite.x = sp.x;
+    gokuSprite.y = sp.y + 450 * 0.9;
+    this.overlayContainer.addChild(gokuSprite);
+
+    if (orb) {
+      orb.blendMode = 'add';
+      this.addEffect({
+        type: 'spirit_bomb_throw', life: duration, maxLife: duration,
+        update: (dt, el) => {
+          // Goku Animation Update
+          let frame = 1;
+          if (el < 0.1) frame = 6;
+          else if (el < 0.2) frame = 7;
+          else if (el < 0.3) frame = 8;
+          else if (el < 0.4) frame = 9;
+
+          PIXI.Assets.load(`/sprites/goku/spirit_bomb_${frame}_no_bg.png`)
+            .then(tex => {
+              if (!gokuSprite.destroyed) gokuSprite.texture = tex;
+            }).catch(() => { });
+
+          const t = Math.min(1, el / 0.4); // Visuals complete travel quickly to match 5-turn explosion
+          const x = sp.x + (tp.x - sp.x) * t;
+          const y = sp.y + (tp.y - sp.y) * t;
+          const radius = 450; // Max size from charging
+          const pulse = 1 + 0.05 * Math.sin(el * 25);
+          const r = radius * pulse;
+
+          // Now draw the FULL circle as it is being thrown
+          orb.clear();
+          orb.x = x;
+          orb.y = y;
+          orb.scale.set(1.1, 1.0); // Make it slightly wider
+          orb.circle(0, 0, r).fill({ color: 0x00D9FF, alpha: 0.85 })
+            .circle(0, 0, r * 0.7).fill({ color: 0xFFFFFF, alpha: 1.0 })
+            .circle(0, 0, r * 1.5).fill({ color: 0x0066FF, alpha: 0.3 });
+        },
+        cleanup: () => {
+          if (gokuSprite.parent) gokuSprite.parent.removeChild(gokuSprite);
+          gokuSprite.destroy();
+          this.free(orb);
+        }
+      });
+    }
+  }
+
+  private spiritBombExplode(centerPos: [number, number]) {
+    this.stopSpiritBombSounds();
+    this.playSfx('/sounds/impact.mp3');
+
+    const p = this.t2p(centerPos[0], centerPos[1]);
+    const explosion = this.acquire(this.ringPool);
+    const duration = 1.0;
+
+    if (explosion) {
+      explosion.blendMode = 'add';
+      this.addEffect({
+        type: 'spirit_bomb_explode', life: duration, maxLife: duration,
+        update: (dt, el) => {
+          const t = el / duration;
+          const radius = 2500 * Math.pow(t, 0.3); // Massive explosion
+
+          explosion.clear();
+          // Draw massive explosion covering the right side. 
+          // p is around (0.75 * w). We just draw a huge circle that encompasses it all.
+          explosion.circle(p.x, p.y, radius);
+          explosion.fill({ color: 0xFFFFFF, alpha: Math.max(0, 1.0 * (1 - t)) });
+
+          // Core blast
+          explosion.circle(p.x, p.y, radius * 0.8);
+          explosion.fill({ color: 0x00D9FF, alpha: Math.max(0, 0.8 * (1 - t)) });
+
+          // Flash screen for epic impact
+          if (t < 0.3) {
+            this.flashScreen(1.0 * (1 - t / 0.3));
+          }
+        },
+        cleanup: () => this.free(explosion)
+      });
+    }
   }
 
   // --- Helpers ---
   private scorchDecal(x: number, y: number, rad: number) {
-     const s = this.acquire(this.decalPool);
-     if (s) { s.clear().circle(x, y, rad).fill({color: 0x000000, alpha: 0.4}); this.addDecal(s); }
+    const s = this.acquire(this.decalPool);
+    if (s) { s.clear().circle(x, y, rad).fill({ color: 0x000000, alpha: 0.4 }); this.addDecal(s); }
   }
 
   private flashScreen(alpha: number) {
     this.screenFlashGfx.visible = true;
     this.screenFlashGfx.alpha = alpha;
-    this.screenFlashGfx.clear().rect(0, 0, 2000, 2000).fill({color: 0xFFFFFF});
+    this.screenFlashGfx.clear().rect(0, 0, 2000, 2000).fill({ color: 0xFFFFFF });
   }
 
   private drawJaggedBolt(gfx: PIXI.Graphics, from: { x: number, y: number }, to: { x: number, y: number }, segments: number, spread: number, color: number, alpha: number, width: number = 2) {
     const dx = to.x - from.x, dy = to.y - from.y, dist = Math.hypot(dx, dy), ang = Math.atan2(dy, dx), step = dist / segments;
     gfx.moveTo(from.x, from.y);
     for (let i = 1; i < segments; i++) {
-      const tx = from.x + Math.cos(ang)*step*i + Math.cos(ang + Math.PI/2)*(Math.random()-0.5)*spread*2;
-      const ty = from.y + Math.sin(ang)*step*i + Math.sin(ang + Math.PI/2)*(Math.random()-0.5)*spread*2;
+      const tx = from.x + Math.cos(ang) * step * i + Math.cos(ang + Math.PI / 2) * (Math.random() - 0.5) * spread * 2;
+      const ty = from.y + Math.sin(ang) * step * i + Math.sin(ang + Math.PI / 2) * (Math.random() - 0.5) * spread * 2;
       gfx.lineTo(tx, ty);
     }
     gfx.lineTo(to.x, to.y);

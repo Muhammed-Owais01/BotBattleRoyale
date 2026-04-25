@@ -58,6 +58,15 @@ interface GameFrame {
   stormZones?: { cx: number; cy: number; radius: number; turnsLeft: number }[];
   tempWalls?: [number, number][];
   noiseBeacons?: { x: number; y: number; strength: number; turnsLeft: number }[];
+  // Spirit Bomb state (Round 3)
+  spiritBomb?: {
+    active: boolean;
+    phase: 'charging' | 'exploding' | 'done';
+    chargeProgress: number;
+    centerX: number;
+    centerY: number;
+    owner: string;
+  };
 }
 
 export type ArenaTheme = 'moss_block' | 'end_stone';
@@ -799,6 +808,12 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `🧊 ${evt.bot} gained no-damage speed buff!`, cls: 'text-cyan-300 font-bold' };
     case 'no_damage_speed_buff_lost':
       return { text: `💥 ${evt.bot} lost no-damage speed buff`, cls: 'text-sky-300' };
+    case 'spirit_bomb_charge':
+      return { text: `🌟 ${evt.bot} is charging a SPIRIT BOMB...`, cls: 'text-cyan-300 font-bold animate-pulse' };
+    case 'spirit_bomb_throw':
+      return { text: `☄️ The SPIRIT BOMB is thrown!`, cls: 'text-violet-300 font-bold' };
+    case 'spirit_bomb_explode':
+      return { text: `💥 SPIRIT BOMB EXPLODED! Hit ${evt.hits?.length ?? 0}!`, cls: 'text-cyan-400 font-bold' };
     default:
       return { text: `${evt.type}`, cls: 'text-slate-500' };
   }

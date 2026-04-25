@@ -222,6 +222,23 @@ export default function SkillTestPage() {
         }
     };
 
+    const triggerAetherBolt = () => {
+        if (mode !== 'manual') return;
+        queuedSkillRef.current = `AETHER_BOLT_${lastDirRef.current}`;
+    };
+
+    const grantAetherRelicForTest = () => {
+        if (!manualGame) return;
+        const player = manualGame.getBots().find((b: any) => b.id === 'PLAYER');
+        if (!player) return;
+        player.hasAetherRelic = true;
+        player.aetherBoltCooldown = 0;
+    };
+
+    const playerHasRelic =
+        mode === 'manual' &&
+        !!manualFrames[manualFrames.length - 1]?.bots?.find((b: any) => b.id === 'PLAYER')?.hasAetherRelic;
+
     const fullscreenAbilityControls = (
         <div className="space-y-1">
             <button
@@ -237,6 +254,37 @@ export default function SkillTestPage() {
                 <span className="font-pixel text-[7px] text-white">{includeAggressiveBot ? 'ON' : 'OFF'}</span>
             </button>
             <div className="font-pixel text-[8px] uppercase text-mc-gold text-center">Ability Cast Panel</div>
+            <div className="grid grid-cols-3 gap-1 mb-1">
+                <button
+                    onClick={grantAetherRelicForTest}
+                    className={`group flex flex-col items-center justify-center mc-block-border p-2 transition-all ${playerHasRelic ? 'bg-cyan-900/70 border-cyan-400' : 'bg-cyan-950/70 border-cyan-700 hover:border-cyan-500'}`}
+                    title="Grant relic instantly for Aether Bolt testing"
+                >
+                    <Sparkles className="w-4 h-4 text-cyan-200 mx-auto" />
+                    <span className="font-pixel text-[6px] mt-1 text-center leading-tight text-cyan-100">Relic</span>
+                    <span className="font-pixel text-[6px] text-cyan-200 mt-1">{playerHasRelic ? 'READY' : 'GRANT'}</span>
+                </button>
+                <button
+                    onClick={triggerAetherBolt}
+                    className="group flex flex-col items-center justify-center mc-block-border p-2 transition-all bg-cyan-900/50 border-cyan-500 hover:bg-cyan-800/60"
+                    title="Fire Aether Bolt in your last movement direction"
+                >
+                    <Zap className="w-4 h-4 text-cyan-200 mx-auto" />
+                    <span className="font-pixel text-[6px] mt-1 text-center leading-tight text-cyan-100">Aether Bolt</span>
+                    <span className="font-pixel text-[6px] text-white mt-1">CAST</span>
+                </button>
+                <button
+                    onClick={() => {
+                        if (manualGame) (manualGame as any).triggerSpiritBombForBot('PLAYER');
+                    }}
+                    className="group flex flex-col items-center justify-center mc-block-border p-2 transition-all bg-violet-900/50 border-violet-500 hover:bg-violet-800/60"
+                    title="Trigger Spirit Bomb charging at map center"
+                >
+                    <Sparkles className="w-4 h-4 text-violet-200 mx-auto" />
+                    <span className="font-pixel text-[6px] mt-1 text-center leading-tight text-violet-100">S-Bomb</span>
+                    <span className="font-pixel text-[6px] text-white mt-1">TEST</span>
+                </button>
+            </div>
             <div className="grid grid-cols-3 gap-1">
                 {SKILL_TREE.map((skill) => (
                     <button
@@ -473,6 +521,34 @@ export default function SkillTestPage() {
 
                                 <div className="mt-8 bg-black/40 p-4 mc-block-border border-[#444] text-[10px] text-mc-textMuted space-y-2">
                                     <p className="text-mc-gold font-pixel text-[8px] uppercase mb-2 text-center">Controls</p>
+                                    <div className="grid grid-cols-3 gap-1">
+                                        <button
+                                            onClick={grantAetherRelicForTest}
+                                            className={`group flex flex-col items-center justify-center mc-block-border p-2 transition-all ${playerHasRelic ? 'bg-cyan-900/70 border-cyan-400' : 'bg-cyan-950/70 border-cyan-700 hover:border-cyan-500'}`}
+                                            title="Grant relic instantly for Aether Bolt testing"
+                                        >
+                                            <span className="font-pixel text-[7px] mt-1 text-center leading-tight text-cyan-100">Relic</span>
+                                            <span className="font-pixel text-[7px] text-cyan-200 mt-1">{playerHasRelic ? 'READY' : 'GRANT'}</span>
+                                        </button>
+                                        <button
+                                            onClick={triggerAetherBolt}
+                                            className="group flex flex-col items-center justify-center mc-block-border p-2 transition-all bg-cyan-900/50 border-cyan-500 hover:bg-cyan-800/60"
+                                            title="Fire Aether Bolt in your last movement direction"
+                                        >
+                                            <span className="font-pixel text-[7px] mt-1 text-center leading-tight text-cyan-100">Bolt</span>
+                                            <span className="font-pixel text-[7px] text-white mt-1">CAST</span>
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                if (manualGame) (manualGame as any).triggerSpiritBombForBot('PLAYER');
+                                            }}
+                                            className="group flex flex-col items-center justify-center mc-block-border p-2 transition-all bg-violet-900/50 border-violet-500 hover:bg-violet-800/60"
+                                            title="Trigger Spirit Bomb"
+                                        >
+                                            <span className="font-pixel text-[7px] mt-1 text-center leading-tight text-violet-100">S-Bomb</span>
+                                            <span className="font-pixel text-[7px] text-white mt-1">TEST</span>
+                                        </button>
+                                    </div>
                                     <button
                                         onClick={() => {
                                             const next = !includeAggressiveBot;

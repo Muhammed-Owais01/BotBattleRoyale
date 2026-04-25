@@ -89,6 +89,11 @@ const AETHER_BOLT_COOLDOWN_TURNS = 5;
 /** Manhattan distance: bots with the relic auto-fire at the nearest ghast within this range. */
 const AETHER_AUTO_FIRE_RANGE = 16;
 
+// ── Spirit Bomb (Round 3 Aether Bolt special) ───────────────────
+const SPIRIT_BOMB_CHARGE_TURNS = 25;   // 3 seconds at 120ms/turn (renderer speed)
+const SPIRIT_BOMB_THROW_TURNS = 5;    // Reduced to explode almost immediately visually
+const SPIRIT_BOMB_DAMAGE = 45;          // damage dealt to bots on the right half
+
 /** Valid bot actions after collecting the relic chest (ranged, special targeting). */
 export const AETHER_BOLT_ACTIONS = [
   'AETHER_BOLT_UP',
@@ -411,7 +416,11 @@ export type GameEvent =
   | { type: 'skill_damage'; attacker: string; target: string; amount: number; skillId: string; pos: [number, number] }
   // No-damage speed buff events (Round 2 only)
   | { type: 'no_damage_speed_buff_gained'; bot: string; pos: [number, number] }
-  | { type: 'no_damage_speed_buff_lost'; bot: string; pos: [number, number] };
+  | { type: 'no_damage_speed_buff_lost'; bot: string; pos: [number, number] }
+  // Spirit Bomb events (Round 3)
+  | { type: 'spirit_bomb_charge'; bot: string; pos: [number, number]; centerPos: [number, number] }
+  | { type: 'spirit_bomb_throw'; bot: string; startPos: [number, number]; targetPos: [number, number] }
+  | { type: 'spirit_bomb_explode'; bot: string; centerPos: [number, number]; hits: string[]; damage: number };
 
 // ── Exported frame / result types ───────────────────────────────
 export interface BotFrame {
@@ -459,6 +468,15 @@ export interface GameFrame {
   hotZone: { x: number; y: number; radius: number } | null;
   // Noise fields used for replay visuals and hidden bot hints
   noiseBeacons?: { x: number; y: number; strength: number; turnsLeft: number }[];
+  // Spirit Bomb state (Round 3)
+  spiritBomb?: {
+    active: boolean;
+    phase: 'charging' | 'throwing' | 'done';
+    chargeProgress: number;   // 0..1
+    centerX: number;
+    centerY: number;
+    owner: string;
+  };
 }
 
 export interface BotResult {
@@ -929,6 +947,11 @@ export class HeadlessGame {
   // ── Hot Zone state ──
   private hotZone: { x: number; y: number; radius: number } | null = null;
   private dangerSafeRadius = Number.POSITIVE_INFINITY;
+
+  // ── Spirit Bomb state (Round 3) ──
+  private spiritBombPhase: 'inactive' | 'charging' | 'throwing' | 'done' = 'inactive';
+  private spiritBombTurnsLeft = 0;
+  private spiritBombOwner: string | null = null;
 
   constructor(config?: Partial<HeadlessGameConfig>) {
     this.cfg = {
@@ -2137,6 +2160,9 @@ export class HeadlessGame {
 
     // Process no-damage speed buff (Round 2 only)
     this.processNoDamageSpeedBuff();
+
+    // Process Spirit Bomb (Round 3)
+    this.processSpiritBomb();
   }
 
   // ── No-Damage Speed Buff (Round 2 Only) ─────────────────────────
@@ -2167,6 +2193,107 @@ export class HeadlessGame {
           bot.buffs.no_damage_speed = 9999;  // Indefinite until damage taken
           this.events.push({ type: 'no_damage_speed_buff_gained', bot: bot.id, pos: [bot.x, bot.y] });
         }
+      }
+    }
+  }
+
+  // ── Spirit Bomb (Round 3) ─────────────────────────────────────
+  private processSpiritBomb() {
+    if (this.spiritBombPhase === 'inactive' || this.spiritBombPhase === 'done') return;
+
+    this.spiritBombTurnsLeft--;
+
+    if (this.spiritBombTurnsLeft <= 0) {
+      if (this.spiritBombPhase === 'charging') {
+        // Switch to throwing phase
+        this.spiritBombPhase = 'throwing';
+        this.spiritBombTurnsLeft = SPIRIT_BOMB_THROW_TURNS;
+        
+        const centerX = Math.floor(GRID_W * 0.15); // Top Left
+        const topY = 0;
+        const targetX = Math.floor(GRID_W * 0.75);
+        const targetY = Math.floor(GRID_H / 2);
+
+        this.events.push({
+          type: 'spirit_bomb_throw',
+          bot: this.spiritBombOwner ?? '',
+          startPos: [centerX, topY],
+          targetPos: [targetX, targetY],
+        });
+      } else if (this.spiritBombPhase === 'throwing') {
+        // Explode
+        this.spiritBombPhase = 'done';
+
+        const midX = Math.floor(GRID_W / 2);
+        const targetX = Math.floor(GRID_W * 0.75);
+        const targetY = Math.floor(GRID_H / 2);
+        const hits: string[] = [];
+
+        for (const bot of this.bots) {
+          if (!bot.alive) continue;
+          // Right half: x >= midX
+          if (bot.x >= midX) {
+            const actual = bot.applyDamage(SPIRIT_BOMB_DAMAGE);
+            if (actual > 0) {
+              hits.push(bot.id);
+              this.events.push({
+                type: 'damage',
+                attacker: this.spiritBombOwner ?? 'spirit_bomb',
+                target: bot.id,
+                amount: actual,
+                pos: [bot.x, bot.y],
+              });
+              if (!bot.alive) {
+                this.eliminate(bot, this.spiritBombOwner ?? 'spirit_bomb');
+              }
+            }
+          }
+        }
+
+        // Also damage NPCs on the right half
+        for (const ghast of this.ghasts) {
+          if (!ghast.alive || ghast.x < midX) continue;
+          ghast.hp -= SPIRIT_BOMB_DAMAGE;
+          if (ghast.hp <= 0) {
+            ghast.alive = false;
+            this.events.push({
+              type: 'enemy_killed',
+              enemyType: 'ghast',
+              pos: [ghast.x, ghast.y],
+              id: ghast.id,
+              killer: this.spiritBombOwner ?? 'spirit_bomb',
+            });
+          }
+        }
+        for (const creeper of this.creepers) {
+          if (!creeper.alive || creeper.x < midX) continue;
+          creeper.hp -= SPIRIT_BOMB_DAMAGE;
+          if (creeper.hp <= 0) {
+            creeper.alive = false;
+          }
+        }
+        for (const spider of this.spiders) {
+          if (!spider.alive || spider.x < midX) continue;
+          spider.hp -= SPIRIT_BOMB_DAMAGE;
+          if (spider.hp <= 0) {
+            spider.alive = false;
+            this.events.push({
+              type: 'enemy_killed',
+              enemyType: 'spider',
+              pos: [spider.x, spider.y],
+              id: spider.id,
+              killer: this.spiritBombOwner ?? 'spirit_bomb',
+            });
+          }
+        }
+
+        this.events.push({
+          type: 'spirit_bomb_explode',
+          bot: this.spiritBombOwner ?? '',
+          centerPos: [targetX, targetY],
+          hits,
+          damage: SPIRIT_BOMB_DAMAGE,
+        });
       }
     }
   }
@@ -3325,6 +3452,20 @@ export class HeadlessGame {
       case 'chest': {
         bot.hasAetherRelic = true;
         bot.aetherBoltCooldown = 0;
+        // ── Spirit Bomb: immediately begin charging at top center ──
+        if (this.cfg.roundNumber === 3 && this.spiritBombPhase === 'inactive') {
+          this.spiritBombPhase = 'charging';
+          this.spiritBombTurnsLeft = SPIRIT_BOMB_CHARGE_TURNS;
+          this.spiritBombOwner = bot.id;
+          const centerX = Math.floor(GRID_W * 0.15); // Top Left
+          const topY = 0;
+          this.events.push({
+            type: 'spirit_bomb_charge',
+            bot: bot.id,
+            pos: [bot.x, bot.y],
+            centerPos: [centerX, topY],
+          });
+        }
         break;
       }
       case 'chest_empty': {
@@ -3488,6 +3629,28 @@ export class HeadlessGame {
       this.items.set(this.key(x, y), { type: i === relicIdx ? 'chest' : 'chest_empty' });
     }
     return picks.length;
+  }
+
+  /**
+   * Skill sandbox: trigger the Spirit Bomb sequence for a specific bot.
+   */
+  public triggerSpiritBombForBot(botId: string): boolean {
+    const bot = this.bots.find(b => b.id === botId && b.alive);
+    if (!bot) return false;
+    
+    this.spiritBombPhase = 'charging';
+    this.spiritBombTurnsLeft = SPIRIT_BOMB_CHARGE_TURNS;
+    this.spiritBombOwner = bot.id;
+
+    const centerX = Math.floor(GRID_W * 0.15); // Top Left
+    const topY = 0;
+    this.events.push({
+      type: 'spirit_bomb_charge',
+      bot: bot.id,
+      pos: [bot.x, bot.y],
+      centerPos: [centerX, topY],
+    });
+    return true;
   }
 
   private explodeBomb(bomb: Bomb) {
@@ -4513,6 +4676,16 @@ export class HeadlessGame {
       lavaEventActive: this.lavaEventActive,
       hotZone: this.hotZone ? { x: this.hotZone.x, y: this.hotZone.y, radius: this.hotZone.radius } : null,
       noiseBeacons: this.noiseBeacons.map(n => ({ x: n.x, y: n.y, strength: n.strength, turnsLeft: n.turnsLeft })),
+      spiritBomb: this.spiritBombPhase !== 'inactive' ? {
+        active: this.spiritBombPhase !== 'done',
+        phase: this.spiritBombPhase,
+        chargeProgress: this.spiritBombPhase === 'charging'
+          ? 1 - (this.spiritBombTurnsLeft / SPIRIT_BOMB_CHARGE_TURNS)
+          : (this.spiritBombPhase === 'throwing' ? 1 - (this.spiritBombTurnsLeft / SPIRIT_BOMB_THROW_TURNS) : 1),
+        centerX: Math.floor(GRID_W * 0.15),
+        centerY: 0,
+        owner: this.spiritBombOwner ?? '',
+      } : undefined,
     };
   }
 
@@ -4536,6 +4709,7 @@ export class HeadlessGame {
         if (evt.type === 'bomb_spawn' || evt.type === 'bomb_explode') return true;
         if (evt.type === 'fireball_shot') return true;  // Capture frame when ghast fires
         if (evt.type === 'fireball_hit') return true;
+        if (evt.type === 'spirit_bomb_charge' || evt.type === 'spirit_bomb_throw' || evt.type === 'spirit_bomb_explode') return true;
         return evt.type === 'damage' && evt.attacker === 'floor_is_lava';
       });
       const hasActiveProjectiles = this.projectiles.length > 0;
