@@ -61,7 +61,7 @@ interface GameFrame {
   // Spirit Bomb state (Round 3)
   spiritBomb?: {
     active: boolean;
-    phase: 'charging' | 'exploding' | 'done';
+    phase: 'charging' | 'throwing' | 'exploding' | 'done';
     chargeProgress: number;
     centerX: number;
     centerY: number;
@@ -1443,6 +1443,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const combatTextLayer = new Container();
       const pulseLayer = new Container();
       const dangerLayer = new Container();
+      const spiritBombWarningLayer = new Container();
       const skillVfxLayer = new Container();
       const lavaEventLayer = new Container();
       vfxEngine = new AbilityVFXEngine(worldContainer, CELL);
@@ -1452,6 +1453,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       worldContainer.addChild(
         bgLayer,
         dangerLayer,
+        spiritBombWarningLayer,
         obstacleLayer,
         lavaEventLayer,
         skillVfxLayer,
@@ -1470,6 +1472,10 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       worldContainer.setChildIndex(vfxEngine.decalsContainer, 1); // Above bg
       worldContainer.setChildIndex(vfxEngine.effectsContainer, worldContainer.children.length - 2); // Above particles
       worldContainer.setChildIndex(vfxEngine.overlayContainer, worldContainer.children.length - 1); // On top
+
+      const spiritBombWarningGfx = new Graphics();
+      spiritBombWarningLayer.addChild(spiritBombWarningGfx);
+      spiritBombWarningLayer.visible = false;
 
       app.stage.addChild(worldContainer);
       applyCameraTransform();
@@ -1614,6 +1620,31 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       let globalTime = 0;
       const renderFrame = (frame: GameFrame, prevFrame: GameFrame | null, t: number, deltaMS: number) => {
         const relicGainQueue = new Set<string>();
+
+        // Spirit Bomb warning: pulse the right half red from relic pickup until explosion.
+        const spiritBombActive = !!frame.spiritBomb?.active && frame.spiritBomb.phase !== 'done';
+        if (spiritBombActive) {
+          spiritBombWarningLayer.visible = true;
+          spiritBombWarningGfx.clear();
+
+          const halfX = MAP_W / 2;
+          const breath = 0.5 + 0.5 * Math.sin(globalTime * 3.2);
+          const outerAlpha = 0.08 + breath * 0.14;
+          const innerAlpha = 0.05 + breath * 0.1;
+
+          spiritBombWarningGfx.rect(halfX, 0, MAP_W - halfX, MAP_H);
+          spiritBombWarningGfx.fill({ color: 0xff1a1a, alpha: outerAlpha });
+
+          spiritBombWarningGfx.rect(halfX + CELL * 0.6, 0, MAP_W - halfX - CELL * 0.6, MAP_H);
+          spiritBombWarningGfx.fill({ color: 0xff3b2f, alpha: innerAlpha });
+
+          spiritBombWarningGfx.moveTo(halfX, 0);
+          spiritBombWarningGfx.lineTo(halfX, MAP_H);
+          spiritBombWarningGfx.stroke({ color: 0xff6b6b, width: 3, alpha: 0.35 + breath * 0.25 });
+        } else {
+          spiritBombWarningLayer.visible = false;
+          spiritBombWarningGfx.clear();
+        }
 
         /* Only re-render static layers (danger, obstacles, items, pulse) when the frame changes */
         const frameChanged = state.frameIndex !== state.lastStaticFrame;

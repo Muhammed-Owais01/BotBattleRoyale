@@ -92,7 +92,7 @@ const AETHER_AUTO_FIRE_RANGE = 16;
 // ── Spirit Bomb (Round 3 Aether Bolt special) ───────────────────
 const SPIRIT_BOMB_CHARGE_TURNS = 25;   // 3 seconds at 120ms/turn (renderer speed)
 const SPIRIT_BOMB_THROW_TURNS = 5;    // Reduced to explode almost immediately visually
-const SPIRIT_BOMB_DAMAGE = 45;          // damage dealt to bots on the right half
+const SPIRIT_BOMB_HEALTH_FRACTION = 0.5; // remove 50% of each target's current HP
 
 /** Valid bot actions after collecting the relic chest (ranged, special targeting). */
 export const AETHER_BOLT_ACTIONS = [
@@ -2227,14 +2227,48 @@ export class HeadlessGame {
         const midX = Math.floor(GRID_W / 2);
         const targetX = Math.floor(GRID_W * 0.75);
         const targetY = Math.floor(GRID_H / 2);
+        const ownerId = this.spiritBombOwner;
+        const ownerBot = ownerId ? this.bots.find((b) => b.id === ownerId && b.alive) ?? null : null;
         const hits: string[] = [];
+        let maxDamageApplied = 0;
+
+        const awardSpiritBombNpcXP = (amount: number, source: string, pos: [number, number]) => {
+          if (!ownerBot) return;
+          const prevLevel = ownerBot.level;
+          const gained = ownerBot.addXP(amount);
+          if (gained > 0) {
+            this.events.push({ type: 'xp_gain', bot: ownerBot.id, amount: gained, source, pos });
+          }
+          if (ownerBot.didLevelUp(prevLevel)) {
+            this.events.push({ type: 'level_up', bot: ownerBot.id, newLevel: ownerBot.level, bonus: ownerBot.lastLevelUpBonus, pos });
+          }
+        };
 
         for (const bot of this.bots) {
           if (!bot.alive) continue;
+          // Owner is immune to their own Spirit Bomb.
+          if (ownerId && bot.id === ownerId) continue;
           // Right half: x >= midX
           if (bot.x >= midX) {
-            const actual = bot.applyDamage(SPIRIT_BOMB_DAMAGE);
+            const currentHp = bot.health;
+            const newHp = Math.max(0, Math.floor(currentHp * (1 - SPIRIT_BOMB_HEALTH_FRACTION)));
+            bot.health = newHp;
+            if (newHp <= 0) {
+              bot.health = 0;
+              bot.alive = false;
+            }
+
+            bot.tookDamageThisTurn = true;
+            bot.noDamageTimer = 0;
+            if (bot.hasNoDamageSpeedBuff || bot.buffs.no_damage_speed) {
+              bot.hasNoDamageSpeedBuff = false;
+              bot.noDamageSpeedBuffRemovedThisTurn = true;
+              delete bot.buffs.no_damage_speed;
+            }
+
+            const actual = Math.max(0, currentHp - newHp);
             if (actual > 0) {
+              maxDamageApplied = Math.max(maxDamageApplied, actual);
               hits.push(bot.id);
               this.events.push({
                 type: 'damage',
@@ -2253,38 +2287,44 @@ export class HeadlessGame {
         // Also damage NPCs on the right half
         for (const ghast of this.ghasts) {
           if (!ghast.alive || ghast.x < midX) continue;
-          ghast.hp -= SPIRIT_BOMB_DAMAGE;
-          if (ghast.hp <= 0) {
-            ghast.alive = false;
-            this.events.push({
-              type: 'enemy_killed',
-              enemyType: 'ghast',
-              pos: [ghast.x, ghast.y],
-              id: ghast.id,
-              killer: this.spiritBombOwner ?? 'spirit_bomb',
-            });
-          }
+          ghast.hp = 0;
+          ghast.alive = false;
+          this.events.push({
+            type: 'enemy_killed',
+            enemyType: 'ghast',
+            pos: [ghast.x, ghast.y],
+            id: ghast.id,
+            killer: ownerId ?? 'spirit_bomb',
+          });
+          awardSpiritBombNpcXP(GHAST_KILL_XP, 'spirit_bomb_ghast_kill', [ghast.x, ghast.y]);
         }
         for (const creeper of this.creepers) {
           if (!creeper.alive || creeper.x < midX) continue;
-          creeper.hp -= SPIRIT_BOMB_DAMAGE;
-          if (creeper.hp <= 0) {
-            creeper.alive = false;
-          }
+          creeper.hp = 0;
+          creeper.alive = false;
+          this.events.push({
+            type: 'creeper_killed',
+            pos: [creeper.x, creeper.y],
+            id: creeper.id,
+            killer: ownerId ?? 'spirit_bomb',
+          });
+          awardSpiritBombNpcXP(CREEPER_KILL_XP, 'spirit_bomb_creeper_kill', [creeper.x, creeper.y]);
         }
         for (const spider of this.spiders) {
           if (!spider.alive || spider.x < midX) continue;
-          spider.hp -= SPIRIT_BOMB_DAMAGE;
-          if (spider.hp <= 0) {
-            spider.alive = false;
-            this.events.push({
-              type: 'enemy_killed',
-              enemyType: 'spider',
-              pos: [spider.x, spider.y],
-              id: spider.id,
-              killer: this.spiritBombOwner ?? 'spirit_bomb',
-            });
+          spider.hp = 0;
+          spider.alive = false;
+          this.events.push({
+            type: 'enemy_killed',
+            enemyType: 'spider',
+            pos: [spider.x, spider.y],
+            id: spider.id,
+            killer: ownerId ?? 'spirit_bomb',
+          });
+          if (ownerBot && ownerBot.poison && ownerBot.poison.sourceId === `spider_${spider.id}`) {
+            ownerBot.poison = null;
           }
+          awardSpiritBombNpcXP(SPIDER_KILL_XP, 'spirit_bomb_spider_kill', [spider.x, spider.y]);
         }
 
         this.events.push({
@@ -2292,7 +2332,7 @@ export class HeadlessGame {
           bot: this.spiritBombOwner ?? '',
           centerPos: [targetX, targetY],
           hits,
-          damage: SPIRIT_BOMB_DAMAGE,
+          damage: maxDamageApplied,
         });
       }
     }
