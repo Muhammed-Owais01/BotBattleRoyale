@@ -1415,6 +1415,15 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         chestItemTexture = null;
       }
 
+      let magmaTileTexture: Texture | null = null;
+      try {
+        const loadedMagma = await Assets.load('/textures/magma.webp');
+        loadedMagma.source.scaleMode = 'nearest';
+        magmaTileTexture = loadedMagma;
+      } catch {
+        magmaTileTexture = null;
+      }
+
       appRef.current = app;
       el.innerHTML = '';
       el.appendChild(app.canvas as HTMLCanvasElement);
@@ -1443,6 +1452,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       const combatTextLayer = new Container();
       const pulseLayer = new Container();
       const dangerLayer = new Container();
+      const spiritBombLavaLayer = new Container();
       const spiritBombWarningLayer = new Container();
       const skillVfxLayer = new Container();
       const lavaEventLayer = new Container();
@@ -1453,8 +1463,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       worldContainer.addChild(
         bgLayer,
         dangerLayer,
-        spiritBombWarningLayer,
         obstacleLayer,
+        spiritBombLavaLayer,
+        spiritBombWarningLayer,
         lavaEventLayer,
         skillVfxLayer,
         itemLayer,
@@ -1483,6 +1494,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       /* ── Live Event State ── */
       let tntTexture: Texture | null = null;
       let lavaEventRendered = false;
+      let spiritBombLavaRendered = false;
 
       // Load TNT texture
       Assets.load('/sprites/tnt_side.png').then((tex: Texture) => {
@@ -1620,10 +1632,81 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       let globalTime = 0;
       const renderFrame = (frame: GameFrame, prevFrame: GameFrame | null, t: number, deltaMS: number) => {
         const relicGainQueue = new Set<string>();
+        const frameChanged = state.frameIndex !== state.lastStaticFrame;
 
-        // Spirit Bomb warning: pulse the right half red from relic pickup until explosion.
-        const spiritBombActive = !!frame.spiritBomb?.active && frame.spiritBomb.phase !== 'done';
-        if (spiritBombActive) {
+        const spiritBombPhase = frame.spiritBomb?.phase;
+        const spiritBombPreBlastWarning = spiritBombPhase === 'charging' || spiritBombPhase === 'throwing' || spiritBombPhase === 'exploding';
+        const spiritBombPostBlastTerrain = spiritBombPhase === 'done';
+
+        if (spiritBombPostBlastTerrain && (!spiritBombLavaRendered || frameChanged)) {
+          spiritBombLavaRendered = true;
+          destroyContainerChildren(spiritBombLavaLayer);
+
+          const lavaStartX = Math.max(1, Math.floor(GRID_W / 2));
+          const magmaColumns = 3;
+          const magmaStartX = Math.max(1, lavaStartX - magmaColumns);
+          const lavaTex = getTexture('lava');
+          const grassTex = getTexture('moss_block') ?? getTexture(themeConfig.bgTex);
+          const lavaChanceByColumn = [0.06, 0.18, 0.32];
+          const magmaChanceByColumn = [0.30, 0.55, 0.58];
+          const frameWallSet = new Set<string>();
+          for (let x = 0; x < GRID_W; x++) {
+            frameWallSet.add(`${x},0`);
+            frameWallSet.add(`${x},${GRID_H - 1}`);
+          }
+          for (let y = 0; y < GRID_H; y++) {
+            frameWallSet.add(`0,${y}`);
+            frameWallSet.add(`${GRID_W - 1},${y}`);
+          }
+          if (frame.walls) {
+            for (const [wx, wy] of frame.walls) frameWallSet.add(`${wx},${wy}`);
+          }
+
+          for (let gx = magmaStartX; gx < GRID_W - 1; gx++) {
+            for (let gy = 1; gy < GRID_H - 1; gy++) {
+              const key = `${gx},${gy}`;
+              if (frameWallSet.has(key)) continue;
+
+              const inMagmaBand = gx < lavaStartX;
+              const magmaColumnIndex = gx - magmaStartX;
+              const col = Math.max(0, Math.min(magmaColumns - 1, magmaColumnIndex));
+              const lavaChance = lavaChanceByColumn[col] ?? lavaChanceByColumn[lavaChanceByColumn.length - 1];
+              const magmaChance = magmaChanceByColumn[col] ?? magmaChanceByColumn[magmaChanceByColumn.length - 1];
+              const noise = noise2d(gx * 17.93 + 1.7, gy * 29.11 + 4.3);
+              const useLavaInBand = inMagmaBand && noise < lavaChance;
+              const useMagma = inMagmaBand && !useLavaInBand && noise < lavaChance + magmaChance;
+
+              const floorTex = useLavaInBand
+                ? lavaTex
+                : useMagma
+                ? (magmaTileTexture ?? lavaTex)
+                : inMagmaBand
+                  ? (grassTex ?? lavaTex)
+                  : lavaTex;
+
+              if (floorTex) {
+                const sp = new Sprite(floorTex);
+                sp.x = gx * CELL;
+                sp.y = gy * CELL;
+                sp.width = CELL;
+                sp.height = CELL;
+                sp.alpha = 0.95;
+                spiritBombLavaLayer.addChild(sp);
+                continue;
+              }
+
+              const g = new Graphics();
+              g.rect(gx * CELL, gy * CELL, CELL, CELL);
+              g.fill(useLavaInBand ? 0xcc4400 : useMagma ? 0x8c3a12 : inMagmaBand ? 0x4f8a32 : 0xcc4400);
+              spiritBombLavaLayer.addChild(g);
+            }
+          }
+        } else if (!spiritBombPostBlastTerrain && spiritBombLavaRendered) {
+          spiritBombLavaRendered = false;
+          destroyContainerChildren(spiritBombLavaLayer);
+        }
+
+        if (spiritBombPreBlastWarning) {
           spiritBombWarningLayer.visible = true;
           spiritBombWarningGfx.clear();
 
@@ -1647,7 +1730,6 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         }
 
         /* Only re-render static layers (danger, obstacles, items, pulse) when the frame changes */
-        const frameChanged = state.frameIndex !== state.lastStaticFrame;
         if (frameChanged) {
           state.lastStaticFrame = state.frameIndex;
 
