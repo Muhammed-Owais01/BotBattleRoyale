@@ -33,7 +33,7 @@ interface BotFrame {
   ironGolem?: boolean;
   stoneSkin?: boolean;
   hasNoDamageSpeedBuff?: boolean;
-  hasAetherRelic?: boolean;
+  spiritBomb?: boolean;
 }
 
 interface GameFrame {
@@ -50,7 +50,7 @@ interface GameFrame {
   ghasts?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean; facing?: 1 | -1 }[];
   spiders?: { id: number; x: number; y: number; hp: number; maxHp: number; alive: boolean }[];
   bombs?: { id: number; x: number; y: number; fuse: number; isBlessed?: boolean }[];
-  projectiles?: { id: number; x: number; y: number; angle: number; kind?: 'fireball' | 'aether_relic' }[];
+  projectiles?: { id: number; x: number; y: number; angle: number; kind?: 'fireball' }[];
   phase?: 'spawn' | 'battle';
   tunnel?: { x: number; y: number };
   // Skill zone overlays
@@ -745,7 +745,7 @@ function formatEvent(evt: any): { text: string; cls: string } {
       return { text: `${cleanCombatantName(evt.killer)} -> ${cleanCombatantName(evt.victim)}`, cls: 'text-yellow-400 font-bold' };
     case 'item_collect':
       if (evt.itemType === 'chest') {
-        return { text: `⚡ ${evt.bot} found the Aether Relic!`, cls: 'text-cyan-300 font-bold' };
+        return { text: `⚡ ${evt.bot} activated Spirit Bomb!`, cls: 'text-cyan-300 font-bold' };
       }
       if (evt.itemType === 'chest_empty') {
         return { text: `📦 ${evt.bot} opened an empty chest`, cls: 'text-amber-200' };
@@ -875,7 +875,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     botFacing: new Map<string, 1 | -1>(),
     phaseShiftVisualUntil: new Map<string, number>(),
     lastBotLevel: new Map<string, number>(),
-    lastAetherRelic: new Map<string, boolean>(),
+    lastSpiritBombState: new Map<string, boolean>(),
     deathCleanupTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     hitFlashTimers: new Map<string, ReturnType<typeof setTimeout>>(),
     shakeX: 0,
@@ -2147,63 +2147,16 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               const ang = (p.angle * Math.PI) / 180;
               const dx = Math.cos(ang);
               const dy = Math.sin(ang);
-              const pulse = Math.sin(globalTime * 10 + (p.id % 7)) * 0.5 + 0.5;
-
-              if (p.kind === 'aether_relic') {
-                const c = new Container();
-                c.x = px;
-                c.y = py;
-                c.rotation = ang;
-
-                const aura = new Graphics();
-                aura.circle(0, 0, CELL * (0.42 + pulse * 0.08));
-                aura.fill({ color: 0x6d28d9, alpha: 0.22 + pulse * 0.12 });
-                aura.circle(0, 0, CELL * (0.28 + pulse * 0.05));
-                aura.stroke({ color: 0x22d3ee, width: 2, alpha: 0.55 + pulse * 0.25 });
-                c.addChild(aura);
-
-                const core = new Graphics();
-                const cr = CELL * 0.14;
-                core.rect(-cr * 0.35, -cr, cr * 0.7, cr * 2);
-                core.fill({ color: 0xc4b5fd, alpha: 0.95 });
-                core.rect(-cr, -cr * 0.35, cr * 2, cr * 0.7);
-                core.fill({ color: 0x67e8f9, alpha: 0.85 });
-                core.circle(0, 0, cr * 0.45);
-                core.fill({ color: 0xffffff, alpha: 0.95 });
-                c.addChild(core);
-
-                if (expBottleTex) {
-                  const sp = new Sprite(expBottleTex);
-                  sp.anchor.set(0.5, 0.5);
-                  const sz = CELL * 0.38;
-                  sp.width = sz;
-                  sp.height = sz;
-                  sp.tint = 0xa78bfa;
-                  sp.alpha = 0.75;
-                  c.addChild(sp);
-                }
-
-                const trail = new Graphics();
-                for (let i = 1; i <= 3; i++) {
-                  const tr = CELL * (0.06 - i * 0.012);
-                  trail.circle(-dx * CELL * 0.22 * i, -dy * CELL * 0.22 * i, tr);
-                  trail.fill({ color: i === 1 ? 0xe879f9 : 0x22d3ee, alpha: 0.35 / i });
-                }
-                c.addChildAt(trail, 1);
-
-                projectileLayer.addChild(c);
-              } else {
-                const g = new Graphics();
-                const r = CELL * 0.35;
-                g.circle(px, py, r);
-                g.fill({ color: 0xffaa33, alpha: 0.9 });
-                g.circle(px - dx * r * 0.4, py - dy * r * 0.4, r * 0.7);
-                g.fill({ color: 0xff5500, alpha: 0.8 });
-                g.circle(px - dx * r * 0.7, py - dy * r * 0.7, r * 0.35);
-                g.fill({ color: 0xffffff, alpha: 0.9 });
-                g.rotation = ang;
-                projectileLayer.addChild(g);
-              }
+              const g = new Graphics();
+              const r = CELL * 0.35;
+              g.circle(px, py, r);
+              g.fill({ color: 0xffaa33, alpha: 0.9 });
+              g.circle(px - dx * r * 0.4, py - dy * r * 0.4, r * 0.7);
+              g.fill({ color: 0xff5500, alpha: 0.8 });
+              g.circle(px - dx * r * 0.7, py - dy * r * 0.7, r * 0.35);
+              g.fill({ color: 0xffffff, alpha: 0.9 });
+              g.rotation = ang;
+              projectileLayer.addChild(g);
             }
           }
 
@@ -2350,12 +2303,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           if (!bot.alive) continue;
           activeBots.add(bot.id);
 
-          const hadRelic = state.lastAetherRelic.get(bot.id) ?? false;
-          const hasRelicNow = !!bot.hasAetherRelic;
+          const hadRelic = state.lastSpiritBombState.get(bot.id) ?? false;
+          const hasRelicNow = !!bot.spiritBomb;
           if (hasRelicNow && !hadRelic) {
             relicGainQueue.add(bot.id);
           }
-          state.lastAetherRelic.set(bot.id, hasRelicNow);
+          state.lastSpiritBombState.set(bot.id, hasRelicNow);
 
           let entry = state.botGfx.get(bot.id);
           if (!entry) {
@@ -2566,7 +2519,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
           }
           botEntry.levelLabel.text = `Lv${bot.level ?? 1}`;
 
-          if (bot.hasAetherRelic) {
+          if (bot.spiritBomb) {
             if (!botEntry.relicSword) {
               const st = getTexture('iron_sword');
               if (st) {
@@ -2852,7 +2805,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               state.botFacing.delete(id);
               state.phaseShiftVisualUntil.delete(id);
               state.lastBotLevel.delete(id);
-              state.lastAetherRelic.delete(id);
+              state.lastSpiritBombState.delete(id);
               state.deathCleanupTimers.delete(id);
             }, 150);
             state.deathCleanupTimers.set(id, deathTimer);
@@ -3038,7 +2991,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
         if (relicGainQueue.size > 0) {
           for (const botId of relicGainQueue) {
-            spawnFloatingTextForBot(botId, 'AETHER BOLT!', 'buff', -18, 0);
+            spawnFloatingTextForBot(botId, 'SPIRIT BOMB!', 'buff', -18, 0);
             spawnFloatingTextForBot(botId, 'RELIC FOUND', 'xp', -34, 0.2);
 
             const botEntry = state.botGfx.get(botId);
@@ -3181,8 +3134,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   else if (evt.itemType === 'treasure') spawnFloatingTextForBot(evt.bot, 'TREASURE!', 'heal');
                   else if (evt.itemType === 'chest') {
                     const chestBot = frame.bots.find((b) => b.id === evt.bot);
-                    if (chestBot?.hasAetherRelic) {
-                      spawnFloatingTextForBot(evt.bot, 'AETHER RELIC!', 'buff', -8);
+                    if (chestBot?.spiritBomb) {
+                      spawnFloatingTextForBot(evt.bot, 'SPIRIT BOMB!', 'buff', -8);
                     } else {
                       spawnFloatingTextForBot(evt.bot, 'CHEST OPENED', 'xp', -8);
                     }
@@ -4119,7 +4072,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                   if (bot.buffs?.magnet && bot.buffs.magnet > 0) activeEffects.push(`MAG ${bot.buffs.magnet}`);
                   if (bot.buffs?.xp_boost && bot.buffs.xp_boost > 0) activeEffects.push(`XPx2 ${bot.buffs.xp_boost}`);
                   if (bot.buffs?.tnt_immunity && bot.buffs.tnt_immunity > 0) activeEffects.push('TNT IMMUNE');
-                  if (bot.hasAetherRelic) activeEffects.push('AETHER BOLT');
+                  if (bot.spiritBomb) activeEffects.push('SPIRIT BOMB');
                   if (bot.phaseShift) activeEffects.push('PHASE');
                   if (bot.ironGolem) activeEffects.push('GOLEM');
                   if (bot.stoneSkin) activeEffects.push('STONE');
@@ -4199,9 +4152,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {bot.id}
                           </span>
-                          {bot.hasAetherRelic && (
+                          {bot.spiritBomb && (
                             <span
-                              title="Aether Relic Collected"
+                              title="Spirit Bomb Active"
                               style={{
                                 fontSize: '0.78rem',
                                 color: '#a5f3fc',
@@ -4210,7 +4163,11 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                                 flexShrink: 0,
                               }}
                             >
-                              ⚡
+                              <img
+                                src="/sprites/goku/spirit_bomb_1_no_bg.png"
+                                alt="Spirit Bomb"
+                                style={{ width: 14, height: 14, imageRendering: 'pixelated', display: 'block' }}
+                              />
                             </span>
                           )}
                           {permanentBlessedBots.has(bot.id) && (

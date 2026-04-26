@@ -73,8 +73,7 @@ ${getRound3SkillIdToActionsDocs()}
    *   burningGround, stormZones, tempWalls, // Persistent skill effects
     *   // Economy note: In real matches you start at level 1 with 0 points and gain 1 point per level-up.
     *   // Round 3 playground practice may start with bonus points so you can test full unlock logic early.
-   *   myBot.hasAetherRelic: boolean,       // figure this out from simulations
-   *   AETHER_BOLT actions: "AETHER_BOLT_UP|DOWN|LEFT|RIGHT" // Only when hasAetherRelic; ranged pulse with cooldown`,
+  *   myBot.spiritBomb: boolean,`,
 };
 
 export function getBotTemplate(round: number = 1) {
@@ -227,7 +226,7 @@ class Bot {
 ${stateDocs}
    *
    * ACTIONS: "MOVE_UP/DOWN/LEFT/RIGHT", "PUSH_UP/DOWN/LEFT/RIGHT", "STAY"
-   * ROUND ${round} SPECIALS: Check Rulebook in UI for skill/event actions!${round === 3 ? ' Round 3 practice: search chests—one unlocks AETHER_BOLT_* when myBot.hasAetherRelic is true.' : ''}
+  * ROUND ${round} SPECIALS: Check Rulebook in UI for skill/event actions!${round === 3 ? ' Round 3 practice: search chests—one starts Spirit Bomb.' : ''}
    */
   takeTurn(gameState) {
     this.turnCount++;

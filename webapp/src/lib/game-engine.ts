@@ -82,26 +82,10 @@ const GHAST_RESPAWN_INTERVAL = 75;    // turns between respawns
 const GHAST_MAX_COUNT = 1;
 const GHAST_MOVE_INTERVAL = 3;        // moves every 3 turns (slower than bots)
 
-// ── Practice chest + relic bolt (playground round 3) ─────────────
-const AETHER_BOLT_DAMAGE = 18;
-const AETHER_BOLT_SPEED = 1.35;
-const AETHER_BOLT_COOLDOWN_TURNS = 5;
-/** Manhattan distance: bots with the relic auto-fire at the nearest ghast within this range. */
-const AETHER_AUTO_FIRE_RANGE = 16;
-
-// ── Spirit Bomb (Round 3 Aether Bolt special) ───────────────────
+// ── Spirit Bomb (Round 3 chest special) ────────────────────────
 const SPIRIT_BOMB_CHARGE_TURNS = 25;   // 3 seconds at 120ms/turn (renderer speed)
 const SPIRIT_BOMB_THROW_TURNS = 5;    // Reduced to explode almost immediately visually
 const SPIRIT_BOMB_HEALTH_FRACTION = 0.5; // remove 50% of each target's current HP
-
-/** Valid bot actions after collecting the relic chest (ranged, special targeting). */
-export const AETHER_BOLT_ACTIONS = [
-  'AETHER_BOLT_UP',
-  'AETHER_BOLT_DOWN',
-  'AETHER_BOLT_LEFT',
-  'AETHER_BOLT_RIGHT',
-] as const;
-const AETHER_BOLT_ACTION_SET = new Set<string>(AETHER_BOLT_ACTIONS);
 
 // ── Skill lookup helpers (LLM-friendly unlocks) ─────────────────
 function normalizeSkillToken(value: string): string {
@@ -233,10 +217,7 @@ interface Projectile {
   ownerId: string;       // ghast_N or bot id
   age: number;           // turns alive
   passThroughWalls?: boolean;
-  /** Bot-fired relic bolt: only collides with ghasts, passes through walls. */
-  hitsGhastsOnly?: boolean;
-  /** Renderer: ghast fireball vs player relic bolt. */
-  visualKind?: 'fireball' | 'aether_relic';
+  visualKind?: 'fireball';
 }
 
 export interface ProjectileFrame {
@@ -244,7 +225,7 @@ export interface ProjectileFrame {
   x: number;
   y: number;
   angle: number;         // rotation angle in degrees
-  kind?: 'fireball' | 'aether_relic';
+  kind?: 'fireball';
 }
 
 // ── Poisonous Spider Enemy ──────────────────────────────────────
@@ -437,8 +418,8 @@ export interface BotFrame {
   stoneSkin: boolean;
   // No-damage speed buff (Round 2 only)
   hasNoDamageSpeedBuff: boolean;
-  /** Practice relic (round 3): unlocks AETHER_BOLT_* actions. */
-  hasAetherRelic?: boolean;
+  /** Boolean variable exposed to bot templates. */
+  spiritBomb?: boolean;
 }
 
 export interface GameFrame {
@@ -624,9 +605,8 @@ class BotWrapper {
   tookDamageThisTurn = false;
   noDamageSpeedBuffRemovedThisTurn = false;
 
-  /** Practice round 3: unlocks AETHER_BOLT_* after the relic chest */
-  hasAetherRelic = false;
-  aetherBoltCooldown = 0;
+  /** Boolean variable exposed to bot templates. */
+  spiritBomb = false;
 
   constructor(id: string, brain: any, color: [number, number, number]) {
     this.id = id;
@@ -779,7 +759,7 @@ class BotWrapper {
       ironGolem: this.ironGolemTurns > 0,
       stoneSkin: this.stoneSkinTurns > 0,
       hasNoDamageSpeedBuff: this.hasNoDamageSpeedBuff,
-      hasAetherRelic: this.hasAetherRelic,
+      spiritBomb: this.spiritBomb,
     };
   }
 }
@@ -1771,7 +1751,7 @@ export class HeadlessGame {
         skillPoints: bot.skillPoints,
         skills: skillsObj,
         lastUnlockError: '',
-        hasAetherRelic: bot.hasAetherRelic,
+        spiritBomb: this.spiritBombPhase !== 'inactive' && this.spiritBombPhase !== 'done',
         signal: this.getNoiseSignal(bot),
       },
       otherBots: this.bots
@@ -1835,7 +1815,6 @@ export class HeadlessGame {
       bot.tickBuffs();
       bot.tickSkillCooldowns();
       bot.tickSkillEffects();
-      if (bot.aetherBoltCooldown > 0) bot.aetherBoltCooldown--;
       // Magnet buff: pull nearest item each turn
       if (bot.buffs.magnet && bot.buffs.magnet > 0) {
         this.magnetPullTick(bot);
@@ -1873,21 +1852,10 @@ export class HeadlessGame {
         // Validate action
         const isBaseAction = VALID_ACTIONS.includes(action as Action);
         const isSkillAction = ALL_SKILL_ACTIONS.has(action);
-        const isAetherBoltAction = AETHER_BOLT_ACTION_SET.has(action);
 
-        if (!isBaseAction && !isSkillAction && !isAetherBoltAction) {
+        if (!isBaseAction && !isSkillAction) {
           this.botErrors.push({ bot: bot.id, turn: this.turn, message: `Invalid action returned: "${action}". Defaulting to STAY.` });
           action = 'STAY';
-        }
-
-        if (isAetherBoltAction) {
-          if (!bot.hasAetherRelic) {
-            this.botErrors.push({ bot: bot.id, turn: this.turn, message: `That action requires the relic. Defaulting to STAY.` });
-            action = 'STAY';
-          } else if (bot.aetherBoltCooldown > 0) {
-            this.botErrors.push({ bot: bot.id, turn: this.turn, message: `That ability is on cooldown (${bot.aetherBoltCooldown}). Defaulting to STAY.` });
-            action = 'STAY';
-          }
         }
 
         // Validate skill action usability
@@ -1930,9 +1898,6 @@ export class HeadlessGame {
         } else {
           this.pushBot(bot, dir);
         }
-      } else if (AETHER_BOLT_ACTION_SET.has(action)) {
-        const dir = action.replace('AETHER_BOLT_', '') as Dir;
-        this.fireAetherRelicBolt(bot, dir);
       } else if (ALL_SKILL_ACTIONS.has(action)) {
         this.processSkillAction(bot, action);
       }
@@ -2097,9 +2062,6 @@ export class HeadlessGame {
     if (this.isEnemyTypeEnabled('creeper')) {
       this.processCreepers();
     }
-
-    // Auto-fire relic bolts at nearby ghasts (after bot actions, before ghasts act)
-    this.processAetherRelicAutoFire();
 
     // Process enemies (ghasts, spiders, projectiles)
     if (this.isEnemyTypeEnabled('ghast')) {
@@ -3490,13 +3452,12 @@ export class HeadlessGame {
         break;
       }
       case 'chest': {
-        bot.hasAetherRelic = true;
-        bot.aetherBoltCooldown = 0;
         // ── Spirit Bomb: immediately begin charging at top center ──
         if (this.cfg.roundNumber === 3 && this.spiritBombPhase === 'inactive') {
           this.spiritBombPhase = 'charging';
           this.spiritBombTurnsLeft = SPIRIT_BOMB_CHARGE_TURNS;
           this.spiritBombOwner = bot.id;
+          bot.spiritBomb = true;
           const centerX = Math.floor(GRID_W * 0.15); // Top Left
           const topY = 0;
           this.events.push({
@@ -4282,139 +4243,6 @@ export class HeadlessGame {
     }
   }
 
-  private fireAetherRelicBolt(bot: BotWrapper, dir: Dir) {
-    if (!bot.hasAetherRelic || bot.aetherBoltCooldown > 0) return;
-    const [dx, dy] = DIR_DELTA[dir];
-    this.projectiles.push({
-      id: this.nextProjectileId++,
-      x: bot.x + 0.5,
-      y: bot.y + 0.5,
-      vx: dx * AETHER_BOLT_SPEED,
-      vy: dy * AETHER_BOLT_SPEED,
-      damage: AETHER_BOLT_DAMAGE,
-      ownerId: bot.id,
-      age: 0,
-      passThroughWalls: true,
-      hitsGhastsOnly: true,
-      visualKind: 'aether_relic',
-    });
-    bot.aetherBoltCooldown = AETHER_BOLT_COOLDOWN_TURNS;
-  }
-
-  private cardinalTowardTarget(fx: number, fy: number, tx: number, ty: number): Dir {
-    const dx = tx - fx;
-    const dy = ty - fy;
-    if (dx === 0 && dy === 0) return 'RIGHT';
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      return dx > 0 ? 'RIGHT' : 'LEFT';
-    }
-    return dy > 0 ? 'DOWN' : 'UP';
-  }
-
-  /** Any bot with the relic shoots at the nearest ghast in range when off cooldown. */
-  private processAetherRelicAutoFire() {
-    if (!this.isEnemyTypeEnabled('ghast')) return;
-    for (const bot of this.bots) {
-      if (!bot.alive || !bot.hasAetherRelic || bot.aetherBoltCooldown > 0) continue;
-      let best: Ghast | null = null;
-      let bestD = Infinity;
-      for (const g of this.ghasts) {
-        if (!g.alive) continue;
-        const d = Math.abs(g.x - bot.x) + Math.abs(g.y - bot.y);
-        if (d <= AETHER_AUTO_FIRE_RANGE && d < bestD) {
-          bestD = d;
-          best = g;
-        }
-      }
-      if (!best) continue;
-      const dir = this.cardinalTowardTarget(bot.x, bot.y, best.x, best.y);
-      this.fireAetherRelicBolt(bot, dir);
-    }
-  }
-
-  /** Relic bolt hits a ghast; handles kill rewards. */
-  private damageGhastFromRelicBolt(ghast: Ghast, damage: number, attackerBotId: string, projectileId: number, hitPos: [number, number]): void {
-    ghast.hp -= damage;
-    this.events.push({
-      type: 'fireball_hit',
-      projectileId,
-      target: `ghast_${ghast.id}`,
-      pos: hitPos,
-      damage,
-    });
-    this.events.push({
-      type: 'damage',
-      attacker: attackerBotId,
-      target: `ghast_${ghast.id}`,
-      amount: damage,
-      pos: hitPos,
-    });
-    if (ghast.hp <= 0) {
-      ghast.alive = false;
-      const attacker = this.bots.find(b => b.id === attackerBotId);
-      if (attacker && attacker.alive) {
-        const prevLevel = attacker.level;
-        attacker.health = Math.min(START_HP, attacker.health + GHAST_KILL_REWARD);
-        const xp = attacker.addXP(GHAST_KILL_XP);
-        this.events.push({
-          type: 'xp_gain',
-          bot: attacker.id,
-          amount: xp,
-          source: 'ghast_kill',
-          pos: hitPos,
-        });
-        if (attacker.didLevelUp(prevLevel)) {
-          this.events.push({ type: 'level_up', bot: attacker.id, newLevel: attacker.level, bonus: attacker.lastLevelUpBonus, pos: hitPos });
-        }
-      }
-      this.events.push({
-        type: 'enemy_killed',
-        enemyType: 'ghast',
-        pos: hitPos,
-        id: ghast.id,
-        killer: attackerBotId,
-      });
-    }
-  }
-
-  private relicBoltHitsGhast(
-    projectile: Projectile,
-    prevX: number,
-    prevY: number,
-    gx: number,
-    gy: number,
-  ): boolean {
-    const speed = Math.sqrt(projectile.vx * projectile.vx + projectile.vy * projectile.vy);
-    for (const ghast of this.ghasts) {
-      if (!ghast.alive) continue;
-      if (ghast.x === gx && ghast.y === gy) {
-        this.damageGhastFromRelicBolt(ghast, projectile.damage, projectile.ownerId, projectile.id, [gx, gy]);
-        return true;
-      }
-      if (speed > 0.5) {
-        const tcx = ghast.x + 0.5;
-        const tcy = ghast.y + 0.5;
-        const pdx = projectile.x - prevX;
-        const pdy = projectile.y - prevY;
-        const fx = prevX - tcx;
-        const fy = prevY - tcy;
-        const a = pdx * pdx + pdy * pdy;
-        const b = 2 * (fx * pdx + fy * pdy);
-        const c = fx * fx + fy * fy - 0.7 * 0.7;
-        const discriminant = b * b - 4 * a * c;
-        if (discriminant >= 0 && a > 0) {
-          const t1 = (-b - Math.sqrt(discriminant)) / (2 * a);
-          const t2 = (-b + Math.sqrt(discriminant)) / (2 * a);
-          if ((t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1)) {
-            this.damageGhastFromRelicBolt(ghast, projectile.damage, projectile.ownerId, projectile.id, [ghast.x, ghast.y]);
-            return true;
-          }
-        }
-      }
-    }
-    return false;
-  }
-
   // ━━━ Projectile Updates ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   
   private updateProjectiles() {
@@ -4452,15 +4280,6 @@ export class HeadlessGame {
         continue;
       }
 
-      if (projectile.hitsGhastsOnly) {
-        if (this.relicBoltHitsGhast(projectile, prevX, prevY, gx, gy)) {
-          toRemove.push(projectile.id);
-        } else if (projectile.age > 45) {
-          toRemove.push(projectile.id);
-        }
-        continue;
-      }
-      
       // Check bot collision along the entire path (line-of-sight)
       let hit = false;
       for (const bot of this.bots) {
@@ -4684,7 +4503,10 @@ export class HeadlessGame {
         safeRadius: radius,
       },
       turn: this.turn,
-      bots: this.bots.map(b => b.frame()),
+      bots: this.bots.map(b => ({
+        ...b.frame(),
+        spiritBomb: this.spiritBombPhase !== 'inactive' && this.spiritBombPhase !== 'done',
+      })),
       obstacles: obsObj,
       items: itemsObj,
       walls: [...this.walls].map(k => k.split(',').map(Number) as [number, number]),

@@ -49,6 +49,7 @@ class Bot:
                 "id": str,
                 "position": [x, y],
                 "health": int,
+                "spirit_bomb": bool,
                 "buffs": {"speed": turns_remaining, "damage": turns_remaining, ...},
                 "shield_hp": int,         # Shield absorption remaining
                 "stunned": bool,          # True if bot can't act this turn

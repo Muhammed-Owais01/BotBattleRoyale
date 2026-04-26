@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { findUserById } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
-import { HeadlessGame, loadBotFromCode, AETHER_BOLT_ACTIONS, playbackSecondsToMaxTurns, getLevelBonuses, SPAWN_MAX_TURNS } from '@/lib/game-engine';
+import { HeadlessGame, loadBotFromCode, playbackSecondsToMaxTurns, getLevelBonuses, SPAWN_MAX_TURNS } from '@/lib/game-engine';
 import { buildRoundGameConfig, normalizeRoundNumber } from '@/lib/round-rules';
 import { getFixedMapsConfig, getLayoutForRound } from '@/lib/fixed-maps';
 
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
       tunnel: mapMode === 'spawn' ? { x: 57, y: 19 } : undefined,
       myBot: {
         id: botId, position: [10, 10], health: 100, buffs: {}, shieldHp: 0, stunned: false, itemsCollected: 0, xp: 0, level: 1, armor: 0, skillPoints: 1, skills: {},
-        hasAetherRelic: false,
+        spiritBomb: false,
       },
       otherBots: [{ id: 'test_enemy', position: [15, 15], health: 100, buffs: {}, shieldHp: 0 }],
       creepers: [],
@@ -87,7 +87,6 @@ export async function POST(req: Request) {
       'MOVE_UP', 'MOVE_DOWN', 'MOVE_LEFT', 'MOVE_RIGHT',
       'PUSH_UP', 'PUSH_DOWN', 'PUSH_LEFT', 'PUSH_RIGHT',
       'STAY',
-      ...AETHER_BOLT_ACTIONS,
       // Skill actions
       'EMBER_UP', 'EMBER_DOWN', 'EMBER_LEFT', 'EMBER_RIGHT',
       'FIREBALL_UP', 'FIREBALL_DOWN', 'FIREBALL_LEFT', 'FIREBALL_RIGHT',
