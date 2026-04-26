@@ -2289,6 +2289,17 @@ export class HeadlessGame {
           awardSpiritBombNpcXP(SPIDER_KILL_XP, 'spirit_bomb_spider_kill', [spider.x, spider.y]);
         }
 
+        // ── TRANSFORM RIGHT SIDE INTO PITS ──
+        for (let x = midX; x < GRID_W; x++) {
+          for (let y = 0; y < GRID_H; y++) {
+            const k = this.key(x, y);
+            // Clear items, walls, and old obstacles
+            this.items.delete(k);
+            this.walls.delete(k);
+            this.obstacles.set(k, { type: 'pit', hp: 999999 });
+          }
+        }
+
         this.events.push({
           type: 'spirit_bomb_explode',
           bot: this.spiritBombOwner ?? '',
