@@ -932,6 +932,8 @@ export class HeadlessGame {
   private spiritBombPhase: 'inactive' | 'charging' | 'throwing' | 'done' = 'inactive';
   private spiritBombTurnsLeft = 0;
   private spiritBombOwner: string | null = null;
+  private dangerCenterX: number | null = null;
+  private dangerCenterY: number | null = null;
 
   constructor(config?: Partial<HeadlessGameConfig>) {
     this.cfg = {
@@ -1163,6 +1165,9 @@ export class HeadlessGame {
   }
 
   private getDangerZoneCenter(): { x: number; y: number } {
+    if (this.dangerCenterX !== null && this.dangerCenterY !== null) {
+      return { x: this.dangerCenterX, y: this.dangerCenterY };
+    }
     // Keep center stable so danger never appears to "move" like a drifting donut.
     if (this.cfg.spawnMode && this.tunnelPos) {
       return { x: this.tunnelPos.x, y: this.tunnelPos.y };
@@ -1999,11 +2004,14 @@ export class HeadlessGame {
         if (this.bounds.minY < ty - 2) this.bounds.minY++;
         if (this.bounds.maxY > ty + 2) this.bounds.maxY--;
       } else {
-        // Normal shrink toward center
-        if (this.bounds.minX < Math.floor(GRID_W / 2) - 2) this.bounds.minX++;
-        if (this.bounds.maxX > Math.floor(GRID_W / 2) + 2) this.bounds.maxX--;
-        if (this.bounds.minY < Math.floor(GRID_H / 2) - 2) this.bounds.minY++;
-        if (this.bounds.maxY > Math.floor(GRID_H / 2) + 2) this.bounds.maxY--;
+        // Normal shrink toward center (or custom target)
+        const targetX = this.dangerCenterX ?? Math.floor(GRID_W / 2);
+        const targetY = this.dangerCenterY ?? Math.floor(GRID_H / 2);
+
+        if (this.bounds.minX < targetX - 2) this.bounds.minX++;
+        if (this.bounds.maxX > targetX + 2) this.bounds.maxX--;
+        if (this.bounds.minY < targetY - 2) this.bounds.minY++;
+        if (this.bounds.maxY > targetY + 2) this.bounds.maxY--;
       }
     }
 
@@ -2299,6 +2307,13 @@ export class HeadlessGame {
             this.obstacles.set(k, { type: 'pit', hp: 999999 });
           }
         }
+ 
+        // ── SHIFT DANGER ZONE CENTER TO LEFT MIDDLE ──
+        this.dangerCenterX = Math.floor(GRID_W * 0.25);
+        this.dangerCenterY = Math.floor(GRID_H / 2);
+        // Force safe radius to fit within the new safe area (left half)
+        const maxSafeRadius = midX - this.dangerCenterX;
+        this.dangerSafeRadius = Math.min(this.dangerSafeRadius, maxSafeRadius);
 
         this.events.push({
           type: 'spirit_bomb_explode',
