@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { logger } from 'hono/logger';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -10,11 +11,22 @@ import { RealtimeState } from './state.js';
 import { RealtimeEventSchema, type RealtimeEvent } from './types.js';
 import { verifySignature } from './publish-auth.js';
 
+const log = (message: string, details?: Record<string, unknown>) => {
+  if (details) {
+    console.log(`[realtime-backend] ${message}`, details);
+    return;
+  }
+
+  console.log(`[realtime-backend] ${message}`);
+};
+
 const app = new Hono();
 const state = new RealtimeState(config.redisUrl);
 
+app.use('*', logger());
 app.use('*', cors({
-  origin: config.corsOrigin,
+  // origin: config.corsOrigin,
+  origin: "*",
   allowHeaders: ['Authorization', 'Content-Type', 'X-Realtime-Signature'],
   allowMethods: ['GET', 'POST', 'OPTIONS'],
   credentials: true,
@@ -40,6 +52,12 @@ const internalPublish = async (event: RealtimeEvent, io: SocketIOServer) => {
     ...event,
     emittedAt: event.emittedAt ?? Date.now(),
   };
+
+  log('publishing realtime event', {
+    event: event.event,
+    tournamentId: event.tournamentId,
+    userId: event.userId,
+  });
 
   if (event.event === 'competition:update') {
     await state.setCompetitionSnapshot(payload.data ?? {});
@@ -99,6 +117,7 @@ const httpServer = createServer(async (req, res) => {
         const signature = req.headers['x-realtime-signature'];
         const provided = Array.isArray(signature) ? signature[0] : signature ?? null;
         if (!verifySignature(rawBody, provided, config.publishSecret)) {
+          log('rejected publish request: invalid signature');
           res.statusCode = 401;
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify({ error: 'Invalid signature' }));
@@ -108,10 +127,18 @@ const httpServer = createServer(async (req, res) => {
         const parsed = JSON.parse(rawBody);
         const event = RealtimeEventSchema.parse(parsed);
         await internalPublish(event, io);
+        log('accepted publish request', {
+          event: event.event,
+          tournamentId: event.tournamentId,
+          userId: event.userId,
+        });
         res.statusCode = 200;
         res.setHeader('content-type', 'application/json');
         res.end(JSON.stringify({ ok: true }));
       } catch (err: any) {
+        log('rejected publish request', {
+          error: err?.message ?? 'Invalid payload',
+        });
         res.statusCode = 400;
         res.setHeader('content-type', 'application/json');
         res.end(JSON.stringify({ error: err?.message ?? 'Invalid payload' }));
@@ -164,12 +191,14 @@ io.use(async (socket, next) => {
       : extractBearerToken(typeof authHeader === 'string' ? authHeader : null);
 
     if (!token) {
+      log('socket auth rejected: missing token', { socketId: socket.id });
       next(new Error('Unauthorized'));
       return;
     }
 
     const payload = await verifyJwt(token, config.jwtSecret);
     if (!payload) {
+      log('socket auth rejected: invalid token', { socketId: socket.id });
       next(new Error('Unauthorized'));
       return;
     }
@@ -179,12 +208,14 @@ io.use(async (socket, next) => {
     socket.data.isAdmin = false;
     next();
   } catch {
+    log('socket auth rejected: unexpected error', { socketId: socket.id });
     next(new Error('Unauthorized'));
   }
 });
 
 io.on('connection', async (socket) => {
   const userId = socket.data.userId as string;
+  log('socket connected', { socketId: socket.id, userId });
   socket.join(`user:${userId}`);
 
   // Immediately push latest competition state so users see current phase without refresh.
@@ -211,12 +242,14 @@ io.on('connection', async (socket) => {
   socket.on('admin:subscribe', () => {
     socket.join('admins');
     socket.data.isAdmin = true;
+    log('socket subscribed to admins', { socketId: socket.id, userId });
   });
 
   socket.on('tournament:subscribe', async (payload: { tournamentId?: string }) => {
     const tournamentId = payload?.tournamentId;
     if (!tournamentId) return;
     socket.join(`tournament:${tournamentId}`);
+    log('socket subscribed to tournament', { socketId: socket.id, userId, tournamentId });
 
     const snapshot = await state.getTournamentSnapshot(tournamentId);
     socket.emit('tournament:snapshot', {
@@ -231,14 +264,20 @@ io.on('connection', async (socket) => {
     const tournamentId = payload?.tournamentId;
     if (!tournamentId) return;
     socket.leave(`tournament:${tournamentId}`);
+    log('socket unsubscribed from tournament', { socketId: socket.id, userId, tournamentId });
+  });
+
+  socket.on('disconnect', (reason) => {
+    log('socket disconnected', { socketId: socket.id, userId, reason });
   });
 });
 
 httpServer.listen(config.port, () => {
-  console.log(`[realtime-backend] listening on :${config.port}`);
+  log(`listening on :${config.port}`);
 });
 
 const shutdown = async () => {
+  log('shutting down');
   io.removeAllListeners();
   io.close();
   await state.close();
