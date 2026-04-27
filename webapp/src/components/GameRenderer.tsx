@@ -2,7 +2,7 @@
 
 import { useRef, useEffect, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import {
-  Application, Container, Graphics, Sprite, Text, TextStyle, Assets, Texture,
+  Application, Container, Graphics, Sprite, Text, TextStyle, Assets, Texture, TilingSprite,
 } from 'pixi.js';
 import { loadTextures, getTexture, getAnimationFrames, getAllTextureKeys } from '@/lib/textureManager';
 import { preloadBotTextures, getBotTexture } from '@/lib/botTextureManager';
@@ -1397,7 +1397,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         height: canvasH,
         backgroundColor: BG,
         antialias: true,
-        resolution: window.devicePixelRatio || 2,
+        resolution: Math.min(window.devicePixelRatio || 1, 1.5),
         autoDensity: true,
       });
 
@@ -1526,16 +1526,19 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
 
       if (bgBaseTex) {
         const bgTileContainer = new Container();
+
+        // Render the base floor as a single tiled sprite to avoid thousands of sprites.
+        const tiledFloor = new TilingSprite({
+          texture: bgBaseTex,
+          width: GRID_W * CELL,
+          height: GRID_H * CELL,
+        });
+        tiledFloor.tileScale.set(CELL / bgBaseTex.width, CELL / bgBaseTex.height);
+        tiledFloor.alpha = themeConfig.tileAlpha;
+        bgTileContainer.addChild(tiledFloor);
+
         for (let gx = 0; gx < GRID_W; gx++) {
           for (let gy = 0; gy < GRID_H; gy++) {
-            const sp = new Sprite(bgBaseTex);
-            sp.x = gx * CELL;
-            sp.y = gy * CELL;
-            sp.width = CELL;
-            sp.height = CELL;
-            sp.alpha = themeConfig.tileAlpha;
-            bgTileContainer.addChild(sp);
-
             const n = noise2d(gx * 7.31, gy * 13.17);
             // ~12% chance for scatter overlay 1
             if (scatter1Tex && n > 0.88) {
@@ -1603,7 +1606,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       worldContainer.addChildAt(ambientLayer, 1); // just above bgLayer
       interface AmbientMote { gfx: Graphics; x: number; y: number; vx: number; vy: number; phase: number; }
       const ambientMotes: AmbientMote[] = [];
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 24; i++) {
         const g = new Graphics();
         const sz = 1 + Math.random() * 1.5;
         g.circle(0, 0, sz);

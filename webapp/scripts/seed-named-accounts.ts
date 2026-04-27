@@ -22,22 +22,31 @@ const EMAIL_DOMAIN = 'seed.botbattle.local';
 const BASE_NAMES = ['owais', 'ali', 'abser', 'fasih', 'laiba', 'amna', 'alisha', 'layyana'] as const;
 const SPRITES_DIR = path.join('public', 'sprites', 'bot-faces');
 
-function loadEnvLocal(projectRoot: string) {
-  const envPath = path.join(projectRoot, '.env.local');
-  if (!fs.existsSync(envPath)) return;
+function loadEnv(projectRoot: string) {
+  const envFiles = ['.env', '.env.local'];
 
-  const envContent = fs.readFileSync(envPath, 'utf-8');
-  for (const line of envContent.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
+  for (const file of envFiles) {
+    const envPath = path.join(projectRoot, file);
+    if (!fs.existsSync(envPath)) continue;
 
-    const eqIndex = trimmed.indexOf('=');
-    if (eqIndex <= 0) continue;
+    const envContent = fs.readFileSync(envPath, 'utf-8');
+    for (const line of envContent.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
 
-    const key = trimmed.slice(0, eqIndex).trim();
-    const value = trimmed.slice(eqIndex + 1).trim();
+      const eqIndex = trimmed.indexOf('=');
+      if (eqIndex <= 0) continue;
 
-    if (!process.env[key]) process.env[key] = value;
+      const key = trimmed.slice(0, eqIndex).trim();
+      let value = trimmed.slice(eqIndex + 1).trim();
+
+      // Remove surrounding quotes if present
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      }
+
+      if (!process.env[key]) process.env[key] = value;
+    }
   }
 }
 
@@ -76,7 +85,7 @@ function pickRandomSprite(sprites: string[]): string {
 
 async function main() {
   const projectRoot = path.resolve(__dirname, '..');
-  loadEnvLocal(projectRoot);
+  loadEnv(projectRoot);
 
   const db = await getDb();
   const sprites = listAvailableSprites(projectRoot);

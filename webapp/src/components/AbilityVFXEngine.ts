@@ -23,12 +23,12 @@ export interface VfxEvent {
 }
 
 const POOL_SIZES = {
-  particle: 400,
-  bolt: 30,
-  ring: 40,
-  decal: 30,
-  wisp: 80,
-  arc: 15,
+  particle: 280,
+  bolt: 24,
+  ring: 30,
+  decal: 24,
+  wisp: 56,
+  arc: 12,
 };
 
 interface ActiveEffect {

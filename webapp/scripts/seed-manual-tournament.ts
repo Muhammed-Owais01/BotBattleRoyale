@@ -37,24 +37,33 @@ interface SeedAssignment {
   sourceFile: string;
 }
 
-function loadEnvLocal(projectRoot: string) {
-  const envPath = path.join(projectRoot, '.env.local');
-  if (!fs.existsSync(envPath)) return;
+function loadEnv(projectRoot: string) {
+  const envFiles = ['.env', '.env.local'];
 
-  const envContent = fs.readFileSync(envPath, 'utf-8');
-  for (const line of envContent.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
+  for (const file of envFiles) {
+    const envPath = path.join(projectRoot, file);
+    if (!fs.existsSync(envPath)) continue;
 
-    const eqIndex = trimmed.indexOf('=');
-    if (eqIndex <= 0) continue;
+    const envContent = fs.readFileSync(envPath, 'utf-8');
+    for (const line of envContent.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
 
-    const key = trimmed.slice(0, eqIndex).trim();
-    const value = trimmed.slice(eqIndex + 1).trim();
+      const eqIndex = trimmed.indexOf('=');
+      if (eqIndex <= 0) continue;
 
-    // Keep explicit shell env values if they are already set.
-    if (!process.env[key]) {
-      process.env[key] = value;
+      const key = trimmed.slice(0, eqIndex).trim();
+      let value = trimmed.slice(eqIndex + 1).trim();
+
+      // Remove surrounding quotes if present
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      }
+
+      // Keep explicit shell env values if they are already set.
+      if (!process.env[key]) {
+        process.env[key] = value;
+      }
     }
   }
 }
@@ -137,9 +146,9 @@ async function main() {
   const testCodesDir = path.join(projectRoot, 'test codes');
   const outputCsvPath = path.join(projectRoot, 'seeded-manual-tournament-users.csv');
 
-  loadEnvLocal(projectRoot);
+  loadEnv(projectRoot);
 
-  const userCount = Number.parseInt(process.env.SEED_USER_COUNT || '50', 10);
+  const userCount = Number.parseInt(process.env.SEED_USER_COUNT || '48', 10);
   const usernamePrefix = process.env.SEED_USERNAME_PREFIX || 'manual_seed_user';
   const password = process.env.SEED_PASSWORD || 'SeedPass123!';
   const emailDomain = process.env.SEED_EMAIL_DOMAIN || 'seed.botbattle.local';
