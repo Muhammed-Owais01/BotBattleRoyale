@@ -181,6 +181,13 @@ const io = new SocketIOServer(httpServer, {
   path: '/socket.io',
 });
 
+io.engine.on('connection', (rawSocket) => {
+  log('websocket transport connected', {
+    transport: rawSocket.transport.name,
+    remoteAddress: rawSocket.request.socket.remoteAddress,
+  });
+});
+
 io.use(async (socket, next) => {
   try {
     const authToken = socket.handshake.auth?.token;
