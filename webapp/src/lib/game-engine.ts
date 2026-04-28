@@ -3306,6 +3306,27 @@ export class HeadlessGame {
         if (bot.didLevelUp(prevLevel)) this.events.push({ type: 'level_up', bot: bot.id, newLevel: bot.level, bonus: bot.lastLevelUpBonus, pos: [bot.x, bot.y] });
         return;
       }
+
+      // NEW: Check if attacking a breakable obstacle (rock)
+      const tk = this.key(tx, ty);
+      const obs = this.obstacles.get(tk);
+      if (obs && obs.type === 'rock') {
+        let rockDmg = Math.round(PUSH_DMG * bot.pushDmgMult * 1.5); // Direct attack deals 1.5x base push damage to rocks
+        if (bot.buffs.damage) rockDmg = Math.round(rockDmg * DAMAGE_BUFF_MULT);
+        obs.hp -= rockDmg;
+        bot.pushes++; // Count as a push action for stats
+        
+        if (obs.hp <= 0) {
+          this.obstacles.delete(tk);
+          this.events.push({ type: 'obstacle_break', pos: [tx, ty] });
+          // Reward XP for clearing path
+          const actualXP = bot.addXP(10);
+          if (actualXP > 0) {
+            this.events.push({ type: 'xp_gain', bot: bot.id, amount: actualXP, source: 'rock_break', pos: [tx, ty] });
+          }
+        }
+        return;
+      }
       
       return;
     }

@@ -36,7 +36,7 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       strategy: "Hide behind walls or obstacles to avoid damage. The pulse deals high damage if you're caught in the open."
     },
     mechanics: [
-      "PUSH: Push adjacent bots or creepers into walls for bonus damage or into pits for an instant kill.",
+      "PUSH: Push adjacent bots or creepers into walls for bonus damage or into pits for an instant kill. You can also attack rocks to break them!",
       "ZONE: Outside the safe zone (arenaBounds), you take 2 damage per turn.",
       // "FOG OF WAR: otherBots array only contains enemies within your vision radius!",
       "SPAWN PHASE: You start in a private map to farm items and XP before the main battle.",
@@ -65,7 +65,7 @@ export const ROUND_DOCS: Record<number, RoundDocumentation> = {
       strategy: "Look out for landing indicators and move away. TNT breaks walls and deals massive splash damage."
     },
      mechanics: [
-      "PUSH: Still your primary defense and offense tool.",
+      "PUSH: Still your primary defense and offense tool. Break rocks to clear paths!",
       "SPAWN PHASE: You start in a private map to farm items and XP before the main battle.",
       "FOG OF WAR: Enemies can surprise you — be cautious when moving blind!",
       "MYSTERY: There's a variable called 'marker' in gameState — figure out what it does!",

@@ -6,8 +6,8 @@ function getCommonStateDocs() {
    *   arenaSize: [59, 39],              // Overall grid dimensions
    *   arenaBounds: { minX, maxX, minY, maxY },
   *   dangerZone: { cx, cy, safeRadius }, // Circular safe zone (outside = red zone damage)
-   *   walls: [[x,y], ...],             
-   *   obstacles: { "x,y": { type, hp } },
+   *   walls: [[x,y], ...],
+   *   obstacles: { "x,y": { type, hp } }, // "rock", "pit", "mud", "ice", "ramp"
   *   items: { "x,y": { type, inDangerZone } }, // inDangerZone is computed from dangerZone circle
    *   marker: { x, y, radius } | null, // Special coordinate marker (when active)
    *   myBot: {
@@ -143,14 +143,17 @@ class Bot {
     const b = gameState.arenaBounds;
     if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) return false;
 
-    const k = this.key(x, y);
+    // Walls and other bots are hard-blocked
     if (this.wallSet.has(k)) return false;
     if (this.botSet.has(k)) return false;
-
+    
+    // Check for obstacles (rocks, pits, mud, ice, ramps)
     const obs = (gameState.obstacles || {})[k];
     if (!obs) return true;
 
-    // Rocks are hard-blocked; mud/pit are technically traversable but often trap/stun bots.
+    // "rock" can be broken by attacking (PUSH_ direction)
+    // "mud" stuns for 1 turn when entered
+    // "pit" deals damage each turn
     if (obs.type === "rock" || obs.type === "mud" || obs.type === "pit") return false;
     return true;
   }
