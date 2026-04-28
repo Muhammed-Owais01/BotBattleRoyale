@@ -16,10 +16,10 @@ import * as path from 'path';
 import { getDb } from '../src/lib/db';
 import { createUser, findUserByUsername } from '../src/lib/models';
 
-const TOTAL_ACCOUNTS = 50;
+const TOTAL_ACCOUNTS = 40;
 const PASSWORD = '123';
 const EMAIL_DOMAIN = 'seed.botbattle.local';
-const BASE_NAMES = ['owais', 'ali', 'abser', 'fasih', 'laiba', 'amna', 'alisha', 'layyana'] as const;
+const BASE_NAMES = ['owais', 'ali', 'abser', 'fasih', 'laiba', 'amna', 'alisha', 'layyana', 'fahad'] as const;
 const SPRITES_DIR = path.join('public', 'sprites', 'bot-faces');
 
 function loadEnv(projectRoot: string) {

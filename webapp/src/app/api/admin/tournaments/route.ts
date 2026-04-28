@@ -442,5 +442,281 @@ export async function POST(req: Request) {
     return NextResponse.json({ tournament });
   }
 
+  // ── Manual Control Actions ──
+
+  if (action === 'rollback_round') {
+    const { tournament_id, round_number } = body;
+    if (!tournament_id || !round_number) {
+      return NextResponse.json({ error: 'tournament_id and round_number required' }, { status: 400 });
+    }
+    const tournament = await getTournament(tournament_id);
+    if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
+
+    const roundIdx = tournament.rounds.findIndex(r => r.round_number === round_number);
+    if (roundIdx === -1) return NextResponse.json({ error: 'Round not found' }, { status: 404 });
+
+    // Reset round to setup status and clear results
+    const round = tournament.rounds[roundIdx];
+    round.status = 'setup';
+    for (const match of round.matches) {
+      match.status = 'pending';
+      match.results = undefined;
+      match.total_turns = undefined;
+      match.advanced_winners = undefined;
+      match.advanced_losers = undefined;
+      match.eliminated = undefined;
+    }
+
+    // Reset participant brackets to 'pending' if they were only in this round
+    // (or restore to previous round outcome if available)
+    if (round_number === 1) {
+      // R1 rollback: reset all to pending
+      for (const p of tournament.participants) {
+        p.bracket = 'pending';
+      }
+    } else {
+      // Later round rollback: revert to previous round's outcomes
+      const prevRound = tournament.rounds.find(r => r.round_number === round_number - 1);
+      if (prevRound && prevRound.status === 'completed') {
+        // Restore brackets based on previous round
+        for (const p of tournament.participants) {
+          for (const m of prevRound.matches) {
+            if (m.advanced_winners?.includes(p.submission_id)) {
+              p.bracket = 'winners';
+            } else if (m.advanced_losers?.includes(p.submission_id)) {
+              p.bracket = 'losers';
+            } else if (m.eliminated?.includes(p.submission_id)) {
+              p.bracket = 'eliminated';
+            }
+          }
+        }
+      }
+    }
+
+    // Remove all rounds after this one
+    tournament.rounds = tournament.rounds.slice(0, roundIdx + 1);
+
+    await updateTournament(tournament_id, {
+      rounds: tournament.rounds,
+      participants: tournament.participants,
+    });
+
+    const updated = await getTournament(tournament_id);
+    await publishTournamentState(updated);
+    return NextResponse.json({ tournament: updated, message: `Rolled back to Round ${round_number}` });
+  }
+
+  if (action === 'edit_match_participants') {
+    const { tournament_id, round_number, match_id, participants } = body;
+    if (!tournament_id || !round_number || !match_id || !participants || !Array.isArray(participants)) {
+      return NextResponse.json({ error: 'tournament_id, round_number, match_id, participants (array) required' }, { status: 400 });
+    }
+
+    const tournament = await getTournament(tournament_id);
+    if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
+
+    const round = tournament.rounds.find(r => r.round_number === round_number);
+    if (!round) return NextResponse.json({ error: 'Round not found' }, { status: 404 });
+
+    const match = round.matches.find(m => m.match_id === match_id);
+    if (!match) return NextResponse.json({ error: 'Match not found' }, { status: 404 });
+
+    // Validate all participants exist
+    for (const subId of participants) {
+      const sub = await findSubmissionById(subId);
+      if (!sub) {
+        return NextResponse.json({ error: `Submission ${subId} not found` }, { status: 400 });
+      }
+    }
+
+    // Validate no duplicates
+    if (new Set(participants).size !== participants.length) {
+      return NextResponse.json({ error: 'Duplicate participants in match' }, { status: 400 });
+    }
+
+    // For R3, validate no eliminated participants from R2
+    if (round_number === 3) {
+      const r2 = tournament.rounds.find(r => r.round_number === 2);
+      if (r2) {
+        const r2Eliminated = new Set<string>();
+        for (const m of r2.matches) {
+          if (m.eliminated) {
+            for (const subId of m.eliminated) {
+              r2Eliminated.add(subId);
+            }
+          }
+        }
+        for (const subId of participants) {
+          if (r2Eliminated.has(subId)) {
+            return NextResponse.json(
+              { error: `Cannot add ${subId} to R3: was eliminated in Round 2` },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
+
+    match.participants = participants;
+    match.status = 'pending';
+    match.results = undefined;
+    match.advanced_winners = undefined;
+    match.advanced_losers = undefined;
+    match.eliminated = undefined;
+
+    await updateTournament(tournament_id, { rounds: tournament.rounds });
+    const updated = await getTournament(tournament_id);
+    await publishTournamentState(updated);
+    return NextResponse.json({ tournament: updated, message: 'Match participants updated' });
+  }
+
+  if (action === 'edit_match_advances') {
+    const { tournament_id, round_number, match_id, advance_winners, advance_losers } = body;
+    if (!tournament_id || round_number === undefined || !match_id) {
+      return NextResponse.json({ error: 'tournament_id, round_number, match_id required' }, { status: 400 });
+    }
+
+    const tournament = await getTournament(tournament_id);
+    if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
+
+    const round = tournament.rounds.find(r => r.round_number === round_number);
+    if (!round) return NextResponse.json({ error: 'Round not found' }, { status: 404 });
+
+    // Round 2 finalists cap (manual overrides must respect this)
+    const ROUND_2_MAX_FINALISTS = 10;
+
+    // Update round-level counts only when explicitly targeting the round
+    if (match_id === 'round') {
+      if (typeof advance_winners === 'number') {
+        round.advance_winners_count = Math.max(0, advance_winners);
+        round.advance_winners_override = Math.max(0, advance_winners);
+      }
+      if (typeof advance_losers === 'number') {
+        round.advance_losers_count = Math.max(0, advance_losers);
+        round.advance_losers_override = Math.max(0, advance_losers);
+      }
+
+      await updateTournament(tournament_id, { rounds: tournament.rounds });
+      const updated = await getTournament(tournament_id);
+      await publishTournamentState(updated);
+      return NextResponse.json({ tournament: updated, message: 'Round advance counts updated' });
+    }
+
+    // Match-specific overrides
+    const match = round.matches.find(m => m.match_id === match_id);
+    if (!match) return NextResponse.json({ error: 'Match not found' }, { status: 404 });
+
+    const winnersOverride = typeof advance_winners === 'number'
+      ? Math.max(0, advance_winners)
+      : match.advance_winners_override;
+    const losersOverride = typeof advance_losers === 'number'
+      ? Math.max(0, advance_losers)
+      : match.advance_losers_override;
+
+    if (winnersOverride == null && losersOverride == null) {
+      return NextResponse.json({ error: 'advance_winners or advance_losers required' }, { status: 400 });
+    }
+
+    const effectiveWinners = winnersOverride ?? round.advance_winners_count;
+    const effectiveLosers = losersOverride ?? round.advance_losers_count;
+    if (effectiveWinners + effectiveLosers > match.participants.length) {
+      return NextResponse.json(
+        { error: 'Winners + losers cannot exceed participants in the match' },
+        { status: 400 }
+      );
+    }
+
+    if (round_number === 2) {
+      const completedWinners = round.matches
+        .filter(m => m.status === 'completed' && m.match_id !== match_id)
+        .reduce((sum, m) => sum + (m.advanced_winners?.length ?? 0), 0);
+      const remainingSlots = Math.max(0, ROUND_2_MAX_FINALISTS - completedWinners);
+      if (effectiveWinners > remainingSlots) {
+        return NextResponse.json(
+          { error: `Round 2 cap: only ${remainingSlots} winners remaining (max 10 total).` },
+          { status: 400 }
+        );
+      }
+    }
+
+    match.advance_winners_override = winnersOverride;
+    match.advance_losers_override = losersOverride;
+
+    if (match.results && match.results.length > 0) {
+      const winnersCount = Math.max(0, Math.min(effectiveWinners, match.results.length));
+      const losersCount = Math.max(0, Math.min(effectiveLosers, match.results.length - winnersCount));
+
+      match.advanced_winners = match.results.slice(0, winnersCount).map(r => r.submission_id);
+      match.advanced_losers = match.results.slice(winnersCount, winnersCount + losersCount).map(r => r.submission_id);
+      match.eliminated = match.results.slice(winnersCount + losersCount).map(r => r.submission_id);
+
+      // Update participant brackets for this match
+      const participantMap = new Map(tournament.participants.map(p => [p.submission_id, p]));
+      for (const subId of match.participants) {
+        const p = participantMap.get(subId);
+        if (!p) continue;
+        if (match.advanced_winners?.includes(subId)) p.bracket = 'winners';
+        else if (match.advanced_losers?.includes(subId)) p.bracket = 'losers';
+        else if (match.eliminated?.includes(subId)) p.bracket = 'eliminated';
+      }
+    }
+
+    await updateTournament(tournament_id, { rounds: tournament.rounds, participants: tournament.participants });
+    const updated = await getTournament(tournament_id);
+    await publishTournamentState(updated);
+    return NextResponse.json({ tournament: updated, message: 'Advance counts updated' });
+  }
+
+  if (action === 'remove_participant_from_tournament') {
+    const { tournament_id, submission_id } = body;
+    if (!tournament_id || !submission_id) {
+      return NextResponse.json({ error: 'tournament_id and submission_id required' }, { status: 400 });
+    }
+
+    const tournament = await getTournament(tournament_id);
+    if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
+
+    // Remove from participants
+    const origLen = tournament.participants.length;
+    tournament.participants = tournament.participants.filter(p => p.submission_id !== submission_id);
+
+    if (tournament.participants.length === origLen) {
+      return NextResponse.json({ error: 'Participant not found in tournament' }, { status: 404 });
+    }
+
+    // Remove from all matches
+    for (const round of tournament.rounds) {
+      for (const match of round.matches) {
+        match.participants = match.participants.filter(id => id !== submission_id);
+
+        // Remove from results
+        if (match.results) {
+          match.results = match.results.filter(r => r.submission_id !== submission_id);
+        }
+
+        // Remove from advanced arrays
+        match.advanced_winners = match.advanced_winners?.filter(id => id !== submission_id);
+        match.advanced_losers = match.advanced_losers?.filter(id => id !== submission_id);
+        match.eliminated = match.eliminated?.filter(id => id !== submission_id);
+
+        // Reset match if it had results
+        if (match.results && match.results.length === 0) {
+          match.status = 'pending';
+          match.results = undefined;
+          match.total_turns = undefined;
+        }
+      }
+    }
+
+    await updateTournament(tournament_id, {
+      participants: tournament.participants,
+      rounds: tournament.rounds,
+    });
+
+    const updated = await getTournament(tournament_id);
+    await publishTournamentState(updated);
+    return NextResponse.json({ tournament: updated, message: `Removed participant ${submission_id}` });
+  }
+
   return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
 }

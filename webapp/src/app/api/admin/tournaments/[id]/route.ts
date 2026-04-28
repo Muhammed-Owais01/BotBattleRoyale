@@ -20,8 +20,8 @@ async function requireAdmin(req: Request) {
 }
 
 const ROUND_2_MIN_FINALISTS = 10;
-const ROUND_2_MAX_FINALISTS = 16;
-const ROUND_3_MAX_FINALISTS = 15;
+const ROUND_2_MAX_FINALISTS = 10;
+const ROUND_3_MAX_FINALISTS = 10;
 
 function clampInt(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -122,10 +122,41 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Map botId → submissionId for carried levels lookup
     const botIdToSubId: Record<string, string> = {};
 
+    // DEFENSIVE: Validate all participants are unique and exist
+    const participantSet = new Set<string>();
+    for (const subId of match.participants) {
+      if (participantSet.has(subId)) {
+        console.error(
+          `[Tournament ${tournamentId}] R${round_number} Match ${match_id}: ` +
+          `Duplicate participant ${subId} in match.participants array!`
+        );
+        return NextResponse.json(
+          { error: `Duplicate participant ${subId} in match. Data is corrupted. Re-generate round.` },
+          { status: 400 }
+        );
+      }
+      participantSet.add(subId);
+    }
+
+    console.log(
+      `[Tournament ${tournamentId}] Running R${round_number} Match ${match_id} ` +
+      `with ${match.participants.length} participants`
+    );
+
     for (const subId of match.participants) {
       const sub = await findSubmissionById(subId);
-      if (!sub) {
-        return NextResponse.json({ error: `Submission ${subId} not found` }, { status: 400 });
+      if (!sub || !sub.is_active) {
+        console.error(
+          `[Tournament ${tournamentId}] R${round_number} Match ${match_id}: ` +
+          `Submission ${subId} not found or inactive. Did you forget to lock submissions?`
+        );
+        return NextResponse.json(
+          {
+            error: `Submission ${subId} not found or inactive. ` +
+              `Ensure lockSubmissions was called before running matches.`,
+          },
+          { status: 400 }
+        );
       }
       const user = await findUserById(sub.user_id);
       const botId = `${user?.username ?? 'unknown'}_${sub.bot_name}`;
@@ -271,15 +302,54 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     matchResults.sort((a, b) => a.placement - b.placement);
 
     // Determine who advances based on counts
-    const requestedWinnersCount = advance_winners_count ?? round.advance_winners_count;
-    const requestedLosersCount = advance_losers_count ?? round.advance_losers_count;
+    const roundWinnersOverride = typeof round.advance_winners_override === 'number'
+      ? round.advance_winners_override
+      : undefined;
+    const roundLosersOverride = typeof round.advance_losers_override === 'number'
+      ? round.advance_losers_override
+      : undefined;
+
+    const requestedWinnersCount = typeof advance_winners_count === 'number'
+      ? advance_winners_count
+      : (typeof match.advance_winners_override === 'number'
+        ? match.advance_winners_override
+        : (roundWinnersOverride ?? round.advance_winners_count));
+    const requestedLosersCount = typeof advance_losers_count === 'number'
+      ? advance_losers_count
+      : (typeof match.advance_losers_override === 'number'
+        ? match.advance_losers_override
+        : (roundLosersOverride ?? round.advance_losers_count));
+
+    const hasExplicitWinners = typeof advance_winners_count === 'number'
+      || typeof match.advance_winners_override === 'number'
+      || typeof roundWinnersOverride === 'number';
+    const hasExplicitLosers = typeof advance_losers_count === 'number'
+      || typeof match.advance_losers_override === 'number'
+      || typeof roundLosersOverride === 'number';
 
     let winnersCount = requestedWinnersCount;
     let losersCount = requestedLosersCount;
 
     if (round_number === 2) {
-      winnersCount = getDynamicRound2WinnersCount(round, match_id, matchResults.length);
-      losersCount = 0;
+      const completedWinners = round.matches
+        .filter(m => m.status === 'completed' && m.match_id !== match_id)
+        .reduce((sum, m) => sum + (m.advanced_winners?.length ?? 0), 0);
+      const remainingSlots = Math.max(0, ROUND_2_MAX_FINALISTS - completedWinners);
+
+      if (!hasExplicitWinners) {
+        winnersCount = getDynamicRound2WinnersCount(round, match_id, matchResults.length);
+      } else if (winnersCount > remainingSlots) {
+        return NextResponse.json(
+          { error: `Round 2 cap: only ${remainingSlots} winners remaining (max 10 total).` },
+          { status: 400 }
+        );
+      }
+
+      if (!hasExplicitLosers) {
+        losersCount = 0;
+      }
+
+      winnersCount = Math.min(winnersCount, remainingSlots);
     }
 
     if (round_number === 3) {

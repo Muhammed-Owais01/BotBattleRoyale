@@ -186,6 +186,39 @@ export async function getActiveSubmissions() {
   return enriched;
 }
 
+export async function getActiveSubmissionsPage(page: number, limit: number) {
+  const db = await getDb();
+  const safePage = Math.max(1, Math.floor(page));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const skip = (safePage - 1) * safeLimit;
+
+  const [total, docs] = await Promise.all([
+    db.collection<BotSubmissionDoc>('bot_submissions').countDocuments({ is_active: true }),
+    db.collection<BotSubmissionDoc>('bot_submissions')
+      .find({ is_active: true })
+      .sort({ updated_at: -1 })
+      .skip(skip)
+      .limit(safeLimit)
+      .toArray(),
+  ]);
+
+  const enriched = [];
+  for (const d of docs) {
+    const s = idStr(d);
+    const user = await findUserById(s.user_id);
+    s.username = user?.username ?? undefined;
+    enriched.push(s);
+  }
+
+  return {
+    submissions: enriched,
+    total,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+  };
+}
+
 export async function findSubmissionById(subId: string) {
   const db = await getDb();
   const doc = await db.collection<BotSubmissionDoc>('bot_submissions')

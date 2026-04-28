@@ -44,6 +44,8 @@ interface TournamentMatch {
   status: string;
   results?: MatchResult[];
   total_turns?: number;
+  advance_winners_override?: number;
+  advance_losers_override?: number;
   advanced_winners?: string[];
   advanced_losers?: string[];
   eliminated?: string[];
@@ -57,6 +59,8 @@ interface TournamentRound {
   status: string;
   advance_winners_count: number;
   advance_losers_count: number;
+  advance_winners_override?: number;
+  advance_losers_override?: number;
 }
 
 interface RoundConfig {
@@ -101,6 +105,13 @@ interface ReplayLiveEventFlags {
   eventType: 'pulse' | 'bomb' | 'lava' | 'unknown';
 }
 
+interface SubmissionPagination {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+}
+
 const REPLAY_TURNS_PER_SECOND = 20;
 
 function formatReplayTimestamp(turn: number): string {
@@ -117,6 +128,10 @@ export default function TournamentPage() {
 
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [submissions, setSubmissions] = useState<any[]>([]);
+  const [submissionsPage, setSubmissionsPage] = useState(1);
+  const [submissionsTotal, setSubmissionsTotal] = useState(0);
+  const [submissionsTotalPages, setSubmissionsTotalPages] = useState(1);
+  const [submissionsLoading, setSubmissionsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTournament, setActiveTournament] = useState<Tournament | null>(null);
   const [creating, setCreating] = useState(false);
@@ -139,6 +154,8 @@ export default function TournamentPage() {
   const [latestDebugLogPath, setLatestDebugLogPath] = useState<string | null>(null);
   const [debugLogCache, setDebugLogCache] = useState<Record<string, any>>({});
   const [loadingDebugLogMatchId, setLoadingDebugLogMatchId] = useState<string | null>(null);
+
+  const SUBMISSIONS_PAGE_SIZE = 25;
 
   // Admin playback sync
   const [adminPlaybackReady, setAdminPlaybackReady] = useState(false);
@@ -227,27 +244,47 @@ export default function TournamentPage() {
     } catch { }
   }, [token]);
 
-  const fetchSubmissions = useCallback(async () => {
+  const fetchSubmissions = useCallback(async (page = 1) => {
     if (!token) return;
+    setSubmissionsLoading(true);
     try {
-      const res = await fetch('/api/admin/submissions', {
+      const res = await fetch(`/api/admin/submissions?page=${page}&limit=${SUBMISSIONS_PAGE_SIZE}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
         setSubmissions(data.submissions ?? []);
+        const pagination: SubmissionPagination | undefined = data.pagination;
+        if (pagination) {
+          setSubmissionsPage(pagination.page);
+          setSubmissionsTotal(pagination.total);
+          setSubmissionsTotalPages(Math.max(1, pagination.total_pages));
+        } else {
+          setSubmissionsPage(1);
+          setSubmissionsTotal((data.submissions ?? []).length);
+          setSubmissionsTotalPages(1);
+        }
       }
     } catch { }
-  }, [token]);
+    finally {
+      setSubmissionsLoading(false);
+    }
+  }, [token, SUBMISSIONS_PAGE_SIZE]);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      await Promise.all([fetchTournaments(), fetchSubmissions()]);
+      await Promise.all([fetchTournaments(), fetchSubmissions(1)]);
       setLoading(false);
     };
     load();
   }, [fetchTournaments, fetchSubmissions]);
+
+  const goToSubmissionsPage = useCallback((nextPage: number) => {
+    if (submissionsLoading) return;
+    if (nextPage < 1 || nextPage > submissionsTotalPages) return;
+    void fetchSubmissions(nextPage);
+  }, [fetchSubmissions, submissionsLoading, submissionsTotalPages]);
 
   useEffect(() => {
     if (!authLoading && (!user || !user.is_admin)) router.push('/');
@@ -465,6 +502,26 @@ export default function TournamentPage() {
     if (!confirm('Reset this match to pending? This will clear results.')) return;
     await doAction('reset_match', { round_number: roundNumber, match_id: matchId });
   };
+
+  // ── Manual Control Actions ──
+  const rollbackRound = async (roundNumber: number) => {
+    if (!confirm(`Rollback Round ${roundNumber}? This will clear all results and reset participants.`)) return;
+    await doAction('rollback_round', { round_number: roundNumber });
+  };
+
+  const editMatchParticipants = async (roundNumber: number, matchId: string, participants: string[]) => {
+    await doAction('edit_match_participants', { round_number: roundNumber, match_id: matchId, participants });
+  };
+
+  const editMatchAdvances = async (roundNumber: number, matchId: string, winnersCount: number, losersCount: number) => {
+    await doAction('edit_match_advances', { round_number: roundNumber, match_id: matchId, advance_winners: winnersCount, advance_losers: losersCount });
+  };
+
+  const removeParticipantFully = async (submissionId: string) => {
+    if (!confirm(`Remove this participant from tournament? This cannot be undone.`)) return;
+    await doAction('remove_participant_from_tournament', { submission_id: submissionId });
+  };
+
   const saveRoundConfigs = async () => {
     await doAction('update_round_config', { round_configs: editConfigs });
     setEditingConfig(false);
@@ -904,6 +961,21 @@ export default function TournamentPage() {
   const currentRoundConfig = t.round_configs?.find(rc => rc.round_number === currentRound);
   const currentRoundObj = t.rounds.find(r => r.round_number === currentRound);
   const allMatchesDone = currentRoundObj?.matches.every(m => m.status === 'completed') ?? false;
+  const participantBracketMap = new Map(t.participants.map(p => [p.submission_id, p.bracket]));
+  const getMatchBracketType = (match: TournamentMatch): 'winners' | 'losers' | 'mixed' => {
+    let winnersCount = 0;
+    let losersCount = 0;
+    for (const subId of match.participants) {
+      const bracket = participantBracketMap.get(subId);
+      if (bracket === 'winners') winnersCount += 1;
+      if (bracket === 'losers') losersCount += 1;
+    }
+    if (winnersCount > 0 && losersCount === 0) return 'winners';
+    if (losersCount > 0 && winnersCount === 0) return 'losers';
+    if (winnersCount >= losersCount) return 'winners';
+    if (losersCount > winnersCount) return 'losers';
+    return 'mixed';
+  };
 
   return (
     <div className="max-w-[1600px] mx-auto px-4 py-6 font-mono">
@@ -966,6 +1038,27 @@ export default function TournamentPage() {
                 {actionLoading === 'add_all' ? <RefreshCw className="w-3 h-3 animate-spin" /> : <UserPlus className="w-3 h-3" />}
                 Add All Active
               </button>
+            </div>
+            <div className="px-4 py-2 bg-mc-stone border-b border-mc-cobbleLight/30 flex items-center justify-between text-xs text-mc-textMuted">
+              <span>
+                Active submissions: {submissionsTotal} • Page {submissionsPage}/{submissionsTotalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => goToSubmissionsPage(submissionsPage - 1)}
+                  disabled={submissionsLoading || submissionsPage <= 1}
+                  className="mc-btn !py-0.5 !px-2 !text-xs disabled:opacity-50"
+                >
+                  Prev
+                </button>
+                <button
+                  onClick={() => goToSubmissionsPage(submissionsPage + 1)}
+                  disabled={submissionsLoading || submissionsPage >= submissionsTotalPages}
+                  className="mc-btn !py-0.5 !px-2 !text-xs disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
             </div>
             <div className="max-h-[400px] overflow-y-auto">
               {t.participants.length === 0 ? (
@@ -1099,6 +1192,10 @@ export default function TournamentPage() {
                   Proceed to Matches
                 </button>
               )}
+              <button onClick={() => rollbackRound(currentRound)} disabled={!!actionLoading}
+                className="mc-btn mc-btn-redstone flex items-center gap-2 disabled:opacity-50">
+                <RotateCcw className="w-4 h-4" /> Move Back To Round {currentRound}
+              </button>
             </div>
             {codingTimeLeft === '00:00' && !t.submissions_locked && (
               <p className="font-pixel text-xs text-mc-redstone mt-3 animate-pulse">
@@ -1195,6 +1292,12 @@ export default function TournamentPage() {
                 </button>
               </>
             )}
+            {currentRoundObj && (
+              <button onClick={() => rollbackRound(currentRound)} disabled={!!actionLoading}
+                className="mc-btn mc-btn-redstone flex items-center gap-2 disabled:opacity-50">
+                <RotateCcw className="w-3 h-3" /> Move Back To Round {currentRound}
+              </button>
+            )}
             {allMatchesDone && currentRound < 3 && (
               <button onClick={() => startCoding(currentRound + 1)} disabled={!!actionLoading}
                 className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50">
@@ -1245,35 +1348,176 @@ export default function TournamentPage() {
           {/* Matches */}
           {currentRoundObj ? (
             <div className="space-y-3">
-              {currentRoundObj.matches.map((match, mi) => (
-                <CompMatchCard
-                  key={match.match_id}
-                  match={match}
-                  matchIndex={mi}
-                  roundNumber={currentRound}
-                  allMatches={currentRoundObj.matches}
-                  participants={t.participants}
-                  getParticipantName={getParticipantName}
-                  runningMatch={runningMatch}
-                  loadingReplay={loadingReplay}
-                  movingParticipant={movingParticipant}
-                  addingToMatch={addingToMatch}
-                  actionLoading={actionLoading}
-                  onRun={() => runMatch(currentRound, match.match_id,
-                    currentRoundConfig?.winners_per_match,
-                    currentRoundConfig?.losers_per_match)}
-                  onReplay={() => loadReplay(match.match_id, currentRound)}
-                  onStartMove={(subId) => setMovingParticipant({ subId, fromMatchId: match.match_id })}
-                  onConfirmMove={(toMatchId) => movingParticipant && moveParticipant(movingParticipant.subId, movingParticipant.fromMatchId, toMatchId)}
-                  onCancelMove={() => setMovingParticipant(null)}
-                  onDeleteMatch={() => deleteMatchAction(currentRound, match.match_id)}
-                  onResetMatch={() => resetMatchAction(currentRound, match.match_id)}
-                  onRemoveFromMatch={(subId) => removeFromMatchAction(currentRound, match.match_id, subId)}
-                  onToggleAddToMatch={() => setAddingToMatch(addingToMatch === match.match_id ? null : match.match_id)}
-                  onAddToMatch={(subId) => addToMatchAction(currentRound, match.match_id, subId)}
-                  getParticipantBotName={getParticipantBotName}
-                />
-              ))}
+              {currentRound === 2 ? (
+                (() => {
+                  const winnersMatches = currentRoundObj.matches.filter(m => getMatchBracketType(m) === 'winners');
+                  const losersMatches = currentRoundObj.matches.filter(m => getMatchBracketType(m) === 'losers');
+                  const mixedMatches = currentRoundObj.matches.filter(m => getMatchBracketType(m) === 'mixed');
+                  return (
+                    <>
+                      <div className="bg-mc-black border-2 border-mc-gold px-4 py-2 flex items-center gap-2">
+                        <Crown className="w-4 h-4 text-mc-gold" />
+                        <span className="font-pixel text-xs text-mc-gold">ROUND 2 WINNERS BRACKET</span>
+                      </div>
+                      {winnersMatches.length > 0 ? winnersMatches.map((match, mi) => (
+                        <CompMatchCard
+                          key={match.match_id}
+                          match={match}
+                          matchIndex={mi}
+                          roundNumber={currentRound}
+                          allMatches={currentRoundObj.matches}
+                          participants={t.participants}
+                          getParticipantName={getParticipantName}
+                          runningMatch={runningMatch}
+                          loadingReplay={loadingReplay}
+                          movingParticipant={movingParticipant}
+                          addingToMatch={addingToMatch}
+                          actionLoading={actionLoading}
+                          onRun={() => runMatch(currentRound, match.match_id,
+                            match.advance_winners_override,
+                            match.advance_losers_override)}
+                          onReplay={() => loadReplay(match.match_id, currentRound)}
+                          onStartMove={(subId) => setMovingParticipant({ subId, fromMatchId: match.match_id })}
+                          onConfirmMove={(toMatchId) => movingParticipant && moveParticipant(movingParticipant.subId, movingParticipant.fromMatchId, toMatchId)}
+                          onCancelMove={() => setMovingParticipant(null)}
+                          onDeleteMatch={() => deleteMatchAction(currentRound, match.match_id)}
+                          onResetMatch={() => resetMatchAction(currentRound, match.match_id)}
+                          onRemoveFromMatch={(subId) => removeFromMatchAction(currentRound, match.match_id, subId)}
+                          onToggleAddToMatch={() => setAddingToMatch(addingToMatch === match.match_id ? null : match.match_id)}
+                          onAddToMatch={(subId) => addToMatchAction(currentRound, match.match_id, subId)}
+                          roundAdvanceWinners={currentRoundObj.advance_winners_count}
+                          roundAdvanceLosers={currentRoundObj.advance_losers_count}
+                          onBulkSetParticipants={(submissionIds) => editMatchParticipants(currentRound, match.match_id, submissionIds)}
+                          onSaveAdvanceCounts={(winnersCount, losersCount) => editMatchAdvances(currentRound, match.match_id, winnersCount, losersCount)}
+                          getParticipantBotName={getParticipantBotName}
+                        />
+                      )) : (
+                        <div className="bg-mc-cobble mc-block-border text-center py-4 text-mc-textMuted text-xs">
+                          No winners bracket matches detected yet.
+                        </div>
+                      )}
+
+                      <div className="bg-mc-black border-2 border-mc-dirt px-4 py-2 flex items-center gap-2 mt-2">
+                        <Skull className="w-4 h-4 text-mc-dirt" />
+                        <span className="font-pixel text-xs text-mc-dirt">ROUND 2 LOSERS BRACKET</span>
+                      </div>
+                      {losersMatches.length > 0 ? losersMatches.map((match, mi) => (
+                        <CompMatchCard
+                          key={match.match_id}
+                          match={match}
+                          matchIndex={mi}
+                          roundNumber={currentRound}
+                          allMatches={currentRoundObj.matches}
+                          participants={t.participants}
+                          getParticipantName={getParticipantName}
+                          runningMatch={runningMatch}
+                          loadingReplay={loadingReplay}
+                          movingParticipant={movingParticipant}
+                          addingToMatch={addingToMatch}
+                          actionLoading={actionLoading}
+                          onRun={() => runMatch(currentRound, match.match_id,
+                            match.advance_winners_override,
+                            match.advance_losers_override)}
+                          onReplay={() => loadReplay(match.match_id, currentRound)}
+                          onStartMove={(subId) => setMovingParticipant({ subId, fromMatchId: match.match_id })}
+                          onConfirmMove={(toMatchId) => movingParticipant && moveParticipant(movingParticipant.subId, movingParticipant.fromMatchId, toMatchId)}
+                          onCancelMove={() => setMovingParticipant(null)}
+                          onDeleteMatch={() => deleteMatchAction(currentRound, match.match_id)}
+                          onResetMatch={() => resetMatchAction(currentRound, match.match_id)}
+                          onRemoveFromMatch={(subId) => removeFromMatchAction(currentRound, match.match_id, subId)}
+                          onToggleAddToMatch={() => setAddingToMatch(addingToMatch === match.match_id ? null : match.match_id)}
+                          onAddToMatch={(subId) => addToMatchAction(currentRound, match.match_id, subId)}
+                          roundAdvanceWinners={currentRoundObj.advance_winners_count}
+                          roundAdvanceLosers={currentRoundObj.advance_losers_count}
+                          onBulkSetParticipants={(submissionIds) => editMatchParticipants(currentRound, match.match_id, submissionIds)}
+                          onSaveAdvanceCounts={(winnersCount, losersCount) => editMatchAdvances(currentRound, match.match_id, winnersCount, losersCount)}
+                          getParticipantBotName={getParticipantBotName}
+                        />
+                      )) : (
+                        <div className="bg-mc-cobble mc-block-border text-center py-4 text-mc-textMuted text-xs">
+                          No losers bracket matches detected yet.
+                        </div>
+                      )}
+
+                      {mixedMatches.length > 0 && (
+                        <>
+                          <div className="bg-mc-black border-2 border-mc-cobbleLight px-4 py-2 flex items-center gap-2 mt-2">
+                            <Users className="w-4 h-4 text-mc-cobbleLight" />
+                            <span className="font-pixel text-xs text-mc-cobbleLight">MIXED / UNCLASSIFIED MATCHES</span>
+                          </div>
+                          {mixedMatches.map((match, mi) => (
+                            <CompMatchCard
+                              key={match.match_id}
+                              match={match}
+                              matchIndex={mi}
+                              roundNumber={currentRound}
+                              allMatches={currentRoundObj.matches}
+                              participants={t.participants}
+                              getParticipantName={getParticipantName}
+                              runningMatch={runningMatch}
+                              loadingReplay={loadingReplay}
+                              movingParticipant={movingParticipant}
+                              addingToMatch={addingToMatch}
+                              actionLoading={actionLoading}
+                              onRun={() => runMatch(currentRound, match.match_id,
+                                match.advance_winners_override,
+                                match.advance_losers_override)}
+                              onReplay={() => loadReplay(match.match_id, currentRound)}
+                              onStartMove={(subId) => setMovingParticipant({ subId, fromMatchId: match.match_id })}
+                              onConfirmMove={(toMatchId) => movingParticipant && moveParticipant(movingParticipant.subId, movingParticipant.fromMatchId, toMatchId)}
+                              onCancelMove={() => setMovingParticipant(null)}
+                              onDeleteMatch={() => deleteMatchAction(currentRound, match.match_id)}
+                              onResetMatch={() => resetMatchAction(currentRound, match.match_id)}
+                              onRemoveFromMatch={(subId) => removeFromMatchAction(currentRound, match.match_id, subId)}
+                              onToggleAddToMatch={() => setAddingToMatch(addingToMatch === match.match_id ? null : match.match_id)}
+                              onAddToMatch={(subId) => addToMatchAction(currentRound, match.match_id, subId)}
+                              roundAdvanceWinners={currentRoundObj.advance_winners_count}
+                              roundAdvanceLosers={currentRoundObj.advance_losers_count}
+                              onBulkSetParticipants={(submissionIds) => editMatchParticipants(currentRound, match.match_id, submissionIds)}
+                              onSaveAdvanceCounts={(winnersCount, losersCount) => editMatchAdvances(currentRound, match.match_id, winnersCount, losersCount)}
+                              getParticipantBotName={getParticipantBotName}
+                            />
+                          ))}
+                        </>
+                      )}
+                    </>
+                  );
+                })()
+              ) : (
+                currentRoundObj.matches.map((match, mi) => (
+                  <CompMatchCard
+                    key={match.match_id}
+                    match={match}
+                    matchIndex={mi}
+                    roundNumber={currentRound}
+                    allMatches={currentRoundObj.matches}
+                    participants={t.participants}
+                    getParticipantName={getParticipantName}
+                    runningMatch={runningMatch}
+                    loadingReplay={loadingReplay}
+                    movingParticipant={movingParticipant}
+                    addingToMatch={addingToMatch}
+                    actionLoading={actionLoading}
+                    onRun={() => runMatch(currentRound, match.match_id,
+                      match.advance_winners_override,
+                      match.advance_losers_override)}
+                    onReplay={() => loadReplay(match.match_id, currentRound)}
+                    onStartMove={(subId) => setMovingParticipant({ subId, fromMatchId: match.match_id })}
+                    onConfirmMove={(toMatchId) => movingParticipant && moveParticipant(movingParticipant.subId, movingParticipant.fromMatchId, toMatchId)}
+                    onCancelMove={() => setMovingParticipant(null)}
+                    onDeleteMatch={() => deleteMatchAction(currentRound, match.match_id)}
+                    onResetMatch={() => resetMatchAction(currentRound, match.match_id)}
+                    onRemoveFromMatch={(subId) => removeFromMatchAction(currentRound, match.match_id, subId)}
+                    onToggleAddToMatch={() => setAddingToMatch(addingToMatch === match.match_id ? null : match.match_id)}
+                    onAddToMatch={(subId) => addToMatchAction(currentRound, match.match_id, subId)}
+                    roundAdvanceWinners={currentRoundObj.advance_winners_count}
+                    roundAdvanceLosers={currentRoundObj.advance_losers_count}
+                    onBulkSetParticipants={(submissionIds) => editMatchParticipants(currentRound, match.match_id, submissionIds)}
+                    onSaveAdvanceCounts={(winnersCount, losersCount) => editMatchAdvances(currentRound, match.match_id, winnersCount, losersCount)}
+                    getParticipantBotName={getParticipantBotName}
+                  />
+                ))
+              )}
             </div>
           ) : (
             <div className="bg-mc-cobble mc-block-border text-center py-8 text-mc-textMuted text-sm">
@@ -1452,6 +1696,8 @@ export default function TournamentPage() {
               loadingReplay={loadingReplay}
               onRunMatch={runMatch}
               onLoadReplay={loadReplay}
+              onRollbackRound={rollbackRound}
+              onRemoveParticipant={removeParticipantFully}
             />
           ))}
         </div>
@@ -1583,6 +1829,10 @@ function CompMatchCard({
   onRemoveFromMatch,
   onToggleAddToMatch,
   onAddToMatch,
+  roundAdvanceWinners,
+  roundAdvanceLosers,
+  onBulkSetParticipants,
+  onSaveAdvanceCounts,
   getParticipantBotName,
 }: {
   match: TournamentMatch;
@@ -1606,13 +1856,52 @@ function CompMatchCard({
   onRemoveFromMatch: (subId: string) => void;
   onToggleAddToMatch: () => void;
   onAddToMatch: (subId: string) => void;
+  roundAdvanceWinners: number;
+  roundAdvanceLosers: number;
+  onBulkSetParticipants: (submissionIds: string[]) => void;
+  onSaveAdvanceCounts: (winnersCount: number, losersCount: number) => void;
   getParticipantBotName: (id: string) => string;
 }) {
   const [showDetails, setShowDetails] = useState(false);
+  const [showBulkEditor, setShowBulkEditor] = useState(false);
+  const [bulkSelected, setBulkSelected] = useState<string[]>(match.participants);
+  const [winnersCount, setWinnersCount] = useState<number>(
+    typeof match.advance_winners_override === 'number'
+      ? match.advance_winners_override
+      : (match.advanced_winners?.length ?? roundAdvanceWinners ?? 0)
+  );
+  const [losersCount, setLosersCount] = useState<number>(
+    typeof match.advance_losers_override === 'number'
+      ? match.advance_losers_override
+      : (match.advanced_losers?.length ?? roundAdvanceLosers ?? 0)
+  );
   const isRunning = runningMatch === match.match_id;
   const isFromMatch = movingParticipant?.fromMatchId === match.match_id;
   const canReceive = movingParticipant && !isFromMatch && match.status === 'pending';
   const isAddingHere = addingToMatch === match.match_id;
+
+  useEffect(() => {
+    setBulkSelected(match.participants);
+    setWinnersCount(
+      typeof match.advance_winners_override === 'number'
+        ? match.advance_winners_override
+        : (match.advanced_winners?.length ?? roundAdvanceWinners ?? 0)
+    );
+    setLosersCount(
+      typeof match.advance_losers_override === 'number'
+        ? match.advance_losers_override
+        : (match.advanced_losers?.length ?? roundAdvanceLosers ?? 0)
+    );
+  }, [
+    match.match_id,
+    match.participants,
+    match.advanced_winners,
+    match.advanced_losers,
+    match.advance_winners_override,
+    match.advance_losers_override,
+    roundAdvanceWinners,
+    roundAdvanceLosers,
+  ]);
 
   // Participants available to add (not in this match, not eliminated)
   const availableToAdd = participants.filter(p =>
@@ -1692,6 +1981,104 @@ function CompMatchCard({
             className="mc-btn mc-btn-red !py-1 !px-2 !text-xs">Cancel Move</button>
         )}
       </div>
+
+      <div className="px-4 pb-2 border-t border-mc-border pt-2 flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => setShowBulkEditor(v => !v)}
+          className={`mc-btn !py-1 !px-2 !text-xs flex items-center gap-1 ${showBulkEditor ? 'mc-btn-red' : ''}`}
+          title="Bulk edit participants for this match"
+        >
+          <Users className="w-3 h-3" /> {showBulkEditor ? 'Close Editor' : 'Edit Participants'}
+        </button>
+
+        <span className="text-xs font-pixel text-mc-textMuted">Advances:</span>
+        <label className="text-xs text-mc-gold flex items-center gap-1">
+          W
+          <input
+            type="number"
+            min={0}
+            max={match.participants.length}
+            value={winnersCount}
+            onChange={e => setWinnersCount(Number(e.target.value))}
+            className="w-14 bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono px-1 py-0.5"
+          />
+        </label>
+        <label className="text-xs text-mc-dirt flex items-center gap-1">
+          L
+          <input
+            type="number"
+            min={0}
+            max={match.participants.length}
+            value={losersCount}
+            onChange={e => setLosersCount(Number(e.target.value))}
+            className="w-14 bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono px-1 py-0.5"
+          />
+        </label>
+        <button
+          onClick={() => onSaveAdvanceCounts(winnersCount, losersCount)}
+          disabled={winnersCount + losersCount > match.participants.length}
+          className="mc-btn !py-1 !px-2 !text-xs flex items-center gap-1 disabled:opacity-50"
+          title="Save winners/losers advance counts for this match"
+        >
+          <Save className="w-3 h-3" /> Save W/L
+        </button>
+        {winnersCount + losersCount > match.participants.length && (
+          <span className="text-xs text-mc-redstone">W + L cannot exceed participants</span>
+        )}
+      </div>
+
+      {showBulkEditor && (
+        <div className="px-4 pb-3 border-t border-mc-border pt-2">
+          <div className="text-xs font-pixel text-mc-textMuted mb-2">
+            Select participants for this match ({bulkSelected.length} selected)
+          </div>
+          <div className="max-h-[220px] overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-1.5 mb-2">
+            {participants
+              .filter(p => p.bracket !== 'eliminated' || match.participants.includes(p.submission_id))
+              .map(p => {
+                const checked = bulkSelected.includes(p.submission_id);
+                return (
+                  <label key={p.submission_id} className="flex items-center gap-2 bg-mc-stone mc-block-border px-2 py-1 text-xs font-mono cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setBulkSelected(prev => checked
+                          ? prev.filter(id => id !== p.submission_id)
+                          : [...prev, p.submission_id]);
+                      }}
+                    />
+                    <img
+                      src={getBotSpritePath(p.bot_name ?? 'unknown')}
+                      alt={p.bot_name ?? 'unknown'}
+                      width={14}
+                      height={14}
+                      style={{ imageRendering: 'pixelated' }}
+                    />
+                    <span className="truncate">{p.username}/{p.bot_name}</span>
+                    <span className={`ml-auto font-pixel ${p.bracket === 'winners' ? 'text-mc-gold' : p.bracket === 'losers' ? 'text-mc-dirt' : 'text-mc-textMuted'}`}>
+                      {p.bracket}
+                    </span>
+                  </label>
+                );
+              })}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => onBulkSetParticipants(bulkSelected)}
+              className="mc-btn mc-btn-gold !py-1 !px-2 !text-xs flex items-center gap-1"
+            >
+              <Save className="w-3 h-3" /> Save Participants
+            </button>
+            <button
+              onClick={() => setBulkSelected(match.participants)}
+              className="mc-btn !py-1 !px-2 !text-xs"
+            >
+              Reset Selection
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Add participant dropdown */}
       {isAddingHere && match.status === 'pending' && (
@@ -1836,6 +2223,8 @@ function RoundCard({
   loadingReplay,
   onRunMatch,
   onLoadReplay,
+  onRollbackRound,
+  onRemoveParticipant,
 }: {
   round: TournamentRound;
   tournamentId: string;
@@ -1845,11 +2234,31 @@ function RoundCard({
   loadingReplay: string | null;
   onRunMatch: (roundNumber: number, matchId: string) => void;
   onLoadReplay: (matchId: string, roundNumber?: number) => void;
+  onRollbackRound?: (roundNumber: number) => void;
+  onRemoveParticipant?: (submissionId: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const bracketColor = round.bracket === 'winners' ? 'text-mc-gold' :
     round.bracket === 'losers' ? 'text-mc-dirt' :
       round.bracket === 'final' ? 'text-mc-redstone' : 'text-mc-textMuted';
+
+  // For Round 2, separate matches by bracket type
+  const isRound2 = round.round_number === 2;
+  const matchesByBracket = isRound2
+    ? {
+      winners: round.matches.filter(m => {
+        // Match is part of winners bracket if it has winners
+        return (m.advanced_winners?.length ?? 0) > 0 || m.participants.some(p => {
+          // Check if any winner advanced from previous round
+          return p.startsWith('69f05');  // heuristic check
+        });
+      }),
+      losers: round.matches.filter(m => {
+        // Match is part of losers bracket if it has losers advancing
+        return (m.advanced_losers?.length ?? 0) > 0;
+      }),
+    }
+    : { winners: round.matches, losers: [] };
 
   return (
     <div className={`bg-mc-cobble mc-block-border overflow-hidden border-l-4 ${round.bracket === 'winners' ? 'border-l-mc-gold' :
@@ -1876,48 +2285,174 @@ function RoundCard({
       </button>
       {expanded && (
         <div className="border-t-2 border-mc-border">
-          {round.matches.map((match, mi) => (
-            <div key={match.match_id} className="px-4 py-3 border-b border-mc-border last:border-b-0">
-              <div className="flex items-center gap-3 mb-2">
-                <span className="font-pixel text-xs text-mc-cobbleLight">Match {mi + 1}</span>
-                <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
-                  }`}>{match.status}</span>
-                <div className="flex-1" />
-                {match.status === 'completed' && (
-                  <button onClick={() => onLoadReplay(match.match_id, round.round_number)}
-                    disabled={loadingReplay === match.match_id}
-                    className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1 disabled:opacity-50">
-                    {loadingReplay === match.match_id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
-                    Replay
-                  </button>
-                )}
+          {/* Manual Control Buttons */}
+          <div className="px-4 py-2 bg-mc-stone/50 border-b border-mc-border flex gap-2 flex-wrap">
+            <button
+              onClick={() => onRollbackRound?.(round.round_number)}
+              className="mc-btn mc-btn-redstone !py-1 !px-2 !text-xs flex items-center gap-1"
+              title="Reset round, clear results, restore previous bracket state"
+            >
+              <RotateCcw className="w-3 h-3" /> Rollback
+            </button>
+          </div>
+
+          {/* Round 2: Show Winners and Losers Brackets Separately */}
+          {isRound2 && matchesByBracket.winners.length > 0 && (
+            <>
+              <div className="px-4 py-2 bg-mc-gold/10 border-b border-mc-gold/50 flex items-center gap-2">
+                <Crown className="w-4 h-4 text-mc-gold" />
+                <span className="font-pixel text-xs text-mc-gold">WINNERS BRACKET</span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {match.participants.map(subId => {
-                  const isW = match.advanced_winners?.includes(subId);
-                  const isL = match.advanced_losers?.includes(subId);
-                  const safeBotName = getParticipantBotName(subId) ?? 'unknown';
-                  return (
-                    <span key={subId} className={`font-mono text-xs px-1.5 py-0.5 mc-block-border ${isW ? 'bg-mc-black text-mc-gold' :
-                      isL ? 'bg-mc-black text-mc-dirt' :
-                        'bg-mc-black text-mc-redstone line-through'
-                      }`}>
-                      <img
-                        src={getBotSpritePath(safeBotName)}
-                        alt={safeBotName}
-                        width={14}
-                        height={14}
-                        style={{ imageRendering: 'pixelated', display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }}
-                      />
-                      {getParticipantName(subId)}
-                    </span>
-                  );
-                })}
+              {matchesByBracket.winners.map((match, mi) => (
+                <MatchDisplay
+                  key={match.match_id}
+                  match={match}
+                  matchIndex={mi}
+                  roundNumber={round.round_number}
+                  getParticipantName={getParticipantName}
+                  getParticipantBotName={getParticipantBotName}
+                  runningMatch={runningMatch}
+                  loadingReplay={loadingReplay}
+                  onRunMatch={onRunMatch}
+                  onLoadReplay={onLoadReplay}
+                  onRemoveParticipant={onRemoveParticipant}
+                />
+              ))}
+            </>
+          )}
+
+          {/* Round 2: Losers Bracket */}
+          {isRound2 && matchesByBracket.losers.length > 0 && (
+            <>
+              <div className="px-4 py-2 bg-mc-dirt/10 border-b border-mc-dirt/50 flex items-center gap-2">
+                <Skull className="w-4 h-4 text-mc-dirt" />
+                <span className="font-pixel text-xs text-mc-dirt">LOSERS BRACKET</span>
               </div>
-            </div>
+              {matchesByBracket.losers.map((match, mi) => (
+                <MatchDisplay
+                  key={match.match_id}
+                  match={match}
+                  matchIndex={mi}
+                  roundNumber={round.round_number}
+                  getParticipantName={getParticipantName}
+                  getParticipantBotName={getParticipantBotName}
+                  runningMatch={runningMatch}
+                  loadingReplay={loadingReplay}
+                  onRunMatch={onRunMatch}
+                  onLoadReplay={onLoadReplay}
+                  onRemoveParticipant={onRemoveParticipant}
+                />
+              ))}
+            </>
+          )}
+
+          {/* Other Rounds: Show all matches */}
+          {!isRound2 && round.matches.map((match, mi) => (
+            <MatchDisplay
+              key={match.match_id}
+              match={match}
+              matchIndex={mi}
+              roundNumber={round.round_number}
+              getParticipantName={getParticipantName}
+              getParticipantBotName={getParticipantBotName}
+              runningMatch={runningMatch}
+              loadingReplay={loadingReplay}
+              onRunMatch={onRunMatch}
+              onLoadReplay={onLoadReplay}
+              onRemoveParticipant={onRemoveParticipant}
+            />
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function MatchDisplay({
+  match,
+  matchIndex,
+  roundNumber,
+  getParticipantName,
+  getParticipantBotName,
+  runningMatch,
+  loadingReplay,
+  onRunMatch,
+  onLoadReplay,
+  onRemoveParticipant,
+}: {
+  match: TournamentMatch;
+  matchIndex: number;
+  roundNumber: number;
+  getParticipantName: (id: string) => string;
+  getParticipantBotName: (id: string) => string;
+  runningMatch: string | null;
+  loadingReplay: string | null;
+  onRunMatch: (roundNumber: number, matchId: string) => void;
+  onLoadReplay: (matchId: string, roundNumber?: number) => void;
+  onRemoveParticipant?: (submissionId: string) => void;
+}) {
+  return (
+    <div className="px-4 py-3 border-b border-mc-border last:border-b-0 hover:bg-mc-stone/30 transition-colors">
+      <div className="flex items-center gap-3 mb-2">
+        <span className="font-pixel text-xs text-mc-cobbleLight">Match {matchIndex + 1}</span>
+        <span className={`font-pixel text-xs px-1.5 py-0.5 mc-block-border ${match.status === 'completed' ? 'bg-mc-black text-mc-grass' : 'bg-mc-black text-mc-textMuted'
+          }`}>{match.status}</span>
+        <div className="flex-1" />
+        {match.status !== 'completed' && (
+          <button
+            onClick={() => onRunMatch(roundNumber, match.match_id)}
+            disabled={runningMatch === match.match_id}
+            className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1 disabled:opacity-50"
+          >
+            {runningMatch === match.match_id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+            Run
+          </button>
+        )}
+        {match.status === 'completed' && (
+          <button onClick={() => onLoadReplay(match.match_id, roundNumber)}
+            disabled={loadingReplay === match.match_id}
+            className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1 disabled:opacity-50">
+            {loadingReplay === match.match_id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+            Replay
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {match.participants.map(subId => {
+          const isW = match.advanced_winners?.includes(subId);
+          const isL = match.advanced_losers?.includes(subId);
+          const isElim = match.eliminated?.includes(subId);
+          const safeBotName = getParticipantBotName(subId) ?? 'unknown';
+          return (
+            <div key={subId} className="relative group">
+              <span className={`font-mono text-xs px-1.5 py-0.5 mc-block-border cursor-help ${isW ? 'bg-mc-black text-mc-gold' :
+                isL ? 'bg-mc-black text-mc-dirt' :
+                  isElim ? 'bg-mc-black text-mc-redstone line-through' :
+                    'bg-mc-black text-mc-textMuted'
+                }`}>
+                <img
+                  src={getBotSpritePath(safeBotName)}
+                  alt={safeBotName}
+                  width={14}
+                  height={14}
+                  style={{ imageRendering: 'pixelated', display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }}
+                />
+                {getParticipantName(subId)}
+              </span>
+              {/* Tooltip with remove button */}
+              <div className="absolute bottom-full left-0 mb-2 bg-mc-black border-2 border-mc-border p-2 rounded hidden group-hover:block z-10 whitespace-nowrap">
+                <button
+                  onClick={() => onRemoveParticipant?.(subId)}
+                  className="mc-btn mc-btn-red !py-0.5 !px-2 !text-xs flex items-center gap-1 w-full"
+                  title="Remove this participant from tournament"
+                >
+                  <Trash2 className="w-3 h-3" /> Remove
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

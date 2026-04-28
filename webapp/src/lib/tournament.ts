@@ -52,6 +52,10 @@ export interface TournamentMatch {
   status: 'pending' | 'completed';
   results?: MatchResult[];
   total_turns?: number;
+  /** Manual override for winners advancing from this match */
+  advance_winners_override?: number;
+  /** Manual override for losers advancing from this match */
+  advance_losers_override?: number;
   /** IDs that advance to winners bracket */
   advanced_winners?: string[];
   /** IDs that go to losers bracket */
@@ -70,6 +74,10 @@ export interface TournamentRound {
   advance_winners_count: number;
   /** How many go to losers bracket */
   advance_losers_count: number;
+  /** Manual override for winners advancing from each match in this round */
+  advance_winners_override?: number;
+  /** Manual override for losers advancing from each match in this round */
+  advance_losers_override?: number;
 }
 
 export interface TournamentDoc {
@@ -112,8 +120,8 @@ function genMatchId() {
 }
 
 const ROUND_2_MIN_FINALISTS = 10;
-const ROUND_2_MAX_FINALISTS = 16;
-const ROUND_3_MAX_FINALISTS = 15;
+const ROUND_2_MAX_FINALISTS = 10;
+const ROUND_3_MAX_FINALISTS = 10;
 
 function clampInt(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -331,14 +339,47 @@ export async function updateMatchResult(
   if (allDone) {
     round.status = 'completed';
 
-    // Update participant brackets
-    for (const p of tournament.participants) {
-      for (const m of round.matches) {
-        if (m.advanced_winners?.includes(p.submission_id)) {
+    // Update participant brackets with validation
+    const participantMap = new Map(tournament.participants.map(p => [p.submission_id, p]));
+
+    for (const m of round.matches) {
+      if (!m.advanced_winners) m.advanced_winners = [];
+      if (!m.advanced_losers) m.advanced_losers = [];
+      if (!m.eliminated) m.eliminated = [];
+
+      // CRITICAL: Validate all advanced IDs are from this match's participants
+      const matchParticipantSet = new Set(m.participants);
+      const allAdvanced = [...m.advanced_winners, ...m.advanced_losers, ...m.eliminated];
+
+      for (const subId of allAdvanced) {
+        if (!matchParticipantSet.has(subId)) {
+          console.error(
+            `[Tournament ${tournamentId}] R${roundNumber} Match ${m.match_id}: ` +
+            `Submission ${subId} is in advanced arrays but NOT a match participant!`
+          );
+          throw new Error(
+            `Submission ${subId} advanced from match ${m.match_id} but was not a participant. ` +
+            `Match had: ${m.participants.join(', ')}. Advanced arrays corrupted.`
+          );
+        }
+      }
+
+      // Update brackets
+      for (const subId of m.advanced_winners) {
+        const p = participantMap.get(subId);
+        if (p) {
           p.bracket = 'winners';
-        } else if (m.advanced_losers?.includes(p.submission_id)) {
+        }
+      }
+      for (const subId of m.advanced_losers) {
+        const p = participantMap.get(subId);
+        if (p) {
           p.bracket = 'losers';
-        } else if (m.eliminated?.includes(p.submission_id)) {
+        }
+      }
+      for (const subId of m.eliminated) {
+        const p = participantMap.get(subId);
+        if (p) {
           p.bracket = 'eliminated';
         }
       }
@@ -450,10 +491,32 @@ export async function autoGenerateRoundMatches(
       : [];
 
     const allRound2Matches = [...winnerMatches, ...loserMatches];
+    
+    // CRITICAL: Validate no duplicate participants across Round 2 matches
+    const allParticipants = new Set<string>();
+    for (const match of allRound2Matches) {
+      for (const subId of match.participants) {
+        if (allParticipants.has(subId)) {
+          throw new Error(
+            `BUG: Duplicate participant ${subId} found in Round 2 matches. ` +
+            `Winners bracket: ${winnerIds.length}, Losers bracket: ${loserIds.length}. ` +
+            `This indicates bracket assignment or participant tracking is corrupted.`
+          );
+        }
+        allParticipants.add(subId);
+      }
+    }
+    
     const finalistBounds = computeFinalistBounds(winnerIds.length + loserIds.length);
     const nominalWinnersPerMatch = allRound2Matches.length > 0
       ? clampInt(Math.round(finalistBounds.max / allRound2Matches.length), 1, ppm)
       : winnersPerMatch;
+
+    console.log(
+      `[Tournament ${tournamentId}] R2 Generation: Winners=${winnerIds.length}, ` +
+      `Losers=${loserIds.length}, Matches=${allRound2Matches.length}, ` +
+      `nominalWinnersPerMatch=${nominalWinnersPerMatch}`
+    );
 
     rounds.push({
       round_number: 2,
@@ -462,10 +525,23 @@ export async function autoGenerateRoundMatches(
       matches: allRound2Matches,
       status: 'setup',
       advance_winners_count: nominalWinnersPerMatch,
-      advance_losers_count: losersPerMatch,
+      advance_losers_count: 0, // Round 2 losers bracket doesn't advance to winners
     });
   } else if (roundNumber === 3) {
     // Round 3: finalists from round 2 winners, hard-capped at 15 entrants.
+    // CRITICAL: Validate no R2-eliminated participants make it to R3
+    const round2 = tournament.rounds.find(r => r.round_number === 2);
+    const r2Eliminated = new Set<string>();
+    if (round2) {
+      for (const match of round2.matches) {
+        if (match.eliminated) {
+          for (const subId of match.eliminated) {
+            r2Eliminated.add(subId);
+          }
+        }
+      }
+    }
+
     let finalIds = collectRound2QualifiedIds(tournament);
     if (finalIds.length === 0) {
       finalIds = tournament.participants
@@ -473,7 +549,16 @@ export async function autoGenerateRoundMatches(
         .map(p => p.submission_id);
     }
 
-    finalIds = [...new Set(finalIds)].slice(0, ROUND_3_MAX_FINALISTS);
+    // Filter out any R2-eliminated participants
+    const validFinalIds = finalIds.filter(id => !r2Eliminated.has(id));
+    if (validFinalIds.length !== finalIds.length) {
+      console.warn(
+        `[Tournament ${tournamentId}] R3 Generation: Filtered out ${finalIds.length - validFinalIds.length} ` +
+        `R2-eliminated participants. Original: ${finalIds.length}, Valid: ${validFinalIds.length}`
+      );
+    }
+
+    finalIds = [...new Set(validFinalIds)].slice(0, ROUND_3_MAX_FINALISTS);
 
     const round = generateRound(finalIds, Math.max(2, finalIds.length), 3, 'final', 1, 0, 'Grand Final');
     round.advance_winners_count = 1;

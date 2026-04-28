@@ -1,0 +1,1344 @@
+{
+  "_id": {
+    "$oid": "69f0bc15386060f746a258bd"
+  },
+  "name": "test2",
+  "status": "completed",
+  "created_at": {
+    "$date": "2026-04-28T13:54:29.386Z"
+  },
+  "updated_at": {
+    "$date": "2026-04-28T14:08:50.255Z"
+  },
+  "config": {
+    "players_per_match": 10,
+    "total_rounds": 3
+  },
+  "participants": [
+    {
+      "submission_id": "69f04551d404fa160f4c08f7",
+      "bot_name": "laiba01",
+      "username": "laiba01",
+      "user_id": "69ef92022b998429c155199b",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f04557d404fa160f4c08f8",
+      "bot_name": "ali01",
+      "username": "ali01",
+      "user_id": "69ef91fb2b998429c155198c",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f0455ed404fa160f4c08f9",
+      "bot_name": "layyana01",
+      "username": "layyana01",
+      "user_id": "69ef920b2b998429c15519a7",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f05601f8a204a3cc649bb9",
+      "bot_name": "ali04",
+      "username": "ali04",
+      "user_id": "69ef91fc2b998429c155198f",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f05601f8a204a3cc649bba",
+      "bot_name": "owais05",
+      "username": "owais05",
+      "user_id": "69ef91fa2b998429c155198b",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f05602f8a204a3cc649bbb",
+      "bot_name": "alisha01",
+      "username": "alisha01",
+      "user_id": "69ef92072b998429c15519a3",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f05604f8a204a3cc649bbc",
+      "bot_name": "owais04",
+      "username": "owais04",
+      "user_id": "69ef91fa2b998429c155198a",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f05606f8a204a3cc649bbd",
+      "bot_name": "ali03",
+      "username": "ali03",
+      "user_id": "69ef91fc2b998429c155198e",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f0560dfdeba1bf0ac84a7d",
+      "bot_name": "fasih01",
+      "username": "fasih01",
+      "user_id": "69ef91ff2b998429c1551996",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f056124ca50217a2deb2f1",
+      "bot_name": "owais02",
+      "username": "owais02",
+      "user_id": "69ef91f92b998429c1551988",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f056164ca50217a2deb2f2",
+      "bot_name": "fahad02",
+      "username": "fahad02",
+      "user_id": "69ef920e2b998429c15519ac",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f056164ca50217a2deb2f3",
+      "bot_name": "ali05",
+      "username": "ali05",
+      "user_id": "69ef91fd2b998429c1551990",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f05622fdeba1bf0ac84a7f",
+      "bot_name": "fahad04",
+      "username": "fahad04",
+      "user_id": "69ef920f2b998429c15519ae",
+      "bracket": "winners"
+    },
+    {
+      "submission_id": "69f05622fdeba1bf0ac84a80",
+      "bot_name": "alisha03",
+      "username": "alisha03",
+      "user_id": "69ef92082b998429c15519a5",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f05628fdeba1bf0ac84a81",
+      "bot_name": "alisha02",
+      "username": "alisha02",
+      "user_id": "69ef92082b998429c15519a4",
+      "bracket": "winners"
+    },
+    {
+      "submission_id": "69f05629fdeba1bf0ac84a82",
+      "bot_name": "fasih03",
+      "username": "fasih03",
+      "user_id": "69ef92002b998429c1551998",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f0563cfdeba1bf0ac84a83",
+      "bot_name": "fahad01",
+      "username": "fahad01",
+      "user_id": "69ef920d2b998429c15519ab",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f0563e4ca50217a2deb2f4",
+      "bot_name": "fasih02",
+      "username": "fasih02",
+      "user_id": "69ef92002b998429c1551997",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f0564a4ca50217a2deb2f5",
+      "bot_name": "owais01",
+      "username": "owais01",
+      "user_id": "69ef91f82b998429c1551987",
+      "bracket": "eliminated"
+    },
+    {
+      "submission_id": "69f0565a4ca50217a2deb2f7",
+      "bot_name": "owais03",
+      "username": "owais03",
+      "user_id": "69ef91f92b998429c1551989",
+      "bracket": "eliminated"
+    }
+  ],
+  "rounds": [
+    {
+      "round_number": 1,
+      "name": "Round 1",
+      "bracket": "initial",
+      "matches": [
+        {
+          "match_id": "46a258be",
+          "participants": [
+            "69f056124ca50217a2deb2f1",
+            "69f05602f8a204a3cc649bbb",
+            "69f05622fdeba1bf0ac84a80",
+            "69f0563e4ca50217a2deb2f4",
+            "69f0455ed404fa160f4c08f9",
+            "69f04551d404fa160f4c08f7",
+            "69f05601f8a204a3cc649bb9",
+            "69f056164ca50217a2deb2f3",
+            "69f056164ca50217a2deb2f2",
+            "69f05606f8a204a3cc649bbd"
+          ],
+          "status": "completed",
+          "results": [
+            {
+              "bot_id": "ali05_ali05",
+              "bot_name": "ali05",
+              "username": "ali05",
+              "submission_id": "69f056164ca50217a2deb2f3",
+              "placement": 1,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 557,
+              "color": [
+                236,
+                72,
+                153
+              ]
+            },
+            {
+              "bot_id": "laiba01_laiba01",
+              "bot_name": "laiba01",
+              "username": "laiba01",
+              "submission_id": "69f04551d404fa160f4c08f7",
+              "placement": 2,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 557,
+              "color": [
+                230,
+                126,
+                34
+              ]
+            },
+            {
+              "bot_id": "ali04_ali04",
+              "bot_name": "ali04",
+              "username": "ali04",
+              "submission_id": "69f05601f8a204a3cc649bb9",
+              "placement": 3,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 551,
+              "color": [
+                26,
+                188,
+                156
+              ]
+            },
+            {
+              "bot_id": "fasih02_fasih02",
+              "bot_name": "fasih02",
+              "username": "fasih02",
+              "submission_id": "69f0563e4ca50217a2deb2f4",
+              "placement": 4,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 521,
+              "color": [
+                241,
+                196,
+                15
+              ]
+            },
+            {
+              "bot_id": "ali03_ali03",
+              "bot_name": "ali03",
+              "username": "ali03",
+              "submission_id": "69f05606f8a204a3cc649bbd",
+              "placement": 5,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 517,
+              "color": [
+                168,
+                85,
+                247
+              ]
+            },
+            {
+              "bot_id": "layyana01_layyana01",
+              "bot_name": "layyana01",
+              "username": "layyana01",
+              "submission_id": "69f0455ed404fa160f4c08f9",
+              "placement": 6,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 420,
+              "color": [
+                155,
+                89,
+                182
+              ]
+            },
+            {
+              "bot_id": "fahad02_fahad02",
+              "bot_name": "fahad02",
+              "username": "fahad02",
+              "submission_id": "69f056164ca50217a2deb2f2",
+              "placement": 7,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 407,
+              "color": [
+                244,
+                114,
+                182
+              ]
+            },
+            {
+              "bot_id": "owais02_owais02",
+              "bot_name": "owais02",
+              "username": "owais02",
+              "submission_id": "69f056124ca50217a2deb2f1",
+              "placement": 8,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 403,
+              "color": [
+                231,
+                76,
+                60
+              ]
+            },
+            {
+              "bot_id": "alisha03_alisha03",
+              "bot_name": "alisha03",
+              "username": "alisha03",
+              "submission_id": "69f05622fdeba1bf0ac84a80",
+              "placement": 9,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 349,
+              "color": [
+                52,
+                152,
+                219
+              ]
+            },
+            {
+              "bot_id": "alisha01_alisha01",
+              "bot_name": "alisha01",
+              "username": "alisha01",
+              "submission_id": "69f05602f8a204a3cc649bbb",
+              "placement": 10,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 327,
+              "color": [
+                46,
+                204,
+                113
+              ]
+            }
+          ],
+          "total_turns": 557,
+          "advanced_winners": [
+            "69f056164ca50217a2deb2f3",
+            "69f04551d404fa160f4c08f7",
+            "69f05601f8a204a3cc649bb9",
+            "69f0563e4ca50217a2deb2f4",
+            "69f05606f8a204a3cc649bbd"
+          ],
+          "advanced_losers": [
+            "69f0455ed404fa160f4c08f9",
+            "69f056164ca50217a2deb2f2",
+            "69f056124ca50217a2deb2f1",
+            "69f05622fdeba1bf0ac84a80",
+            "69f05602f8a204a3cc649bbb"
+          ],
+          "eliminated": []
+        },
+        {
+          "match_id": "46a258bf",
+          "participants": [
+            "69f05628fdeba1bf0ac84a81",
+            "69f0560dfdeba1bf0ac84a7d",
+            "69f05604f8a204a3cc649bbc",
+            "69f0563cfdeba1bf0ac84a83",
+            "69f05622fdeba1bf0ac84a7f",
+            "69f05629fdeba1bf0ac84a82",
+            "69f0565a4ca50217a2deb2f7",
+            "69f05601f8a204a3cc649bba",
+            "69f04557d404fa160f4c08f8",
+            "69f0564a4ca50217a2deb2f5"
+          ],
+          "status": "completed",
+          "results": [
+            {
+              "bot_id": "owais01_owais01",
+              "bot_name": "owais01",
+              "username": "owais01",
+              "submission_id": "69f0564a4ca50217a2deb2f5",
+              "placement": 1,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 524,
+              "color": [
+                168,
+                85,
+                247
+              ]
+            },
+            {
+              "bot_id": "owais05_owais05",
+              "bot_name": "owais05",
+              "username": "owais05",
+              "submission_id": "69f05601f8a204a3cc649bba",
+              "placement": 2,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 524,
+              "color": [
+                236,
+                72,
+                153
+              ]
+            },
+            {
+              "bot_id": "fahad04_fahad04",
+              "bot_name": "fahad04",
+              "username": "fahad04",
+              "submission_id": "69f05622fdeba1bf0ac84a7f",
+              "placement": 3,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 512,
+              "color": [
+                155,
+                89,
+                182
+              ]
+            },
+            {
+              "bot_id": "ali01_ali01",
+              "bot_name": "ali01",
+              "username": "ali01",
+              "submission_id": "69f04557d404fa160f4c08f8",
+              "placement": 4,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 509,
+              "color": [
+                244,
+                114,
+                182
+              ]
+            },
+            {
+              "bot_id": "fahad01_fahad01",
+              "bot_name": "fahad01",
+              "username": "fahad01",
+              "submission_id": "69f0563cfdeba1bf0ac84a83",
+              "placement": 5,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 481,
+              "color": [
+                241,
+                196,
+                15
+              ]
+            },
+            {
+              "bot_id": "owais03_owais03",
+              "bot_name": "owais03",
+              "username": "owais03",
+              "submission_id": "69f0565a4ca50217a2deb2f7",
+              "placement": 6,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 467,
+              "color": [
+                26,
+                188,
+                156
+              ]
+            },
+            {
+              "bot_id": "owais04_owais04",
+              "bot_name": "owais04",
+              "username": "owais04",
+              "submission_id": "69f05604f8a204a3cc649bbc",
+              "placement": 7,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 467,
+              "color": [
+                52,
+                152,
+                219
+              ]
+            },
+            {
+              "bot_id": "fasih01_fasih01",
+              "bot_name": "fasih01",
+              "username": "fasih01",
+              "submission_id": "69f0560dfdeba1bf0ac84a7d",
+              "placement": 8,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 462,
+              "color": [
+                46,
+                204,
+                113
+              ]
+            },
+            {
+              "bot_id": "alisha02_alisha02",
+              "bot_name": "alisha02",
+              "username": "alisha02",
+              "submission_id": "69f05628fdeba1bf0ac84a81",
+              "placement": 9,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 355,
+              "color": [
+                231,
+                76,
+                60
+              ]
+            },
+            {
+              "bot_id": "fasih03_fasih03",
+              "bot_name": "fasih03",
+              "username": "fasih03",
+              "submission_id": "69f05629fdeba1bf0ac84a82",
+              "placement": 10,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 353,
+              "color": [
+                230,
+                126,
+                34
+              ]
+            }
+          ],
+          "total_turns": 524,
+          "advanced_winners": [
+            "69f0564a4ca50217a2deb2f5",
+            "69f05601f8a204a3cc649bba",
+            "69f05622fdeba1bf0ac84a7f",
+            "69f04557d404fa160f4c08f8",
+            "69f0563cfdeba1bf0ac84a83"
+          ],
+          "advanced_losers": [
+            "69f0565a4ca50217a2deb2f7",
+            "69f05604f8a204a3cc649bbc",
+            "69f0560dfdeba1bf0ac84a7d",
+            "69f05628fdeba1bf0ac84a81",
+            "69f05629fdeba1bf0ac84a82"
+          ],
+          "eliminated": []
+        }
+      ],
+      "status": "completed",
+      "advance_winners_count": 5,
+      "advance_losers_count": 5
+    },
+    {
+      "round_number": 2,
+      "name": "Round 2",
+      "bracket": "winners",
+      "matches": [
+        {
+          "match_id": "46a258c2",
+          "participants": [
+            "69f0564a4ca50217a2deb2f5",
+            "69f05601f8a204a3cc649bb9",
+            "69f0563e4ca50217a2deb2f4",
+            "69f05601f8a204a3cc649bba",
+            "69f0563cfdeba1bf0ac84a83",
+            "69f05622fdeba1bf0ac84a7f",
+            "69f05606f8a204a3cc649bbd",
+            "69f04557d404fa160f4c08f8",
+            "69f04551d404fa160f4c08f7",
+            "69f056164ca50217a2deb2f3"
+          ],
+          "status": "completed",
+          "results": [
+            {
+              "bot_id": "fasih02_fasih02",
+              "bot_name": "fasih02",
+              "username": "fasih02",
+              "submission_id": "69f0563e4ca50217a2deb2f4",
+              "placement": 1,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                52,
+                152,
+                219
+              ]
+            },
+            {
+              "bot_id": "laiba01_laiba01",
+              "bot_name": "laiba01",
+              "username": "laiba01",
+              "submission_id": "69f04551d404fa160f4c08f7",
+              "placement": 2,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                244,
+                114,
+                182
+              ]
+            },
+            {
+              "bot_id": "owais05_owais05",
+              "bot_name": "owais05",
+              "username": "owais05",
+              "submission_id": "69f05601f8a204a3cc649bba",
+              "placement": 3,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                241,
+                196,
+                15
+              ]
+            },
+            {
+              "bot_id": "fahad04_fahad04",
+              "bot_name": "fahad04",
+              "username": "fahad04",
+              "submission_id": "69f05622fdeba1bf0ac84a7f",
+              "placement": 4,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                230,
+                126,
+                34
+              ]
+            },
+            {
+              "bot_id": "fahad01_fahad01",
+              "bot_name": "fahad01",
+              "username": "fahad01",
+              "submission_id": "69f0563cfdeba1bf0ac84a83",
+              "placement": 5,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                155,
+                89,
+                182
+              ]
+            },
+            {
+              "bot_id": "owais01_owais01",
+              "bot_name": "owais01",
+              "username": "owais01",
+              "submission_id": "69f0564a4ca50217a2deb2f5",
+              "placement": 6,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                231,
+                76,
+                60
+              ]
+            },
+            {
+              "bot_id": "ali04_ali04",
+              "bot_name": "ali04",
+              "username": "ali04",
+              "submission_id": "69f05601f8a204a3cc649bb9",
+              "placement": 7,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2367,
+              "color": [
+                46,
+                204,
+                113
+              ]
+            },
+            {
+              "bot_id": "ali05_ali05",
+              "bot_name": "ali05",
+              "username": "ali05",
+              "submission_id": "69f056164ca50217a2deb2f3",
+              "placement": 8,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2242,
+              "color": [
+                168,
+                85,
+                247
+              ]
+            },
+            {
+              "bot_id": "ali01_ali01",
+              "bot_name": "ali01",
+              "username": "ali01",
+              "submission_id": "69f04557d404fa160f4c08f8",
+              "placement": 9,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 1988,
+              "color": [
+                236,
+                72,
+                153
+              ]
+            },
+            {
+              "bot_id": "ali03_ali03",
+              "bot_name": "ali03",
+              "username": "ali03",
+              "submission_id": "69f05606f8a204a3cc649bbd",
+              "placement": 10,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 1908,
+              "color": [
+                26,
+                188,
+                156
+              ]
+            }
+          ],
+          "total_turns": 2400,
+          "advanced_winners": [
+            "69f0563e4ca50217a2deb2f4",
+            "69f04551d404fa160f4c08f7",
+            "69f05601f8a204a3cc649bba",
+            "69f05622fdeba1bf0ac84a7f",
+            "69f0563cfdeba1bf0ac84a83",
+            "69f0564a4ca50217a2deb2f5",
+            "69f05601f8a204a3cc649bb9",
+            "69f056164ca50217a2deb2f3"
+          ],
+          "advanced_losers": [],
+          "eliminated": [
+            "69f04557d404fa160f4c08f8",
+            "69f05606f8a204a3cc649bbd"
+          ]
+        },
+        {
+          "match_id": "46a258c3",
+          "participants": [
+            "69f056164ca50217a2deb2f2",
+            "69f0565a4ca50217a2deb2f7",
+            "69f0560dfdeba1bf0ac84a7d",
+            "69f05629fdeba1bf0ac84a82",
+            "69f05628fdeba1bf0ac84a81",
+            "69f056124ca50217a2deb2f1",
+            "69f05604f8a204a3cc649bbc",
+            "69f05622fdeba1bf0ac84a80",
+            "69f0455ed404fa160f4c08f9",
+            "69f05602f8a204a3cc649bbb"
+          ],
+          "status": "completed",
+          "results": [
+            {
+              "bot_id": "layyana01_layyana01",
+              "bot_name": "layyana01",
+              "username": "layyana01",
+              "submission_id": "69f0455ed404fa160f4c08f9",
+              "placement": 1,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                244,
+                114,
+                182
+              ]
+            },
+            {
+              "bot_id": "owais02_owais02",
+              "bot_name": "owais02",
+              "username": "owais02",
+              "submission_id": "69f056124ca50217a2deb2f1",
+              "placement": 2,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                230,
+                126,
+                34
+              ]
+            },
+            {
+              "bot_id": "fasih03_fasih03",
+              "bot_name": "fasih03",
+              "username": "fasih03",
+              "submission_id": "69f05629fdeba1bf0ac84a82",
+              "placement": 3,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2400,
+              "color": [
+                241,
+                196,
+                15
+              ]
+            },
+            {
+              "bot_id": "fahad02_fahad02",
+              "bot_name": "fahad02",
+              "username": "fahad02",
+              "submission_id": "69f056164ca50217a2deb2f2",
+              "placement": 4,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2397,
+              "color": [
+                231,
+                76,
+                60
+              ]
+            },
+            {
+              "bot_id": "alisha01_alisha01",
+              "bot_name": "alisha01",
+              "username": "alisha01",
+              "submission_id": "69f05602f8a204a3cc649bbb",
+              "placement": 5,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2379,
+              "color": [
+                168,
+                85,
+                247
+              ]
+            },
+            {
+              "bot_id": "owais03_owais03",
+              "bot_name": "owais03",
+              "username": "owais03",
+              "submission_id": "69f0565a4ca50217a2deb2f7",
+              "placement": 6,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2239,
+              "color": [
+                46,
+                204,
+                113
+              ]
+            },
+            {
+              "bot_id": "alisha03_alisha03",
+              "bot_name": "alisha03",
+              "username": "alisha03",
+              "submission_id": "69f05622fdeba1bf0ac84a80",
+              "placement": 7,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 2226,
+              "color": [
+                236,
+                72,
+                153
+              ]
+            },
+            {
+              "bot_id": "alisha02_alisha02",
+              "bot_name": "alisha02",
+              "username": "alisha02",
+              "submission_id": "69f05628fdeba1bf0ac84a81",
+              "placement": 8,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 1984,
+              "color": [
+                155,
+                89,
+                182
+              ]
+            },
+            {
+              "bot_id": "owais04_owais04",
+              "bot_name": "owais04",
+              "username": "owais04",
+              "submission_id": "69f05604f8a204a3cc649bbc",
+              "placement": 9,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 1782,
+              "color": [
+                26,
+                188,
+                156
+              ]
+            },
+            {
+              "bot_id": "fasih01_fasih01",
+              "bot_name": "fasih01",
+              "username": "fasih01",
+              "submission_id": "69f0560dfdeba1bf0ac84a7d",
+              "placement": 10,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 1768,
+              "color": [
+                52,
+                152,
+                219
+              ]
+            }
+          ],
+          "total_turns": 2400,
+          "advanced_winners": [
+            "69f0455ed404fa160f4c08f9",
+            "69f056124ca50217a2deb2f1",
+            "69f05629fdeba1bf0ac84a82",
+            "69f056164ca50217a2deb2f2",
+            "69f05602f8a204a3cc649bbb",
+            "69f0565a4ca50217a2deb2f7",
+            "69f05622fdeba1bf0ac84a80",
+            "69f05628fdeba1bf0ac84a81"
+          ],
+          "advanced_losers": [],
+          "eliminated": [
+            "69f05604f8a204a3cc649bbc",
+            "69f0560dfdeba1bf0ac84a7d"
+          ]
+        }
+      ],
+      "status": "completed",
+      "advance_winners_count": 5,
+      "advance_losers_count": 5
+    },
+    {
+      "round_number": 3,
+      "name": "Grand Final",
+      "bracket": "final",
+      "matches": [
+        {
+          "match_id": "46a258c7",
+          "participants": [
+            "69f0564a4ca50217a2deb2f5",
+            "69f05601f8a204a3cc649bba",
+            "69f04551d404fa160f4c08f7",
+            "69f05629fdeba1bf0ac84a82",
+            "69f05602f8a204a3cc649bbb",
+            "69f0565a4ca50217a2deb2f7",
+            "69f0563cfdeba1bf0ac84a83",
+            "69f05601f8a204a3cc649bb9",
+            "69f056124ca50217a2deb2f1",
+            "69f056164ca50217a2deb2f3",
+            "69f056164ca50217a2deb2f2",
+            "69f0563e4ca50217a2deb2f4",
+            "69f05622fdeba1bf0ac84a80",
+            "69f0455ed404fa160f4c08f9",
+            "69f05622fdeba1bf0ac84a7f"
+          ],
+          "status": "completed",
+          "results": [
+            {
+              "bot_id": "fahad04_fahad04",
+              "bot_name": "fahad04",
+              "username": "fahad04",
+              "submission_id": "69f05622fdeba1bf0ac84a7f",
+              "placement": 1,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 434,
+              "color": [
+                96,
+                165,
+                250
+              ]
+            },
+            {
+              "bot_id": "alisha01_alisha01",
+              "bot_name": "alisha01",
+              "username": "alisha01",
+              "submission_id": "69f05602f8a204a3cc649bbb",
+              "placement": 2,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 434,
+              "color": [
+                155,
+                89,
+                182
+              ]
+            },
+            {
+              "bot_id": "fasih02_fasih02",
+              "bot_name": "fasih02",
+              "username": "fasih02",
+              "submission_id": "69f0563e4ca50217a2deb2f4",
+              "placement": 3,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 429,
+              "color": [
+                251,
+                191,
+                36
+              ]
+            },
+            {
+              "bot_id": "layyana01_layyana01",
+              "bot_name": "layyana01",
+              "username": "layyana01",
+              "submission_id": "69f0455ed404fa160f4c08f9",
+              "placement": 4,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 421,
+              "color": [
+                74,
+                222,
+                128
+              ]
+            },
+            {
+              "bot_id": "alisha03_alisha03",
+              "bot_name": "alisha03",
+              "username": "alisha03",
+              "submission_id": "69f05622fdeba1bf0ac84a80",
+              "placement": 5,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 421,
+              "color": [
+                248,
+                113,
+                113
+              ]
+            },
+            {
+              "bot_id": "laiba01_laiba01",
+              "bot_name": "laiba01",
+              "username": "laiba01",
+              "submission_id": "69f04551d404fa160f4c08f7",
+              "placement": 6,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 421,
+              "color": [
+                52,
+                152,
+                219
+              ]
+            },
+            {
+              "bot_id": "fahad02_fahad02",
+              "bot_name": "fahad02",
+              "username": "fahad02",
+              "submission_id": "69f056164ca50217a2deb2f2",
+              "placement": 7,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 408,
+              "color": [
+                34,
+                211,
+                238
+              ]
+            },
+            {
+              "bot_id": "fasih03_fasih03",
+              "bot_name": "fasih03",
+              "username": "fasih03",
+              "submission_id": "69f05629fdeba1bf0ac84a82",
+              "placement": 8,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 369,
+              "color": [
+                241,
+                196,
+                15
+              ]
+            },
+            {
+              "bot_id": "owais01_owais01",
+              "bot_name": "owais01",
+              "username": "owais01",
+              "submission_id": "69f0564a4ca50217a2deb2f5",
+              "placement": 9,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 350,
+              "color": [
+                231,
+                76,
+                60
+              ]
+            },
+            {
+              "bot_id": "ali04_ali04",
+              "bot_name": "ali04",
+              "username": "ali04",
+              "submission_id": "69f05601f8a204a3cc649bb9",
+              "placement": 10,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 73,
+              "color": [
+                236,
+                72,
+                153
+              ]
+            },
+            {
+              "bot_id": "fahad01_fahad01",
+              "bot_name": "fahad01",
+              "username": "fahad01",
+              "submission_id": "69f0563cfdeba1bf0ac84a83",
+              "placement": 11,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 71,
+              "color": [
+                26,
+                188,
+                156
+              ]
+            },
+            {
+              "bot_id": "owais05_owais05",
+              "bot_name": "owais05",
+              "username": "owais05",
+              "submission_id": "69f05601f8a204a3cc649bba",
+              "placement": 12,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 71,
+              "color": [
+                46,
+                204,
+                113
+              ]
+            },
+            {
+              "bot_id": "ali05_ali05",
+              "bot_name": "ali05",
+              "username": "ali05",
+              "submission_id": "69f056164ca50217a2deb2f3",
+              "placement": 13,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 69,
+              "color": [
+                168,
+                85,
+                247
+              ]
+            },
+            {
+              "bot_id": "owais02_owais02",
+              "bot_name": "owais02",
+              "username": "owais02",
+              "submission_id": "69f056124ca50217a2deb2f1",
+              "placement": 14,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 69,
+              "color": [
+                244,
+                114,
+                182
+              ]
+            },
+            {
+              "bot_id": "owais03_owais03",
+              "bot_name": "owais03",
+              "username": "owais03",
+              "submission_id": "69f0565a4ca50217a2deb2f7",
+              "placement": 15,
+              "kills": 0,
+              "damage_dealt": 0,
+              "survived_turns": 66,
+              "color": [
+                230,
+                126,
+                34
+              ]
+            }
+          ],
+          "total_turns": 434,
+          "advanced_winners": [
+            "69f05622fdeba1bf0ac84a7f"
+          ],
+          "advanced_losers": [],
+          "eliminated": [
+            "69f05602f8a204a3cc649bbb",
+            "69f0563e4ca50217a2deb2f4",
+            "69f0455ed404fa160f4c08f9",
+            "69f05622fdeba1bf0ac84a80",
+            "69f04551d404fa160f4c08f7",
+            "69f056164ca50217a2deb2f2",
+            "69f05629fdeba1bf0ac84a82",
+            "69f0564a4ca50217a2deb2f5",
+            "69f05601f8a204a3cc649bb9",
+            "69f0563cfdeba1bf0ac84a83",
+            "69f05601f8a204a3cc649bba",
+            "69f056164ca50217a2deb2f3",
+            "69f056124ca50217a2deb2f1",
+            "69f0565a4ca50217a2deb2f7"
+          ]
+        }
+      ],
+      "status": "completed",
+      "advance_winners_count": 1,
+      "advance_losers_count": 0
+    }
+  ],
+  "carried_levels": {
+    "69f056164ca50217a2deb2f3": {
+      "xp": 1254,
+      "level": 10,
+      "armorReduction": 0.45,
+      "pushDmgMult": 1.65
+    },
+    "69f04551d404fa160f4c08f7": {
+      "xp": 1379,
+      "level": 10,
+      "armorReduction": 0.45,
+      "pushDmgMult": 1.65
+    },
+    "69f05601f8a204a3cc649bb9": {
+      "xp": 1108,
+      "level": 10,
+      "armorReduction": 0.45,
+      "pushDmgMult": 1.65
+    },
+    "69f0563e4ca50217a2deb2f4": {
+      "xp": 1358,
+      "level": 10,
+      "armorReduction": 0.45,
+      "pushDmgMult": 1.65
+    },
+    "69f05606f8a204a3cc649bbd": {
+      "xp": 1072,
+      "level": 9,
+      "armorReduction": 0.4,
+      "pushDmgMult": 1.55
+    },
+    "69f0455ed404fa160f4c08f9": {
+      "xp": 785,
+      "level": 8,
+      "armorReduction": 0.35,
+      "pushDmgMult": 1.44
+    },
+    "69f056164ca50217a2deb2f2": {
+      "xp": 790,
+      "level": 8,
+      "armorReduction": 0.35,
+      "pushDmgMult": 1.44
+    },
+    "69f056124ca50217a2deb2f1": {
+      "xp": 743,
+      "level": 8,
+      "armorReduction": 0.35,
+      "pushDmgMult": 1.44
+    },
+    "69f05622fdeba1bf0ac84a80": {
+      "xp": 712,
+      "level": 7,
+      "armorReduction": 0.3,
+      "pushDmgMult": 1.35
+    },
+    "69f05602f8a204a3cc649bbb": {
+      "xp": 746,
+      "level": 8,
+      "armorReduction": 0.35,
+      "pushDmgMult": 1.44
+    },
+    "69f0564a4ca50217a2deb2f5": {
+      "xp": 1195,
+      "level": 10,
+      "armorReduction": 0.45,
+      "pushDmgMult": 1.65
+    },
+    "69f05601f8a204a3cc649bba": {
+      "xp": 1054,
+      "level": 9,
+      "armorReduction": 0.4,
+      "pushDmgMult": 1.55
+    },
+    "69f05622fdeba1bf0ac84a7f": {
+      "xp": 1302,
+      "level": 10,
+      "armorReduction": 0.45,
+      "pushDmgMult": 1.65
+    },
+    "69f04557d404fa160f4c08f8": {
+      "xp": 1096,
+      "level": 9,
+      "armorReduction": 0.4,
+      "pushDmgMult": 1.55
+    },
+    "69f0563cfdeba1bf0ac84a83": {
+      "xp": 1296,
+      "level": 10,
+      "armorReduction": 0.45,
+      "pushDmgMult": 1.65
+    },
+    "69f0565a4ca50217a2deb2f7": {
+      "xp": 666,
+      "level": 7,
+      "armorReduction": 0.3,
+      "pushDmgMult": 1.35
+    },
+    "69f05604f8a204a3cc649bbc": {
+      "xp": 553,
+      "level": 6,
+      "armorReduction": 0.25,
+      "pushDmgMult": 1.28
+    },
+    "69f0560dfdeba1bf0ac84a7d": {
+      "xp": 552,
+      "level": 6,
+      "armorReduction": 0.25,
+      "pushDmgMult": 1.28
+    },
+    "69f05628fdeba1bf0ac84a81": {
+      "xp": 548,
+      "level": 6,
+      "armorReduction": 0.25,
+      "pushDmgMult": 1.28
+    },
+    "69f05629fdeba1bf0ac84a82": {
+      "xp": 742,
+      "level": 8,
+      "armorReduction": 0.35,
+      "pushDmgMult": 1.44
+    }
+  },
+  "competition_phase": "completed",
+  "round_configs": [
+    {
+      "round_number": 1,
+      "coding_time_minutes": 20,
+      "target_playback_seconds": 120,
+      "winners_per_match": 5,
+      "losers_per_match": 5
+    },
+    {
+      "round_number": 2,
+      "coding_time_minutes": 20,
+      "target_playback_seconds": 120,
+      "winners_per_match": 5,
+      "losers_per_match": 0
+    },
+    {
+      "round_number": 3,
+      "coding_time_minutes": 25,
+      "target_playback_seconds": 180,
+      "winners_per_match": 1,
+      "losers_per_match": 0
+    }
+  ],
+  "submissions_locked": false,
+  "coding_deadline": null
+}
