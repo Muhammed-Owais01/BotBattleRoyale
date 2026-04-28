@@ -5,7 +5,7 @@ const BOT_CHARACTERS: string[] = [
   'bandit', 'bandit_blue', 'bandit_dark', 'bandit_gold',
   'dwarf', 'dwarf_blue', 'dwarf_dark', 'dwarf_gold',
   'dwarf_mage', 'dwarf_mage_blue', 'dwarf_mage_dark', 'dwarf_mage_gold',
-  'female_barbarian', 'female_bar_blue', 'female_bar_dark', 'female_bar_gold',
+  'female_barbarian', 'female_barbarian_blue', 'female_barbarian_dark', 'female_barbarian_gold',
   'female_knight', 'female_knight_blue', 'female_knight_dark', 'female_knight_gold',
   'female_war_cleric', 'female_war_cleric_blue', 'female_war_cleric_dark', 'female_war_cleric_gold',
   'female_winter_barbarian', 'female_winter_barbarian_blue', 'female_winter_barbarian_dark', 'female_winter_barbarian_gold',

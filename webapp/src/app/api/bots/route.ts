@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { findUserById, getUserSubmissions, createSubmission, deactivateUserBots, submissionToDict } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { loadBotFromCode } from '@/lib/game-engine';
-import { getActiveCompetition } from '@/lib/tournament';
+import { getActiveCompetition, phaseRoundNumber } from '@/lib/tournament';
 import { ALL_SKILL_ACTIONS } from '@/lib/skill-tree';
 
 async function getUser(req: Request) {
@@ -41,6 +41,8 @@ export async function POST(req: Request) {
   }
 
   const botName = user.username;
+  const roundNumber = activeComp ? phaseRoundNumber(activeComp.competition_phase ?? 'setup') : undefined;
+  const tournamentId = activeComp?.id;
 
   // Validate
   try {
@@ -67,7 +69,11 @@ export async function POST(req: Request) {
   }
 
   await deactivateUserBots(user.id);
-  const submission = await createSubmission(user.id, botName, code);
+  const submission = await createSubmission(user.id, botName, code, {
+    tournament_id: tournamentId,
+    round_number: roundNumber,
+    submission_source: 'user',
+  });
   const dict = await submissionToDict(submission);
   return NextResponse.json({ bot: dict, message: 'Bot submitted successfully!' }, { status: 201 });
 }

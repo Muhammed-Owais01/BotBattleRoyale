@@ -24,6 +24,9 @@ export interface BotSubmissionDoc {
   submitted_at: Date;
   updated_at: Date;
   is_active: boolean;
+  tournament_id?: string;
+  round_number?: number;
+  submission_source?: 'user' | 'auto';
   username?: string;
 }
 
@@ -139,7 +142,12 @@ export function userToSafe(u: UserDoc & { id: string }) {
 }
 
 // ── BotSubmission operations ────────────────────────────────────
-export async function createSubmission(userId: string, botName: string, code: string) {
+export async function createSubmission(
+  userId: string,
+  botName: string,
+  code: string,
+  meta: { tournament_id?: string; round_number?: number; submission_source?: 'user' | 'auto' } = {},
+) {
   const db = await getDb();
   const now = new Date();
   const doc: Omit<BotSubmissionDoc, '_id' | 'id'> = {
@@ -149,6 +157,9 @@ export async function createSubmission(userId: string, botName: string, code: st
     submitted_at: now,
     updated_at: now,
     is_active: true,
+    tournament_id: meta.tournament_id,
+    round_number: meta.round_number,
+    submission_source: meta.submission_source,
   };
   const result = await db.collection('bot_submissions').insertOne(doc);
   return idStr({ ...doc, _id: result.insertedId } as any);
@@ -241,6 +252,9 @@ export async function submissionToDict(s: BotSubmissionDoc & { id: string }) {
     submitted_at: s.submitted_at instanceof Date ? s.submitted_at.toISOString() : String(s.submitted_at),
     updated_at: s.updated_at instanceof Date ? s.updated_at.toISOString() : String(s.updated_at),
     is_active: s.is_active,
+    tournament_id: s.tournament_id ?? null,
+    round_number: typeof s.round_number === 'number' ? s.round_number : null,
+    submission_source: s.submission_source ?? null,
     username: user?.username ?? null,
   };
 }
@@ -264,6 +278,94 @@ export async function getAllCompetitions(limit?: number) {
   if (limit) cursor = cursor.limit(limit);
   const docs = await cursor.toArray();
   return docs.map(idStr);
+}
+
+function buildSubmissionQuery(options?: {
+  includeInactive?: boolean;
+  roundNumber?: number;
+  tournamentId?: string;
+  userId?: string;
+}) {
+  const query: Record<string, unknown> = {};
+  if (!options?.includeInactive) {
+    query.is_active = true;
+  }
+  if (typeof options?.roundNumber === 'number') {
+    query.round_number = options.roundNumber;
+  }
+  if (options?.tournamentId) {
+    query.tournament_id = options.tournamentId;
+  }
+  if (options?.userId) {
+    query.user_id = options.userId;
+  }
+  return query;
+}
+
+export async function getSubmissions(options?: {
+  includeInactive?: boolean;
+  roundNumber?: number;
+  tournamentId?: string;
+  userId?: string;
+}) {
+  const db = await getDb();
+  const query = buildSubmissionQuery(options);
+  const docs = await db.collection<BotSubmissionDoc>('bot_submissions')
+    .find(query)
+    .sort({ updated_at: -1 })
+    .toArray();
+
+  const enriched = [];
+  for (const d of docs) {
+    const s = idStr(d);
+    const user = await findUserById(s.user_id);
+    s.username = user?.username ?? undefined;
+    enriched.push(s);
+  }
+  return enriched;
+}
+
+export async function getSubmissionsPage(
+  page: number,
+  limit: number,
+  options?: {
+    includeInactive?: boolean;
+    roundNumber?: number;
+    tournamentId?: string;
+    userId?: string;
+  }
+) {
+  const db = await getDb();
+  const safePage = Math.max(1, Math.floor(page));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const skip = (safePage - 1) * safeLimit;
+  const query = buildSubmissionQuery(options);
+
+  const [total, docs] = await Promise.all([
+    db.collection<BotSubmissionDoc>('bot_submissions').countDocuments(query),
+    db.collection<BotSubmissionDoc>('bot_submissions')
+      .find(query)
+      .sort({ updated_at: -1 })
+      .skip(skip)
+      .limit(safeLimit)
+      .toArray(),
+  ]);
+
+  const enriched = [];
+  for (const d of docs) {
+    const s = idStr(d);
+    const user = await findUserById(s.user_id);
+    s.username = user?.username ?? undefined;
+    enriched.push(s);
+  }
+
+  return {
+    submissions: enriched,
+    total,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+  };
 }
 
 export function competitionToDict(c: CompetitionDoc & { id: string }) {

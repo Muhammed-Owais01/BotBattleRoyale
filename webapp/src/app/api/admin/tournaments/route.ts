@@ -86,6 +86,11 @@ async function fetchOnlineUserIds(authHeader: string | null): Promise<Set<string
   }
 }
 
+function normalizeDefaultBotName(name: string): string {
+  const base = (name || 'bot').replace(/(_default)+$/i, '');
+  return `${base}_default`;
+}
+
 /** GET /api/admin/tournaments — list all tournaments */
 export async function GET(req: Request) {
   const admin = await requireAdmin(req);
@@ -265,28 +270,87 @@ export async function POST(req: Request) {
     if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
 
     const onlineUserIds = await fetchOnlineUserIds(req.headers.get('Authorization'));
+    const onlineCheckFailed = onlineUserIds === null;
+    const phase = tournament.competition_phase ?? 'setup';
+    const roundNumber = phaseRoundNumber(phase);
+    const allowAutoAdd = phase === 'setup' || phase === 'round_1_coding';
+    const activeSubs = await getActiveSubmissions();
+    const activeByUser = new Map(activeSubs.map(s => [s.user_id, s]));
+    const existingUserIds = new Set(tournament.participants.map(p => p.user_id));
 
     // Auto-submit default code for participants without active submissions
     const autoSubmitted: string[] = [];
     const offlineSkipped: string[] = [];
+    const autoAdded: string[] = [];
+
+    // Auto-add logged-in users without submissions (Round 1 only)
+    if (!onlineCheckFailed && allowAutoAdd) {
+      for (const userId of onlineUserIds) {
+        if (existingUserIds.has(userId)) continue;
+        const user = await findUserById(userId);
+        if (!user || user.is_admin) continue;
+
+        const activeSub = activeByUser.get(userId);
+        if (activeSub) {
+          tournament.participants.push({
+            submission_id: activeSub.id,
+            bot_name: activeSub.bot_name,
+            username: activeSub.username ?? user.username,
+            user_id: userId,
+            bracket: 'pending',
+          });
+        } else {
+          await deactivateUserBots(user.id);
+          const newSub = await createSubmission(user.id, normalizeDefaultBotName(user.username), BOT_TEMPLATE, {
+            tournament_id: tournament_id,
+            round_number: roundNumber || undefined,
+            submission_source: 'auto',
+          });
+          tournament.participants.push({
+            submission_id: newSub.id,
+            bot_name: newSub.bot_name,
+            username: user.username,
+            user_id: userId,
+            bracket: 'pending',
+          });
+          autoSubmitted.push(user.username);
+        }
+
+        existingUserIds.add(userId);
+        autoAdded.push(user.username);
+      }
+    }
+
     for (const p of tournament.participants) {
       if (p.bracket === 'eliminated') continue;
-      const sub = await findSubmissionById(p.submission_id);
-      if (!sub || !sub.is_active) {
-        if (!onlineUserIds || !onlineUserIds.has(p.user_id)) {
-          offlineSkipped.push(p.username);
-          continue;
+      const activeSub = activeByUser.get(p.user_id);
+      if (activeSub) {
+        if (p.submission_id !== activeSub.id) {
+          p.submission_id = activeSub.id;
+          p.bot_name = activeSub.bot_name;
         }
-        // Find the user and create a default submission
-        const user = await findUserById(p.user_id);
-        if (user) {
-          await deactivateUserBots(user.id);
-          const newSub = await createSubmission(user.id, `${p.bot_name}_default`, BOT_TEMPLATE);
-          // Update participant's submission_id to the new one
-          p.submission_id = newSub.id;
-          p.bot_name = `${p.bot_name}_default`;
-          autoSubmitted.push(p.username);
-        }
+        continue;
+      }
+
+      if (onlineCheckFailed || !onlineUserIds?.has(p.user_id)) {
+        offlineSkipped.push(p.username);
+        continue;
+      }
+
+      // Find the user and create a default submission
+      const user = await findUserById(p.user_id);
+      if (user) {
+        await deactivateUserBots(user.id);
+        const defaultName = normalizeDefaultBotName(p.bot_name || user.username);
+        const newSub = await createSubmission(user.id, defaultName, BOT_TEMPLATE, {
+          tournament_id: tournament_id,
+          round_number: roundNumber || undefined,
+          submission_source: 'auto',
+        });
+        // Update participant's submission_id to the new one
+        p.submission_id = newSub.id;
+        p.bot_name = defaultName;
+        autoSubmitted.push(p.username);
       }
     }
 
@@ -303,7 +367,9 @@ export async function POST(req: Request) {
     return NextResponse.json({
       tournament: updated,
       auto_submitted: autoSubmitted,
+      auto_added: autoAdded,
       offline_skipped: offlineSkipped,
+      online_check_failed: onlineCheckFailed,
     });
   }
 

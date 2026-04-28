@@ -16,8 +16,7 @@ const GameRenderer = dynamic(() => import('@/components/GameRenderer'), { ssr: f
 export default function AdminPage() {
   const { user, token, loading: authLoading } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<'submissions' | 'users' | 'competitions'>('submissions');
-  const [submissions, setSubmissions] = useState<any[]>([]);
+  const [tab, setTab] = useState<'users' | 'competitions'>('users');
   const [users, setUsers] = useState<any[]>([]);
   const [competitions, setCompetitions] = useState<any[]>([]);
   const [runningComp, setRunningComp] = useState(false);
@@ -34,12 +33,10 @@ export default function AdminPage() {
     if (!token) return;
     setLoading(true);
     try {
-      const [subRes, usrRes, compRes] = await Promise.all([
-        fetch('/api/admin/submissions', { headers: headers() }),
+      const [usrRes, compRes] = await Promise.all([
         fetch('/api/admin/users', { headers: headers() }),
         fetch('/api/admin/competitions', { headers: headers() }),
       ]);
-      if (subRes.ok) { const d = await subRes.json(); setSubmissions(d.submissions ?? []); }
       if (usrRes.ok) { const d = await usrRes.json(); setUsers(d.users ?? []); }
       if (compRes.ok) { const d = await compRes.json(); setCompetitions(d.competitions ?? []); }
 
@@ -149,7 +146,6 @@ export default function AdminPage() {
   }
 
   const tabs = [
-    { key: 'submissions' as const, label: 'Submissions', icon: FileCode, count: submissions.length },
     { key: 'users' as const, label: 'Users', icon: Users, count: users.length },
     { key: 'competitions' as const, label: 'Competitions', icon: Trophy, count: competitions.length },
   ];
@@ -177,6 +173,20 @@ export default function AdminPage() {
         </button>
       </div>
 
+      {/* Submissions Archive Link */}
+      <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
+        <div className="flex-1">
+          <h2 className="font-pixel text-sm text-mc-textPrimary mb-1 flex items-center gap-2">
+            <FileCode className="w-5 h-5 text-mc-gold" /> Submissions Archive
+          </h2>
+          <p className="text-sm text-mc-textMuted">View Round 1/2/3 submission history, download snapshots, filter by tournament.</p>
+        </div>
+        <button onClick={() => router.push('/admin/submissions')}
+          className="mc-btn mc-btn-gold flex items-center gap-2">
+          <FileCode className="w-4 h-4" /> Open Submissions
+        </button>
+      </div>
+
       {/* Map Editor Link */}
       <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
         <div className="flex-1">
@@ -195,9 +205,9 @@ export default function AdminPage() {
       <div className="bg-mc-cobble mc-block-border mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4 p-6">
         <div className="flex-1">
           <h2 className="font-pixel text-sm text-mc-textPrimary mb-1">Quick Competition</h2>
-          <p className="text-sm text-mc-textMuted">{submissions.length} active bots — runs all in a single match</p>
+          <p className="text-sm text-mc-textMuted">Runs all active bots in a single match.</p>
         </div>
-        <button onClick={runCompetition} disabled={runningComp || submissions.length < 2}
+        <button onClick={runCompetition} disabled={runningComp}
           className="mc-btn mc-btn-gold flex items-center gap-2 disabled:opacity-50">
           {runningComp ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
           {runningComp ? 'Running...' : 'Run Now'}
@@ -322,29 +332,6 @@ export default function AdminPage() {
         </div>
       ) : (
         <>
-          {tab === 'submissions' && (
-            <div className="space-y-3">
-              {submissions.length === 0 ? (
-                <p className="text-mc-textMuted text-center py-8 font-mono">No active submissions</p>
-              ) : submissions.map((s: any) => (
-                <div key={s.id} className="bg-mc-stone mc-block-border p-4 flex items-center gap-4 hover:shadow-mc-glow transition-all">
-                  <img
-                    src={getBotSpritePath(s.bot_name ?? 'unknown')}
-                    alt={s.bot_name ?? 'unknown'}
-                    width={28}
-                    height={28}
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="font-mono text-sm text-mc-textPrimary">{s.bot_name}</div>
-                    <div className="text-xs text-mc-textMuted">by {s.username} • {new Date(s.submitted_at).toLocaleDateString()}</div>
-                  </div>
-                  {s.is_active && <span className="font-pixel text-xs px-2 py-0.5 bg-mc-black mc-block-border text-mc-grass">ACTIVE</span>}
-                </div>
-              ))}
-            </div>
-          )}
-
           {tab === 'users' && (
             <div className="overflow-x-auto bg-mc-cobble mc-block-border">
               <table className="w-full text-sm">

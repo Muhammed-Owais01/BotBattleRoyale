@@ -37,6 +37,9 @@ interface BotSubmission {
   code?: string;
   is_active: boolean;
   submitted_at: string;
+  tournament_id?: string | null;
+  round_number?: number | null;
+  submission_source?: 'user' | 'auto' | null;
 }
 
 interface GameResult {
@@ -237,7 +240,7 @@ export default function PlaygroundPage() {
   };
 
   const loadLiveSubmissionCode = () => {
-    const liveSubmission = bots.find((bot) => bot.is_active);
+    const liveSubmission = bots.find((bot) => bot.is_active) ?? bots[0];
     if (!liveSubmission) {
       toast.error('No live bot submission found');
       return;

@@ -461,8 +461,14 @@ export default function TournamentPage() {
       if (data.auto_submitted?.length > 0) {
         toast.success(`Default code auto-submitted for: ${data.auto_submitted.join(', ')}`);
       }
+      if (data.auto_added?.length > 0) {
+        toast.success(`Auto-added participants: ${data.auto_added.join(', ')}`);
+      }
       if (data.offline_skipped?.length > 0) {
         toast(`Auto-submit skipped (offline): ${data.offline_skipped.join(', ')}`);
+      }
+      if (data.online_check_failed) {
+        toast.error('Online check failed — auto-submission skipped for safety');
       }
       return data;
     } catch (e: any) {
