@@ -5,9 +5,10 @@ function getCommonStateDocs() {
   return `   *   turn: number,                     // Current turn
    *   arenaSize: [59, 39],              // Overall grid dimensions
    *   arenaBounds: { minX, maxX, minY, maxY },
+  *   dangerZone: { cx, cy, safeRadius }, // Circular safe zone (outside = red zone damage)
    *   walls: [[x,y], ...],             
    *   obstacles: { "x,y": { type, hp } },
-   *   items: { "x,y": { type, inDangerZone } }, // health, shield, speed, damage, magnet, chest / chest_empty (collectables), etc.
+  *   items: { "x,y": { type, inDangerZone } }, // inDangerZone is computed from dangerZone circle
    *   marker: { x, y, radius } | null, // Special coordinate marker (when active)
    *   myBot: {
    *     id, position: [x, y], health, shieldHp, stunned, itemsCollected, xp, level, armor,
