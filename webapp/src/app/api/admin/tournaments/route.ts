@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { findUserById, getActiveSubmissions, findSubmissionById, cleanupOldLiveMatches, createSubmission, deactivateUserBots } from '@/lib/models';
+import { findUserById, getActiveSubmissions, getLatestSubmissionsByUserIds, findSubmissionById, cleanupOldLiveMatches, createSubmission, deactivateUserBots } from '@/lib/models';
 import { verifyToken, getTokenFromHeaders } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import {
@@ -23,6 +23,7 @@ import {
   removeFromMatch,
   resetMatch,
   removeParticipantFull,
+  addDraftToMatch,
 } from '@/lib/tournament';
 import type { RoundConfig } from '@/lib/tournament';
 import { BOT_TEMPLATE } from '@/lib/bot-template';
@@ -86,9 +87,17 @@ async function fetchOnlineUserIds(authHeader: string | null): Promise<Set<string
   }
 }
 
-function normalizeDefaultBotName(name: string): string {
-  const base = (name || 'bot').replace(/(_default)+$/i, '');
-  return `${base}_default`;
+function normalizeDefaultBotName(_name: string): string {
+  const adjectives = [
+    'ember', 'silent', 'iron', 'dusty', 'crimson', 'frost', 'wild', 'shadow', 'gold', 'storm',
+  ];
+  const nouns = [
+    'fox', 'raven', 'golem', 'spark', 'blade', 'wanderer', 'emberling', 'warden', 'seer', 'rook',
+  ];
+  const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
+  const noun = nouns[Math.floor(Math.random() * nouns.length)];
+  const suffix = Math.floor(Math.random() * 900 + 100);
+  return `npc_${adj}_${noun}_${suffix}`;
 }
 
 /** GET /api/admin/tournaments — list all tournaments */
@@ -428,9 +437,10 @@ export async function POST(req: Request) {
     const tournament = await getTournament(tournament_id);
     if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
 
-    // Update each participant's submission to their latest active one
-    const active = await getActiveSubmissions();
-    const activeByUser = new Map(active.map(s => [s.user_id, s]));
+    // Update each participant's submission to their latest submission (by updated_at)
+    const userIds = tournament.participants.map(p => p.user_id).filter(Boolean);
+    const latest = await getLatestSubmissionsByUserIds(userIds);
+    const activeByUser = new Map(latest.map(s => [s.user_id, s]));
 
     // Build old->new submission_id mapping for updating match references
     const idMapping = new Map<string, string>();
@@ -449,6 +459,7 @@ export async function POST(req: Request) {
     // NEW: If we are in setup or coding phase of the first round, auto-add new users who submitted code
     const phase = tournament.competition_phase ?? 'setup';
     if (phase === 'setup' || phase === 'round_1_coding') {
+      const active = await getActiveSubmissions();
       for (const sub of active) {
         if (!existingUserIds.has(sub.user_id)) {
           tournament.participants.push({
@@ -513,6 +524,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'tournament_id, round_number, match_id, submission_id required' }, { status: 400 });
     }
     const tournament = await addToMatch(tournament_id, round_number, match_id, submission_id);
+    await publishTournamentState(tournament);
+    return NextResponse.json({ tournament });
+  }
+
+  if (action === 'add_draft_to_match') {
+    const { tournament_id, round_number, match_id, submission_id, participant_name } = body;
+    if (!tournament_id || !round_number || !match_id || !submission_id || !participant_name) {
+      return NextResponse.json({ error: 'tournament_id, round_number, match_id, submission_id, participant_name required' }, { status: 400 });
+    }
+    const tournament = await addDraftToMatch(tournament_id, round_number, match_id, submission_id, participant_name);
     await publishTournamentState(tournament);
     return NextResponse.json({ tournament });
   }

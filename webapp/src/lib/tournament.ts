@@ -32,6 +32,8 @@ export interface TournamentParticipant {
   user_id: string;
   /** Current bracket: 'winners' | 'losers' | 'eliminated' | 'pending' (initial) */
   bracket: 'winners' | 'losers' | 'eliminated' | 'pending';
+  /** Optional: for draft clones, points to the original submission code */
+  code_submission_id?: string;
 }
 
 export interface MatchResult {
@@ -718,6 +720,53 @@ export async function removeFromMatch(
 
   match.participants = match.participants.filter(id => id !== submissionId);
   return updateTournament(tournamentId, { rounds: tournament.rounds });
+}
+
+/** Add a drafted participant (clone with random NPC name) to a match */
+export async function addDraftToMatch(
+  tournamentId: string,
+  roundNumber: number,
+  matchId: string,
+  submissionId: string,
+  randomName: string,
+) {
+  const tournament = await getTournament(tournamentId);
+  if (!tournament) throw new Error('Tournament not found');
+
+  const round = tournament.rounds.find(r => r.round_number === roundNumber);
+  if (!round) throw new Error('Round not found');
+
+  const match = round.matches.find(m => m.match_id === matchId);
+  if (!match) throw new Error('Match not found');
+  if (match.status === 'completed') throw new Error('Cannot modify a completed match');
+
+  // Find the original participant to get their user info
+  const originalParticipant = tournament.participants.find(p => p.submission_id === submissionId);
+  if (!originalParticipant) throw new Error('Participant not found');
+
+  // Create a new participant entry with the random name
+  const draftParticipantId = `draft_${randomName}_${Date.now()}`;
+  const draftParticipant: any = {
+    submission_id: draftParticipantId,
+    bot_name: randomName,
+    username: randomName,
+    user_id: originalParticipant.user_id,
+    bracket: originalParticipant.bracket,
+    code_submission_id: submissionId, // Reference to the original code
+  };
+
+  // Add the new participant to the tournament
+  tournament.participants.push(draftParticipant);
+
+  // Add to the match
+  if (!match.participants.includes(draftParticipantId)) {
+    match.participants.push(draftParticipantId);
+  }
+
+  return updateTournament(tournamentId, {
+    participants: tournament.participants,
+    rounds: tournament.rounds,
+  });
 }
 
 /** Reset a completed match back to pending (to re-run it) */

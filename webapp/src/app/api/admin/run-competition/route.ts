@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   try {
     const game = new HeadlessGame();
     for (const sub of activeBots) {
-      const botId = `${sub.username ?? 'unknown'}_${sub.bot_name}`;
+      const botId = sub.bot_name || sub.username || 'unknown';
       game.addBotFromCode(sub.code, botId);
     }
     const result = game.runFull(3);

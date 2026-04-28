@@ -1637,11 +1637,15 @@ export class HeadlessGame {
     this.obstacles.forEach((v, k) => {
       obsObj[k] = { type: v.type, hp: v.hp, ...(v.direction ? { direction: v.direction } : {}) };
     });
+    const { x: centerX, y: centerY } = this.getDangerZoneCenter();
+    const safeRadius = this.getDangerSafeRadius();
     const itemsObj: Record<string, any> = {};
     this.items.forEach((v, k) => {
       const [ix, iy] = k.split(',').map(Number);
-      const inDanger = ix < this.bounds.minX || ix > this.bounds.maxX ||
-                       iy < this.bounds.minY || iy > this.bounds.maxY;
+      const dx = ix - centerX;
+      const dy = iy - centerY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const inDanger = dist > safeRadius;
       itemsObj[k] = { type: v.type, inDangerZone: inDanger };
     });
 
@@ -1732,6 +1736,7 @@ export class HeadlessGame {
       turn: this.turn,
       arenaSize: [GRID_W, GRID_H],
       arenaBounds: { minX: this.bounds.minX, maxX: this.bounds.maxX, minY: this.bounds.minY, maxY: this.bounds.maxY },
+      dangerZone: { cx: centerX, cy: centerY, safeRadius },
       walls: [...this.walls].map(k => k.split(',').map(Number) as [number, number]),
       obstacles: obsObj,
       items: itemsObj,

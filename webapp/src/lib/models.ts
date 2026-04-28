@@ -230,6 +230,31 @@ export async function getActiveSubmissionsPage(page: number, limit: number) {
   };
 }
 
+export async function getLatestSubmissionsByUserIds(userIds: string[]) {
+  if (userIds.length === 0) return [];
+  const db = await getDb();
+  const docs = await db.collection<BotSubmissionDoc>('bot_submissions')
+    .find({ user_id: { $in: userIds } })
+    .sort({ updated_at: -1 })
+    .toArray();
+
+  const seen = new Set<string>();
+  const latest: (BotSubmissionDoc & { id: string })[] = [];
+  for (const d of docs) {
+    if (seen.has(d.user_id)) continue;
+    seen.add(d.user_id);
+    latest.push(idStr(d));
+  }
+
+  const enriched = [];
+  for (const s of latest) {
+    const user = await findUserById(s.user_id);
+    s.username = user?.username ?? undefined;
+    enriched.push(s);
+  }
+  return enriched;
+}
+
 export async function findSubmissionById(subId: string) {
   const db = await getDb();
   const doc = await db.collection<BotSubmissionDoc>('bot_submissions')

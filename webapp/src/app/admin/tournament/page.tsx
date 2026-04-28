@@ -122,6 +122,30 @@ function formatReplayTimestamp(turn: number): string {
   return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${tenths}`;
 }
 
+function sampleRandom<T>(items: T[], count: number): T[] {
+  const pool = [...items];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+function generateRandomBotName(): string {
+  const adjectives = [
+    'ember', 'silent', 'iron', 'dusty', 'crimson', 'frost', 'wild', 'shadow', 'gold', 'storm',
+    'swift', 'brave', 'keen', 'bold', 'sharp', 'bright', 'dark', 'fierce', 'swift', 'quick',
+  ];
+  const animals = [
+    'fox', 'raven', 'wolf', 'eagle', 'bear', 'tiger', 'shark', 'hawk', 'viper', 'drake',
+    'lynx', 'serpent', 'cobra', 'falcon', 'rogue', 'phantom', 'wraith', 'specter', 'imp', 'daemon',
+  ];
+  const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
+  const animal = animals[Math.floor(Math.random() * animals.length)];
+  const suffix = Math.floor(Math.random() * 900 + 100);
+  return `npc_${adj}_${animal}_${suffix}`;
+}
+
 export default function TournamentPage() {
   const { user, token, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -175,6 +199,12 @@ export default function TournamentPage() {
   // Edit round config state
   const [editingConfig, setEditingConfig] = useState(false);
   const [editConfigs, setEditConfigs] = useState<RoundConfig[]>([]);
+
+  // Manual random draft state
+  const [randomDraftCount, setRandomDraftCount] = useState(2);
+  const [randomDraftBracket, setRandomDraftBracket] = useState<'all' | 'winners' | 'losers'>('all');
+  const [randomDraft, setRandomDraft] = useState<Array<{ participant: Participant; randomName: string }>>([]);
+  const [randomDraftOnlyUnassigned, setRandomDraftOnlyUnassigned] = useState(true);
 
   useEffect(() => {
     if (!viewingMatch) {
@@ -494,14 +524,68 @@ export default function TournamentPage() {
     }
   };
 
+  const drawRandomDraft = () => {
+    if (!currentRoundObj) return;
+    if (draftPool.length === 0) {
+      toast.error('No available participants in this pool.');
+      return;
+    }
+    const safeCount = Math.max(1, Math.min(randomDraftCount, draftPool.length));
+    if (safeCount < randomDraftCount) {
+      toast(`Only ${draftPool.length} available — picking ${safeCount}.`);
+    }
+    const selectedParticipants = sampleRandom(draftPool, safeCount);
+    const drafted = selectedParticipants.map(p => ({
+      participant: p,
+      randomName: generateRandomBotName(),
+    }));
+    setRandomDraft(drafted);
+  };
+
+  const placeDraftParticipant = async (originalSubmissionId: string, matchId: string, randomName: string) => {
+    await addToMatchAction(currentRound, matchId, originalSubmissionId, 'add_draft_to_match', randomName);
+    setRandomDraft(prev => prev.filter(d => d.participant.submission_id !== originalSubmissionId));
+  };
+
+  useEffect(() => {
+    if (!activeTournament) {
+      setRandomDraft([]);
+      return;
+    }
+    const phase = activeTournament.competition_phase ?? 'setup';
+    const roundNumber = phase.includes('1') ? 1 : phase.includes('2') ? 2 : phase.includes('3') ? 3 : 0;
+    const roundObj = activeTournament.rounds.find(r => r.round_number === roundNumber);
+    if (!roundObj) {
+      setRandomDraft([]);
+      return;
+    }
+    const assigned = new Set(roundObj.matches.flatMap(m => m.participants));
+    const eligibleIds = new Set(
+      activeTournament.participants
+        .filter(p => p.bracket !== 'eliminated')
+        .map(p => p.submission_id),
+    );
+    const unassignedIds = new Set(
+      activeTournament.participants
+        .filter(p => p.bracket !== 'eliminated' && !assigned.has(p.submission_id))
+        .map(p => p.submission_id),
+    );
+    const allowedIds = randomDraftOnlyUnassigned ? unassignedIds : eligibleIds;
+    setRandomDraft(prev => prev.filter(d => allowedIds.has(d.participant.submission_id)));
+  }, [activeTournament, randomDraftOnlyUnassigned]);
+
   // Manual match management
   const createMatch = (roundNumber: number) => doAction('create_match', { round_number: roundNumber });
   const deleteMatchAction = (roundNumber: number, matchId: string) => {
     if (!confirm('Delete this match?')) return;
     doAction('delete_match', { round_number: roundNumber, match_id: matchId });
   };
-  const addToMatchAction = (roundNumber: number, matchId: string, submissionId: string) => {
-    doAction('add_to_match', { round_number: roundNumber, match_id: matchId, submission_id: submissionId });
+  const addToMatchAction = async (roundNumber: number, matchId: string, submissionId: string, actionType: string = 'add_to_match', participantName: string = '') => {
+    const payload: any = { round_number: roundNumber, match_id: matchId, submission_id: submissionId };
+    if (actionType === 'add_draft_to_match') {
+      payload.participant_name = participantName;
+    }
+    await doAction(actionType, payload);
     setAddingToMatch(null);
   };
   const removeFromMatchAction = (roundNumber: number, matchId: string, submissionId: string) => {
@@ -727,7 +811,7 @@ export default function TournamentPage() {
 
   const getParticipantName = (subId: string): string => {
     const p = activeTournament?.participants.find(p => p.submission_id === subId);
-    if (p) return `${p.username}/${p.bot_name}`;
+    if (p) return p.bot_name || p.username || 'unknown';
     return subId.slice(0, 8);
   };
 
@@ -986,6 +1070,25 @@ export default function TournamentPage() {
     return 'mixed';
   };
 
+  const assignedIds = new Set(currentRoundObj?.matches.flatMap(m => m.participants) ?? []);
+  const unassignedParticipants = currentRoundObj
+    ? t.participants.filter(p => p.bracket !== 'eliminated' && !assignedIds.has(p.submission_id))
+    : [];
+  const eligibleParticipants = t.participants.filter(p => p.bracket !== 'eliminated');
+  const draftBasePool = randomDraftOnlyUnassigned ? unassignedParticipants : eligibleParticipants;
+  const draftPool = currentRound === 2 && randomDraftBracket !== 'all'
+    ? draftBasePool.filter(p => p.bracket === randomDraftBracket)
+    : draftBasePool;
+  const draftMatchOptions = currentRoundObj
+    ? currentRoundObj.matches
+      .map((match, idx) => ({ match, index: idx + 1 }))
+      .filter(({ match }) => match.status === 'pending')
+      .filter(({ match }) => {
+        if (currentRound !== 2 || randomDraftBracket === 'all') return true;
+        return getMatchBracketType(match) === randomDraftBracket;
+      })
+    : [];
+
   return (
     <div className="max-w-[1600px] mx-auto px-4 py-6 font-mono">
       {/* Header */}
@@ -1239,7 +1342,7 @@ export default function TournamentPage() {
                     style={{ imageRendering: 'pixelated' }}
                   />
                   <div className="flex-1 min-w-0">
-                    <span className="text-xs font-mono text-mc-textPrimary truncate">{p.username}/{p.bot_name}</span>
+                    <span className="text-xs font-mono text-mc-textPrimary truncate">{p.bot_name || p.username || 'unknown'}</span>
                   </div>
                   <button onClick={() => removeParticipant(p.submission_id)}
                     className="text-mc-cobbleLight hover:text-mc-redstone transition-colors" title="Remove from competition">
@@ -1323,36 +1426,129 @@ export default function TournamentPage() {
             )}
           </div>
 
-          {/* Participants not in any match (unassigned pool) */}
-          {currentRoundObj && (() => {
-            const assignedIds = new Set(currentRoundObj.matches.flatMap(m => m.participants));
-            const unassigned = t.participants.filter(p =>
-              p.bracket !== 'eliminated' && !assignedIds.has(p.submission_id)
-            );
-            if (unassigned.length === 0) return null;
-            return (
-              <div className="bg-mc-stone mc-block-border p-3">
-                <h3 className="font-pixel text-xs text-mc-textMuted mb-2 flex items-center gap-2">
-                  <Users className="w-3 h-3" /> Unassigned Participants ({unassigned.length})
+          {currentRoundObj && (
+            <div className="bg-mc-stone mc-block-border p-3">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-pixel text-xs text-mc-textMuted flex items-center gap-2">
+                  <Shuffle className="w-3 h-3" /> Random Draft (manual placement)
                 </h3>
-                <p className="text-xs text-mc-textMuted mb-2">These participants are not in any match. Use &quot;+ Add&quot; on a match to assign them.</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {unassigned.map(p => (
-                    <span key={p.submission_id} className="font-mono text-xs px-1.5 py-0.5 mc-block-border bg-mc-black text-mc-textMuted">
+                <span className="text-xs text-mc-textMuted">Pool: {draftPool.length} available</span>
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label className="block text-xs text-mc-textMuted mb-0.5">Pick count</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={randomDraftCount}
+                    onChange={e => setRandomDraftCount(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-24 bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1"
+                  />
+                </div>
+                <label className="text-xs text-mc-textMuted flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={randomDraftOnlyUnassigned}
+                    onChange={e => setRandomDraftOnlyUnassigned(e.target.checked)}
+                  />
+                  Only unassigned
+                </label>
+                {currentRound === 2 && (
+                  <div>
+                    <label className="block text-xs text-mc-textMuted mb-0.5">Bracket pool</label>
+                    <select
+                      value={randomDraftBracket}
+                      onChange={e => setRandomDraftBracket(e.target.value as 'all' | 'winners' | 'losers')}
+                      className="bg-mc-black mc-block-border-inset text-mc-textPrimary font-mono text-xs px-2 py-1"
+                    >
+                      <option value="all">All eligible</option>
+                      <option value="winners">Winners</option>
+                      <option value="losers">Losers</option>
+                    </select>
+                  </div>
+                )}
+                <button
+                  onClick={drawRandomDraft}
+                  disabled={draftPool.length === 0}
+                  className="mc-btn mc-btn-gold !py-1 !px-3 !text-xs flex items-center gap-1 disabled:opacity-50"
+                >
+                  <Shuffle className="w-3 h-3" /> Pick Random
+                </button>
+                {randomDraft.length > 0 && (
+                  <button
+                    onClick={() => setRandomDraft([])}
+                    className="mc-btn mc-btn-red !py-1 !px-2 !text-xs"
+                  >
+                    Clear Draft
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-mc-textMuted mt-2">
+                Uses current participants. Enable &quot;Only unassigned&quot; to avoid moving bots already in matches.
+              </p>
+
+              {randomDraft.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {randomDraft.map(({ participant: p, randomName }) => (
+                    <div key={p.submission_id} className="flex flex-wrap items-center gap-2 bg-mc-black mc-block-border px-2 py-1">
                       <img
                         src={getBotSpritePath(p.bot_name ?? 'unknown')}
                         alt={p.bot_name ?? 'unknown'}
                         width={16}
                         height={16}
-                        style={{ imageRendering: 'pixelated', display: 'inline-block', verticalAlign: 'middle', marginRight: 4 }}
+                        style={{ imageRendering: 'pixelated' }}
                       />
-                      {p.username}/{p.bot_name}
-                    </span>
+                      <span className="text-xs font-mono text-mc-textPrimary">{randomName}</span>
+                      <span className="text-[10px] text-mc-textMuted italic">({p.username})</span>
+                      <span className={`font-pixel text-[10px] ${p.bracket === 'winners' ? 'text-mc-gold' : p.bracket === 'losers' ? 'text-mc-dirt' : 'text-mc-textMuted'}`}>
+                        {p.bracket}
+                      </span>
+                      <div className="flex flex-wrap gap-1 ml-auto">
+                        {draftMatchOptions.length === 0 ? (
+                          <span className="text-xs text-mc-textMuted italic">No pending matches available</span>
+                        ) : (
+                          draftMatchOptions.map(({ match, index }) => (
+                            <button
+                              key={match.match_id}
+                              onClick={() => void placeDraftParticipant(p.submission_id, match.match_id, randomName)}
+                              className="mc-btn !py-0.5 !px-2 !text-[10px]"
+                            >
+                              Match {index}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
                   ))}
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* Participants not in any match (unassigned pool) */}
+          {currentRoundObj && unassignedParticipants.length > 0 && (
+            <div className="bg-mc-stone mc-block-border p-3">
+              <h3 className="font-pixel text-xs text-mc-textMuted mb-2 flex items-center gap-2">
+                <Users className="w-3 h-3" /> Unassigned Participants ({unassignedParticipants.length})
+              </h3>
+              <p className="text-xs text-mc-textMuted mb-2">These participants are not in any match. Use &quot;+ Add&quot; on a match to assign them.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {unassignedParticipants.map(p => (
+                  <span key={p.submission_id} className="font-mono text-xs px-1.5 py-0.5 mc-block-border bg-mc-black text-mc-textMuted">
+                    <img
+                      src={getBotSpritePath(p.bot_name ?? 'unknown')}
+                      alt={p.bot_name ?? 'unknown'}
+                      width={16}
+                      height={16}
+                      style={{ imageRendering: 'pixelated', display: 'inline-block', verticalAlign: 'middle', marginRight: 4 }}
+                    />
+                    {p.bot_name || p.username || 'unknown'}
+                  </span>
+                ))}
               </div>
-            );
-          })()}
+            </div>
+          )}
 
           {/* Matches */}
           {currentRoundObj ? (
@@ -1644,7 +1840,7 @@ export default function TournamentPage() {
                         'bg-mc-textMuted'
                     }`} />
                   <div className="flex-1 min-w-0">
-                    <span className="text-xs font-mono text-mc-textPrimary truncate">{p.username}/{p.bot_name}</span>
+                    <span className="text-xs font-mono text-mc-textPrimary truncate">{p.bot_name || p.username || 'unknown'}</span>
                   </div>
                   <span className={`font-pixel text-xs ${p.bracket === 'winners' ? 'text-mc-gold' :
                     p.bracket === 'losers' ? 'text-mc-dirt' :
@@ -2064,7 +2260,7 @@ function CompMatchCard({
                       height={14}
                       style={{ imageRendering: 'pixelated' }}
                     />
-                    <span className="truncate">{p.username}/{p.bot_name}</span>
+                    <span className="truncate">{p.bot_name || p.username || 'unknown'}</span>
                     <span className={`ml-auto font-pixel ${p.bracket === 'winners' ? 'text-mc-gold' : p.bracket === 'losers' ? 'text-mc-dirt' : 'text-mc-textMuted'}`}>
                       {p.bracket}
                     </span>
@@ -2107,7 +2303,7 @@ function CompMatchCard({
                     height={16}
                     style={{ imageRendering: 'pixelated' }}
                   />
-                  {p.username}/{p.bot_name}
+                  {p.bot_name || p.username || 'unknown'}
                   <span className={`font-pixel text-xs ml-1 ${p.bracket === 'winners' ? 'text-mc-gold' :
                     p.bracket === 'losers' ? 'text-mc-dirt' : 'text-mc-textMuted'
                     }`}>({p.bracket})</span>
@@ -2196,7 +2392,7 @@ function CompMatchCard({
                           height={18}
                           style={{ imageRendering: 'pixelated', display: 'inline-block', marginRight: 4, verticalAlign: 'middle' }}
                         />
-                        {r.username}/{r.bot_name}
+                        {r.bot_name || r.username || 'unknown'}
                       </td>
                       <td className="text-right px-2 py-1 text-mc-redstone">{r.kills}</td>
                       <td className="text-right px-2 py-1 text-mc-goldDark">{r.damage_dealt}</td>

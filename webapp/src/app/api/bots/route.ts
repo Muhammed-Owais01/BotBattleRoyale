@@ -51,6 +51,7 @@ export async function POST(req: Request) {
       turn: 1, arenaSize: [59, 39], walls: [],
       obstacles: {}, items: {},
       arenaBounds: { minX: 0, maxX: 59, minY: 0, maxY: 39 },
+      dangerZone: { cx: 29, cy: 19, safeRadius: 30 },
       pulse: { active: false, radius: 0, speed: 0.8, damage: 0.5 },
       phase: 'battle' as const,
       tunnel: undefined,

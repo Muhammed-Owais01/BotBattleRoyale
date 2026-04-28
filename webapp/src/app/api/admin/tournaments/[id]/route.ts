@@ -144,26 +144,34 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     );
 
     for (const subId of match.participants) {
-      const sub = await findSubmissionById(subId);
+      // Check if this is a draft participant (has code_submission_id reference)
+      const tournamentParticipant = tournament.participants.find(p => p.submission_id === subId);
+      const codeSubmissionId = tournamentParticipant?.code_submission_id || subId;
+
+      const sub = await findSubmissionById(codeSubmissionId);
       if (!sub || !sub.is_active) {
         console.error(
           `[Tournament ${tournamentId}] R${round_number} Match ${match_id}: ` +
-          `Submission ${subId} not found or inactive. Did you forget to lock submissions?`
+          `Submission ${codeSubmissionId} (referenced by ${subId}) not found or inactive. Did you forget to lock submissions?`
         );
         return NextResponse.json(
           {
-            error: `Submission ${subId} not found or inactive. ` +
+            error: `Submission ${codeSubmissionId} not found or inactive. ` +
               `Ensure lockSubmissions was called before running matches.`,
           },
           { status: 400 }
         );
       }
       const user = await findUserById(sub.user_id);
-      const botId = `${user?.username ?? 'unknown'}_${sub.bot_name}`;
+      // For draft participants, use their random display name; otherwise use standard display
+      const displayName = tournamentParticipant && tournamentParticipant.code_submission_id
+        ? tournamentParticipant.bot_name // Use the random NPC name for draft participants
+        : ((sub.submission_source === 'auto' ? sub.bot_name : (user?.username ?? sub.bot_name)) || 'unknown');
+      const botId = displayName;
       botEntries.push({ code: sub.code, botId });
       participantMap.set(botId, {
         bot_name: sub.bot_name,
-        username: user?.username ?? 'unknown',
+        username: displayName,
         submission_id: subId,
         user_id: sub.user_id,
       });

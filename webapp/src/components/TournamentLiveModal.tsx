@@ -50,6 +50,24 @@ export default function TournamentLiveModal() {
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const clearAutoClose = useCallback(() => {
+    if (autoCloseRef.current) {
+      clearTimeout(autoCloseRef.current);
+      autoCloseRef.current = null;
+    }
+  }, []);
+
+  const closeModal = useCallback((dismissMatch: boolean) => {
+    clearAutoClose();
+    setLiveData(prev => {
+      if (prev && dismissMatch) markDismissed(prev.match_id);
+      return null;
+    });
+    setCompleted(false);
+    setPlaybackReady(false);
+    setCountdown(null);
+  }, [clearAutoClose]);
+
   const fetchLive = useCallback(async () => {
     if (!token || !user) return;
     if (user.is_admin) return;
@@ -129,21 +147,17 @@ export default function TournamentLiveModal() {
   // When replay finishes, show completion message then auto-close
   const handleReplayComplete = useCallback(() => {
     setCompleted(true);
+    clearAutoClose();
     autoCloseRef.current = setTimeout(() => {
-      setLiveData(prev => {
-        if (prev) markDismissed(prev.match_id);
-        return null;
-      });
-      setCompleted(false);
-      setPlaybackReady(false);
+      closeModal(true);
     }, 4000);
-  }, []);
+  }, [clearAutoClose, closeModal]);
 
   useEffect(() => {
     return () => {
-      if (autoCloseRef.current) clearTimeout(autoCloseRef.current);
+      clearAutoClose();
     };
-  }, []);
+  }, [clearAutoClose]);
 
   if (!liveData || !liveData.frames?.length) return null;
 
@@ -161,9 +175,17 @@ export default function TournamentLiveModal() {
               <Zap className="w-3 h-3" /> SPAWN PHASE
             </span>
           </div>
-          <span className="font-pixel text-xs text-mc-textMuted flex items-center gap-1">
-            <Lock className="w-3 h-3" /> Auto-closes when phase ends
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-pixel text-xs text-mc-textMuted flex items-center gap-1">
+              <Lock className="w-3 h-3" /> Auto-closes when phase ends
+            </span>
+            <button
+              onClick={() => closeModal(true)}
+              className="mc-btn mc-btn-red !py-1 !px-3 !text-xs"
+            >
+              Close
+            </button>
+          </div>
         </div>
 
         {/* Info / Completion / Countdown Bar */}
