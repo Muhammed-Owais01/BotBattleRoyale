@@ -21,6 +21,7 @@ const log = (message: string, details?: Record<string, unknown>) => {
 
 const app = new Hono();
 const state = new RealtimeState(config.redisUrl);
+const onlineUsers = new Map<string, number>();
 
 app.use('*', logger());
 app.use('*', cors({
@@ -44,6 +45,18 @@ app.get('/realtime/tournament/:id/snapshot', async (c) => {
   const tournamentId = c.req.param('id');
   const snapshot = await state.getTournamentSnapshot(tournamentId);
   return c.json({ tournamentId, snapshot });
+});
+
+app.get('/realtime/online-users', async (c) => {
+  const auth = c.req.header('Authorization');
+  const token = extractBearerToken(auth);
+  if (!token) return c.json({ error: 'Unauthorized' }, 401);
+
+  const payload = await verifyJwt(token, config.jwtSecret);
+  if (!payload) return c.json({ error: 'Unauthorized' }, 401);
+
+  const userIds = await state.getOnlineUsers();
+  return c.json({ user_ids: userIds, count: userIds.length });
 });
 
 const internalPublish = async (event: RealtimeEvent, io: SocketIOServer) => {
@@ -224,6 +237,13 @@ io.on('connection', async (socket) => {
   log('socket connected', { socketId: socket.id, userId });
   socket.join(`user:${userId}`);
 
+  const prevCount = onlineUsers.get(userId) ?? 0;
+  const nextCount = prevCount + 1;
+  onlineUsers.set(userId, nextCount);
+  if (nextCount === 1) {
+    await state.addOnlineUser(userId);
+  }
+
   // Immediately push latest competition state so users see current phase without refresh.
   const competition = await state.getCompetitionSnapshot();
   if (competition) {
@@ -275,6 +295,14 @@ io.on('connection', async (socket) => {
 
   socket.on('disconnect', (reason) => {
     log('socket disconnected', { socketId: socket.id, userId, reason });
+    const prevCount = onlineUsers.get(userId) ?? 0;
+    const nextCount = prevCount - 1;
+    if (nextCount <= 0) {
+      onlineUsers.delete(userId);
+      void state.removeOnlineUser(userId);
+    } else {
+      onlineUsers.set(userId, nextCount);
+    }
   });
 });
 

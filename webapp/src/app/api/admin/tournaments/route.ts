@@ -68,6 +68,24 @@ async function publishTournamentState(tournament: any) {
   ]);
 }
 
+async function fetchOnlineUserIds(authHeader: string | null): Promise<Set<string> | null> {
+  const baseUrl = process.env.REALTIME_BACKEND_URL;
+  if (!baseUrl || !authHeader) return null;
+
+  try {
+    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/realtime/online-users`, {
+      headers: { Authorization: authHeader },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data.user_ids)) return null;
+    return new Set(data.user_ids.map((id: unknown) => String(id)));
+  } catch {
+    return null;
+  }
+}
+
 /** GET /api/admin/tournaments — list all tournaments */
 export async function GET(req: Request) {
   const admin = await requireAdmin(req);
@@ -246,12 +264,19 @@ export async function POST(req: Request) {
     const tournament = await getTournament(tournament_id);
     if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
 
+    const onlineUserIds = await fetchOnlineUserIds(req.headers.get('Authorization'));
+
     // Auto-submit default code for participants without active submissions
     const autoSubmitted: string[] = [];
+    const offlineSkipped: string[] = [];
     for (const p of tournament.participants) {
       if (p.bracket === 'eliminated') continue;
       const sub = await findSubmissionById(p.submission_id);
       if (!sub || !sub.is_active) {
+        if (!onlineUserIds || !onlineUserIds.has(p.user_id)) {
+          offlineSkipped.push(p.username);
+          continue;
+        }
         // Find the user and create a default submission
         const user = await findUserById(p.user_id);
         if (user) {
@@ -275,7 +300,11 @@ export async function POST(req: Request) {
 
     const updated = await getTournament(tournament_id);
     await publishTournamentState(updated);
-    return NextResponse.json({ tournament: updated, auto_submitted: autoSubmitted });
+    return NextResponse.json({
+      tournament: updated,
+      auto_submitted: autoSubmitted,
+      offline_skipped: offlineSkipped,
+    });
   }
 
   if (action === 'start_matches_phase') {

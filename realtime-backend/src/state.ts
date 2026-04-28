@@ -58,6 +58,18 @@ export class RealtimeState {
     return raw ? JSON.parse(raw) : null;
   }
 
+  async addOnlineUser(userId: string) {
+    await this.redis.sadd('rt:users:online', userId);
+  }
+
+  async removeOnlineUser(userId: string) {
+    await this.redis.srem('rt:users:online', userId);
+  }
+
+  async getOnlineUsers(): Promise<string[]> {
+    return this.redis.smembers('rt:users:online');
+  }
+
   async close() {
     await this.redis.quit();
   }
