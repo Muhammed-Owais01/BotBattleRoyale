@@ -58,12 +58,25 @@ function estimateSerializedBytes(value: unknown): number {
   }
 }
 
+function isTntCriticalFrame(frame: any): boolean {
+  if (!frame || typeof frame !== 'object') return false;
+
+  if (Array.isArray(frame.bombs) && frame.bombs.length > 0) return true;
+
+  if (Array.isArray(frame.events)) {
+    return frame.events.some((evt: any) => evt?.type === 'bomb_spawn' || evt?.type === 'bomb_explode');
+  }
+
+  return false;
+}
+
 function downsampleFrames(frames: any[], stride: number): any[] {
   if (!Array.isArray(frames) || frames.length <= 2 || stride <= 1) return frames;
   const sampled: any[] = [];
   for (let i = 0; i < frames.length; i++) {
-    if (i % stride === 0 || i === frames.length - 1) {
-      sampled.push(frames[i]);
+    const frame = frames[i];
+    if (i % stride === 0 || i === frames.length - 1 || isTntCriticalFrame(frame)) {
+      sampled.push(frame);
     }
   }
   return sampled;

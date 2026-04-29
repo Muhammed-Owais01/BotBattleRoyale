@@ -165,6 +165,7 @@ const EVENT_SOUND_PATH_CANDIDATES: Record<EventSoundId, string[]> = {
   tnt_explosion: [
     '/sounds/explosion.ogg',
     '/sounds/Explosion1.ogg',
+    '/sounds/Minecraft%20TNT%20Explosion%20Sound%20Effect!.mp3',
     '/explosion.ogg',
     '/Explosion1.ogg',
   ],
@@ -3266,6 +3267,25 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 }
                 particleLayer.addChild(blastGfx);
                 state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 90, maxLife: 90 });
+              }
+              if (evt.type === 'bomb_spawn' && evt.pos) {
+                void playEventOneShot('tnt_trigger');
+              }
+              if (evt.type === 'bomb_explode' && evt.pos) {
+                void playEventOneShot('tnt_explosion');
+                const bx = evt.pos[0] * CELL + CELL / 2;
+                const by = evt.pos[1] * CELL + CELL / 2;
+                state.particles.push(...createParticles(particleLayer, bx, by, 0xffaa33, 22, 5.2, 52));
+                state.particles.push(...createParticles(particleLayer, bx, by, 0xff5500, 12, 3.2, 36));
+                state.shakeX = (Math.random() - 0.5) * 9;
+                state.shakeY = (Math.random() - 0.5) * 9;
+
+                const blastGfx = new Graphics();
+                blastGfx.circle(bx, by, CELL * 1.6).fill({ color: 0xff6b00, alpha: 0.42 });
+                blastGfx.circle(bx, by, CELL * 1.0).fill({ color: 0xffcc66, alpha: 0.35 });
+                blastGfx.circle(bx, by, CELL * 0.45).fill({ color: 0xffffff, alpha: 0.55 });
+                particleLayer.addChild(blastGfx);
+                state.blastMarks.push({ x: bx, y: by, gfx: blastGfx, life: 72, maxLife: 72 });
               }
               if (evt.type === 'creeper_killed' && evt.pos) {
                 const kx = evt.pos[0] * CELL + CELL / 2;
