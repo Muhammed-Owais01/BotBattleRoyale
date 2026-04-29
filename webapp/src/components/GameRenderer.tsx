@@ -883,6 +883,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
     shakeY: 0,
     lastStaticFrame: -1,
     lastVfxFrame: -1,
+    // Tracks whether vfx sounds for a given frame were already played
+    lastVfxPlayedFrame: -1,
   });
 
   const MAX_PARTICLES = 200;
@@ -3384,7 +3386,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
         }
 
         // Detect bot deaths and bot-vs-bot damage from events
-        if (t > 0.5 && state.lastVfxFrame === state.frameIndex) {
+        // Ensure sounds are only played once per frame using `lastVfxPlayedFrame`.
+        if (t > 0.5 && state.lastVfxFrame === state.frameIndex && state.lastVfxPlayedFrame !== state.frameIndex) {
           // Play damage sound when a bot pushes/hits another bot
           if (frame.events) {
             for (const evt of frame.events) {
@@ -3410,6 +3413,9 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               }
             }
           }
+
+          // Mark vfx/sounds for this frame as played so we don't replay repeatedly
+          state.lastVfxPlayedFrame = state.frameIndex;
         }
       };
 
@@ -3677,6 +3683,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
       stateRef.current.blastMarks = [];
       stateRef.current.lastStaticFrame = -1;
       stateRef.current.lastVfxFrame = -1;
+      stateRef.current.lastVfxPlayedFrame = -1;
       if (vfxEngine) vfxEngine.destroy();
     };
   }, [theme, lavaEventActive, tntEventActive, playEventOneShot, routeAbilitySoundEvent, stopAbilityLoopSounds, stopLavaSoundNow, updateTempestLoopPlayback]); // Only recreate Pixi app if theme changes or on mount. frames are tracked via Ref.
