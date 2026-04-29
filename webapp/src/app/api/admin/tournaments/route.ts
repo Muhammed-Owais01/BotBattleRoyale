@@ -568,10 +568,11 @@ export async function POST(req: Request) {
     const tournament = await getTournament(tournament_id);
     if (!tournament) return NextResponse.json({ error: 'Tournament not found' }, { status: 404 });
 
+    const isDuringTournament = tournament.status !== 'completed';
     const roundIdx = tournament.rounds.findIndex(r => r.round_number === round_number);
     if (roundIdx === -1) return NextResponse.json({ error: 'Round not found' }, { status: 404 });
 
-    // Reset round to setup status and clear results
+    // Clear specified round and all later rounds
     const round = tournament.rounds[roundIdx];
     round.status = 'setup';
     for (const match of round.matches) {
@@ -583,8 +584,10 @@ export async function POST(req: Request) {
       match.eliminated = undefined;
     }
 
-    // Reset participant brackets to 'pending' if they were only in this round
-    // (or restore to previous round outcome if available)
+    // Remove all rounds after this one
+    tournament.rounds = tournament.rounds.slice(0, roundIdx + 1);
+
+    // Reset participant brackets to match the round before this one
     if (round_number === 1) {
       // R1 rollback: reset all to pending
       for (const p of tournament.participants) {
@@ -594,7 +597,7 @@ export async function POST(req: Request) {
       // Later round rollback: revert to previous round's outcomes
       const prevRound = tournament.rounds.find(r => r.round_number === round_number - 1);
       if (prevRound && prevRound.status === 'completed') {
-        // Restore brackets based on previous round
+        // Restore brackets based on previous round results
         for (const p of tournament.participants) {
           for (const m of prevRound.matches) {
             if (m.advanced_winners?.includes(p.submission_id)) {
@@ -609,9 +612,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // Remove all rounds after this one
-    tournament.rounds = tournament.rounds.slice(0, roundIdx + 1);
-
     await updateTournament(tournament_id, {
       rounds: tournament.rounds,
       participants: tournament.participants,
@@ -619,7 +619,7 @@ export async function POST(req: Request) {
 
     const updated = await getTournament(tournament_id);
     await publishTournamentState(updated);
-    return NextResponse.json({ tournament: updated, message: `Rolled back to Round ${round_number}` });
+    return NextResponse.json({ tournament: updated, message: isDuringTournament ? `Rolled back to Round ${round_number - 1}` : `Rolled back to Round ${round_number - 1}` });
   }
 
   if (action === 'edit_match_participants') {

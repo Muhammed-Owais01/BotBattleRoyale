@@ -598,7 +598,11 @@ export default function TournamentPage() {
 
   // ── Manual Control Actions ──
   const rollbackRound = async (roundNumber: number) => {
-    if (!confirm(`Rollback Round ${roundNumber}? This will clear all results and reset participants.`)) return;
+    const t = activeTournament;
+    const msg = t?.status === 'completed'
+      ? `Rollback Round ${roundNumber}? This will clear round ${roundNumber} and restore to the previous round's bracket state.`
+      : `Rollback Round ${roundNumber}? This will restart the round.`;
+    if (!confirm(msg)) return;
     await doAction('rollback_round', { round_number: roundNumber });
   };
 
@@ -1304,10 +1308,12 @@ export default function TournamentPage() {
                   Proceed to Matches
                 </button>
               )}
-              <button onClick={() => rollbackRound(currentRound)} disabled={!!actionLoading}
-                className="mc-btn mc-btn-redstone flex items-center gap-2 disabled:opacity-50">
-                <RotateCcw className="w-4 h-4" /> Move Back To Round {currentRound}
-              </button>
+              {(t.status === 'completed' || currentRound > 1) && (
+                <button onClick={() => rollbackRound(currentRound)} disabled={!!actionLoading}
+                  className="mc-btn mc-btn-redstone flex items-center gap-2 disabled:opacity-50">
+                  <RotateCcw className="w-4 h-4" /> {t.status === 'completed' ? `Rollback Round ${currentRound}` : `Rollback to Round ${currentRound - 1}`}
+                </button>
+              )}
             </div>
             {codingTimeLeft === '00:00' && !t.submissions_locked && (
               <p className="font-pixel text-xs text-mc-redstone mt-3 animate-pulse">
@@ -1404,10 +1410,10 @@ export default function TournamentPage() {
                 </button>
               </>
             )}
-            {currentRoundObj && (
+            {currentRoundObj && (t.status === 'completed' || currentRound > 1) && (
               <button onClick={() => rollbackRound(currentRound)} disabled={!!actionLoading}
                 className="mc-btn mc-btn-redstone flex items-center gap-2 disabled:opacity-50">
-                <RotateCcw className="w-3 h-3" /> Move Back To Round {currentRound}
+                <RotateCcw className="w-3 h-3" /> {t.status === 'completed' ? `Rollback Round ${currentRound}` : `Rollback to Round ${currentRound - 1}`}
               </button>
             )}
             {allMatchesDone && currentRound < 3 && (
@@ -2108,10 +2114,13 @@ function CompMatchCard({
     roundAdvanceLosers,
   ]);
 
-  // Participants available to add (not in this match, not eliminated)
+  // Participants available to add: unassigned, not in any match, not eliminated
+  const assignedInRound = new Set(
+    allMatches.flatMap(m => m.participants)
+  );
   const availableToAdd = participants.filter(p =>
     p.bracket !== 'eliminated' &&
-    !match.participants.includes(p.submission_id)
+    !assignedInRound.has(p.submission_id)
   );
 
   return (
