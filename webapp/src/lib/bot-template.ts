@@ -143,6 +143,8 @@ class Bot {
     const b = gameState.arenaBounds;
     if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) return false;
 
+    const k = this.key(x, y);
+
     // Walls and other bots are hard-blocked
     if (this.wallSet.has(k)) return false;
     if (this.botSet.has(k)) return false;
