@@ -2251,10 +2251,12 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
             for (const bomb of frame.bombs) {
               const bx = bomb.x * CELL + CELL / 2;
               const by = bomb.y * CELL + CELL / 2;
+              // Keep fuse value consistent for rendering (inverse: higher fuse = less visible damage, lower fuse = more visible damage)
               const fuseProgress = Math.max(0, Math.min(1, (4 - bomb.fuse) / 4));
               const flashSpeed = 8 + fuseProgress * 18;
               const flash = Math.max(0, Math.sin(globalTime * flashSpeed));
-              const pulseScale = 0.96 + flash * (0.08 + fuseProgress * 0.22);
+              // Improved pulse scale: start at 1.0 (full size) and maintain visibility throughout fuse
+              const pulseScale = 1.0 + flash * (0.15 + fuseProgress * 0.25);
 
               // Different colors for blessed vs regular TNT
               const isBlessed = bomb.isBlessed ?? false;
@@ -2262,8 +2264,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               const tntTint = isBlessed ? 0x66aaff : 0xffffff;    // Blue tint for blessed TNT
 
               const warningRing = new Graphics();
-              warningRing.circle(bx, by, CELL * (0.52 + flash * 0.18));
-              warningRing.stroke({ color: ringColor, width: 2 + fuseProgress * 2, alpha: 0.35 + flash * 0.35 });
+              warningRing.circle(bx, by, CELL * (0.52 + flash * 0.25));
+              warningRing.stroke({ color: ringColor, width: 2 + fuseProgress * 2, alpha: 0.5 + flash * 0.35 });
               projectileLayer.addChild(warningRing);
 
               if (tntTexture) {
@@ -2273,7 +2275,8 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
                 sp.height = CELL * 0.95 * pulseScale;
                 sp.x = bx;
                 sp.y = by;
-                sp.alpha = 0.88 + flash * 0.12;
+                // Improved alpha: start at 1.0 (fully visible) for entire fuse duration
+                sp.alpha = 1.0 - flash * 0.1;
                 sp.tint = tntTint;  // Apply blue tint for blessed TNT
                 projectileLayer.addChild(sp);
               } else {
@@ -2291,7 +2294,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               const fuseText = new Text({
                 text: `${Math.max(0, bomb.fuse)}`,
                 style: new TextStyle({
-                  fontSize: 11,
+                  fontSize: 12,
                   fill: isBlessed ? 0x66ccff : 0xffe066,  // Light blue text for blessed TNT
                   fontWeight: 'bold',
                   fontFamily: 'monospace',
@@ -2300,7 +2303,7 @@ export default function GameRenderer({ frames, results, onComplete, theme = 'mos
               fuseText.anchor.set(0.5, 1);
               fuseText.x = bx;
               fuseText.y = by - CELL * 0.45;
-              fuseText.alpha = 0.8 + flash * 0.2;
+              fuseText.alpha = 0.95 + flash * 0.05;
               projectileLayer.addChild(fuseText);
             }
           }

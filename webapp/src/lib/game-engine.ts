@@ -139,7 +139,7 @@ const SPIDER_RESPAWN_INTERVAL = 50;
 const SPIDER_MAX_COUNT = 3;
 
 // ── Bomb Live Event System ────────────────────────────────────
-const BOMB_SPAWN_INTERVAL = 10;
+const BOMB_SPAWN_INTERVAL = 7;
 const BOMB_FUSE_TURNS = 4;
 const BOMB_MAX_ACTIVE = 10;
 const BOMB_EXPLOSION_RADIUS = 2;
@@ -1975,6 +1975,16 @@ export class HeadlessGame {
       }
     }
 
+    // ── Activate TNT Event at Scheduled Turn ──
+    if (
+      this.cfg.bombEventActive &&
+      !this.tntEventActive &&
+      this.turn >= this.scheduledLiveEventStartTurn
+    ) {
+      this.tntEventActive = true;
+      debugLog(`🎆 TNT EVENT ACTIVATED at turn ${this.turn}`);
+    }
+
     if (
       this.cfg.lavaEventDurationTurns > 0 &&
       this.cfg.lavaEventActive &&
@@ -3537,7 +3547,8 @@ export class HeadlessGame {
       this.turn >= this.nextBombSpawnTurn &&
       this.bombs.length < this.cfg.bombMaxActive
     ) {
-      const spawnedBomb = this.spawnBomb(true);
+      // Spawn randomly across the map (false = random, not near bots)
+      const spawnedBomb = this.spawnBomb(false);
       spawnedBombId = spawnedBomb?.id ?? null;
       this.nextBombSpawnTurn = spawnedBomb
         ? this.turn + this.cfg.bombSpawnIntervalTurns
@@ -3560,8 +3571,17 @@ export class HeadlessGame {
       bomb.fuse--;
       debugLog(`  ⏱️  Bomb ${bomb.id}: fuse ${bomb.fuse + 1} -> ${bomb.fuse}`);
       if (bomb.fuse <= 0) {
-        this.explodeBomb(bomb);
-        this.bombs.splice(i, 1);
+        // Check if any bot is in range before actually exploding
+        const hasBotsInRange = this.bots.some(b => b.alive && Math.abs(b.x - bomb.x) + Math.abs(b.y - bomb.y) <= BOMB_EXPLOSION_RADIUS);
+        if (hasBotsInRange || bomb.fuse <= -2) {
+          // Explode if: bot is in range OR we're 2+ turns past the scheduled explosion (safety check to prevent infinite waiting)
+          this.explodeBomb(bomb);
+          this.bombs.splice(i, 1);
+        } else {
+          // No bots in range, extend the fuse temporarily
+          debugLog(`  🔄 Bomb ${bomb.id}: No bots in range, extending fuse...`);
+          bomb.fuse = 1; // Reset to 1 so it continues checking next turn
+        }
       }
     }
   }
@@ -3593,26 +3613,7 @@ export class HeadlessGame {
       return bomb;
     };
 
-    if (preferNearBots) {
-      const aliveBots = shuffled(this.bots.filter(b => b.alive));
-      const offsets: [number, number][] = shuffled([
-        [1, 0], [-1, 0], [0, 1], [0, -1],
-        [1, 1], [-1, -1], [1, -1], [-1, 1],
-        [2, 0], [-2, 0], [0, 2], [0, -2],
-        [2, 1], [2, -1], [-2, 1], [-2, -1],
-        [1, 2], [-1, 2], [1, -2], [-1, -2],
-      ]);
-
-      for (const bot of aliveBots) {
-        for (const [dx, dy] of offsets) {
-          const x = bot.x + dx;
-          const y = bot.y + dy;
-          if (!canSpawnAt(x, y)) continue;
-          return buildBomb(x, y);
-        }
-      }
-    }
-
+    // Spawn randomly across the map
     for (let attempts = 0; attempts < 300; attempts++) {
       const x = randInt(2, GRID_W - 3);
       const y = randInt(2, GRID_H - 3);
