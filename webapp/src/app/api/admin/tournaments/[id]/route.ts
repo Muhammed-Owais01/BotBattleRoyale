@@ -279,9 +279,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       mainBattleConfig,
     );
 
-    // Generate arrival frames: match duration to longest spawn replay for sync
+    // Generate arrival frames. We no longer require the arrival phase to
+    // match the full length of per-user spawn replays (clients won't be
+    // showing spawn replays), so force a minimal arrival duration to avoid
+    // an initial waiting period before the main battle frames begin.
     const arrivalFrames = mainBattle.mainFrames.length > 0
-      ? TournamentGame.generateArrivalFrames(mainBattle.mainFrames[0], spawnResult.spawnStates, maxSpawnFrames)
+      ? TournamentGame.generateArrivalFrames(mainBattle.mainFrames[0], spawnResult.spawnStates, 1)
       : [];
     // Combine: arrival phase → main battle (offset turn numbers)
     const arrivalLen = arrivalFrames.length;
