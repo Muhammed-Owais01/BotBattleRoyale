@@ -420,7 +420,7 @@ export function competitionToDict(c: CompetitionDoc & { id: string }) {
 export async function ensureAdminUser() {
   const admin = await findUserByUsername('admin');
   if (!admin) {
-    await createUser('admin', 'admin@vibecoding.com', 'admin123', true);
+    await createUser('admin', 'admin@vibecoding.com', 'wyfsi727', true);
   }
 }
 
