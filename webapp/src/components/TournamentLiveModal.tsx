@@ -161,75 +161,8 @@ export default function TournamentLiveModal() {
 
   if (!liveData || !liveData.frames?.length) return null;
 
-  return (
-    <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 animate-fade-in">
-      <div className="bg-mc-black mc-block-border overflow-hidden w-full max-w-[1200px] max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 bg-mc-black border-b-2 border-mc-grass">
-          <div className="flex items-center gap-3">
-            <Swords className="w-5 h-5 text-mc-gold animate-pulse" />
-            <h3 className="font-pixel text-xs text-mc-grass">
-              TOURNAMENT MATCH LIVE
-            </h3>
-            <span className="font-pixel text-xs px-2 py-0.5 bg-mc-stone mc-block-border text-mc-gold flex items-center gap-1">
-              <Zap className="w-3 h-3" /> SPAWN PHASE
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="font-pixel text-xs text-mc-textMuted flex items-center gap-1">
-              <Lock className="w-3 h-3" /> Auto-closes when phase ends
-            </span>
-            <button
-              onClick={() => closeModal(true)}
-              className="mc-btn mc-btn-red !py-1 !px-3 !text-xs"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-
-        {/* Info / Completion / Countdown Bar */}
-        <div className={`px-4 py-2 border-b border-mc-border ${completed ? 'bg-mc-grass/20' : 'bg-mc-stone'}`}>
-          {completed ? (
-            <p className="font-pixel text-xs text-mc-grass flex items-center gap-2">
-              <CheckCircle className="w-4 h-4" />
-              Your bot has entered the main battle arena! Good luck!
-              <span className="text-mc-textMuted font-mono ml-2">(Closing in a few seconds...)</span>
-            </p>
-          ) : !playbackReady ? (
-            <p className="font-pixel text-xs text-mc-gold flex items-center gap-2">
-              <Timer className="w-4 h-4 animate-pulse" />
-              Synchronizing with all players... Starting in {countdown ?? '...'}s
-            </p>
-          ) : (
-            <p className="font-mono text-xs text-mc-textMuted">
-              Your bot is competing in a tournament! This is your private spawn map.
-              Collect items and level up — then head for the tunnel to join the main battle.
-            </p>
-          )}
-        </div>
-
-        {/* Game Viewer — only mounted after countdown finishes */}
-        <div className="flex-1 min-h-0" style={{ height: '65vh' }}>
-          {playbackReady ? (
-            <GameRenderer
-              frames={liveData.frames}
-              results={liveData.results}
-              onComplete={handleReplayComplete}
-              highlightBotId={user?.username}
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-6 bg-[#1a1a2e]">
-              <div className="font-pixel text-4xl text-mc-gold animate-bounce">
-                {countdown ?? '...'}
-              </div>
-              <p className="font-pixel text-sm text-mc-textMuted">
-                Get ready — your spawn map is loading...
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  // UI removed: we still subscribe/poll for live matches so the server-run
+  // spawn phase can execute and be collected, but we don't display the
+  // per-user spawn modal on the client anymore.
+  return null;
 }
