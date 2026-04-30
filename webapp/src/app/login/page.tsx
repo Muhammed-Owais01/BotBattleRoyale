@@ -2,7 +2,6 @@
 
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -76,13 +75,6 @@ export default function LoginPage() {
               {loading ? 'Logging in...' : 'Login'}
             </button>
           </form>
-
-          <p className="text-center font-mono text-sm text-mc-textMuted mt-6">
-            Don&apos;t have an account?{' '}
-            <Link href="/register" className="text-mc-grassLight hover:text-mc-gold underline">
-              Register
-            </Link>
-          </p>
         </div>
       </div>
     </div>
